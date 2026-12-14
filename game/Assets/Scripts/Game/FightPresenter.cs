@@ -15,7 +15,7 @@ namespace Pugnora.Game
         public string Banner = ""; public float BannerUntil; public int CountShown = -1;
         static AdaptiveDifficulty adaptive; public static AdaptiveDifficulty Adaptive => adaptive ?? (adaptive = Load());
         public static bool AutoLevel = true; float baseSkill, nextAdapt; bool recorded, learn;
-        static AdaptiveDifficulty Load() => new AdaptiveDifficulty { Rating = PlayerPrefs.GetFloat("skillRating", 0.35f), Fights = PlayerPrefs.GetInt("skillFights", 0) };
+        static AdaptiveDifficulty Load() => new AdaptiveDifficulty { Rating = PlayerPrefs.GetFloat("skillRating", 0.25f), Fights = PlayerPrefs.GetInt("skillFights", 0) };
         public bool UiBlocks, Paused; public static bool Haptics = true; float nextBuzz;
         FighterView[] views; Look meLook, foeLook; Camera cam; float shake, camBlend; float slowUntil, hitstopUntil;
         readonly List<FightEvent> ev = new List<FightEvent>();

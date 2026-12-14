@@ -178,7 +178,7 @@ namespace Pugnora.Game
             Ui.Text(new Rect(W / 2 - 80, 42, 160, 28), e.Phase == Phase.Break ? "BREAK" : Mathf.FloorToInt(left / 60) + ":" + (Mathf.FloorToInt(left) % 60).ToString("00"), 20);
 
             if (e.Phase != Phase.Break && Time.unscaledTime < fp.BannerUntil) Ui.Text(new Rect(0, 200, W, 100), fp.Banner, 64, Ui.Gold, bold: true);
-            if (fp.CountShown >= 0) Ui.Text(new Rect(0, 300, W, 130), fp.CountShown.ToString(), 110, Ui.Gold, bold: true);
+            if (fp.CountShown >= 0 && !fp.Paused) Ui.Text(new Rect(0, 300, W, 130), fp.CountShown.ToString(), 110, Ui.Gold, bold: true);
             if (e.Phase == Phase.Counting && a.Down) Ui.Text(new Rect(0, 460, W, 40), "TAP FAST TO GET UP!", 30, bold: true);
             if (e.Phase != Phase.Over && a.Daze > 60) Ui.Fill(new Rect(0, 0, W, 720), new Color(0.6f, 0.1f, 0.8f, (a.Daze - 60) / 160f));
             if (e.Phase == Phase.Break) DrawCorner(W, e);

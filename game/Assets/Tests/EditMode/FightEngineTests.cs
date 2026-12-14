@@ -160,6 +160,20 @@ public class AiSkillTests
         return w / (float)(w + l);
     }
 
+    [Test] public void BeginnerOpponentGivesBreathingRoom()
+    {
+        float sum = 0;
+        for (int i = 0; i < 100; i++)
+        {
+            var e = new FightEngine(new Fighter { Name = "a", Stats = FighterStats.Uniform(55) }, new Fighter { Name = "b", Stats = FighterStats.Uniform(55) }, new FightConfig { Rounds = 3, Seed = i });
+            var ai = new FighterAI(e, 1, 0.2f, i + 2); float t = 0;
+            for (; !e.F[0].Down && t < 120; t += 0.02f) { ai.Update(0.02f); e.Update(0.02f); }
+            sum += t;
+        }
+        TestContext.WriteLine("SIM idle player is floored after " + sum / 100);
+        Assert.Greater(sum / 100, 16f);
+    }
+
     [Test] public void SkillBeatsNoSkill()
     {
         float r = WinRate(0.9f, 0.1f); TestContext.WriteLine("SKILLRATE " + r + " even " + WinRate(0.5f, 0.5f));

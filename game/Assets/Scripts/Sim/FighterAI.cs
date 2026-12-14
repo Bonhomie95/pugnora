@@ -70,7 +70,7 @@ namespace Pugnora.Sim
                 return;
             }
             if (thinkIn > 0) return;
-            thinkIn = (0.75f - 0.6f * skill) * (0.8f + 0.4f * (float)R());
+            thinkIn = (0.75f - 0.6f * skill + 3f * Math.Max(0f, 0.3f - skill)) * (0.8f + 0.4f * (float)R());   // beginners get breathing room
 
             if (f.Stamina < 8f + 22f * skill && R() < 0.3 + 0.6 * skill)   // skilled fighters manage the tank
             { if (!(e.Distance < 0.45f && R() < 0.3 && e.Act(me, Intent.Clinch))) e.Act(me, Intent.StepOut); return; }
