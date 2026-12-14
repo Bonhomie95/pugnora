@@ -11,7 +11,7 @@
 - **Punch:** tap the opponent where you want to hit (head or body). Swipe sideways = hook, up = uppercut, down = duck.
 - **Defend:** hold GUARD, or tap DODGE / DUCK. A ring closing on the red glove means a punch is coming and says what to do.
 - **Clinch:** chest to chest, a CLINCH button appears. Holding on clears your head until the referee pulls you apart. You can do it again after 10 seconds.
-- **Knockdowns:** tap fast to get up. The referee counts; in third person the camera stays on whoever is down until they stand, and in first person you watch your own count from the canvas.
+- **Knockdowns:** tap fast to get up. The referee counts; in third person the camera stays on whoever is down until they stand, and in first person you watch your own count from the canvas, with your eyes on the referee.
 - Pause and camera buttons are top right. Settings has two other control schemes and punch warnings on/off. Tactical holds your guard up for you, so it is much easier than Swipe.
 
 ## Desktop keys

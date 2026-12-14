@@ -142,9 +142,19 @@ public class MotionStripTests
             e.F[0].ClinchReadyAt = 0; Assert.IsTrue(e.Act(0, Intent.Clinch), "clinch");
             yield return Strip("ref_clinch_" + tag, 8, 0.4f, null, null);
             int victim = view == CamMode.ThirdPerson ? 1 : 0;
+            bool mine = view == CamMode.FirstPerson;
+            if (mine) { e.F[0].X = e.F[0].Z = -0.3f; e.F[1].X = e.F[1].Z = 0.3f; yield return Run(1f); }   // their neutral corner is now square off to one side
             yield return Floor(victim);
             e.F[victim].GetUpAt = 20f;
-            yield return Strip("ref_count_" + tag, 8, 0.45f, null, null);
+            int framed = 0, lost = 0;
+            if (mine) Camera.main.aspect = 2.17f;
+            yield return Strip("ref_count_" + tag, 8, 0.45f, t =>
+            {
+                if (!mine || t < 0.7f) return;   // your eyes take a moment to find him
+                var head = Camera.main.WorldToViewportPoint(RefHead());
+                if (head.z > 0 && head.x > 0.15f && head.x < 0.85f && head.y > 0.2f && head.y < 0.82f) framed++; else lost++;
+            }, null);
+            if (mine) { Camera.main.ResetAspect(); Debug.Log($"COUNT from the canvas: his head in the picture for {framed} frames, out of it for {lost}"); Assert.AreEqual(0, lost, "you lost sight of the man counting over you"); }
             while (e.Phase == Phase.Counting && e.F[victim].DownCount < 8.6f) yield return Run(0.1f);
             yield return Strip("ref_ko_" + tag, 8, 0.45f, null, null);
             Assert.AreEqual(Phase.Over, e.Phase, "counted out");
@@ -181,6 +191,7 @@ public class MotionStripTests
     }
 
     Transform Ref() => GameObject.Find("Referee").transform;
+    Vector3 RefHead() { foreach (var tr in Ref().GetComponentsInChildren<Transform>()) if (tr.name == "Head") return tr.position + Vector3.up * 0.1f; return default; }
 
     void WatchReferee()
     {
