@@ -72,12 +72,11 @@ namespace Pugnora.Game
             Go.transform.localScale = Vector3.one;
             rest = new Quaternion[jointNames.Length];
             for (int i = 0; i < jointNames.Length; i++) rest[i] = joints[jointNames[i]].localRotation;
-            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard") ?? Shader.Find("Sprites/Default");
-            foreach (var r in Go.GetComponentsInChildren<Renderer>())
+                        foreach (var r in Go.GetComponentsInChildren<Renderer>())
             {
                 var src = r.sharedMaterial != null ? r.sharedMaterial.name : "";
                 Color c = src.Contains("Skin") ? skin : src.Contains("Trunks") ? trunks : src.Contains("Gloves") ? gloves : src.Contains("Dark") ? hair : Color.white;
-                var m = new Material(sh); m.color = c; if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : 0.25f);
+                var m = Bootstrap.M(c); if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : 0.25f);
                 r.sharedMaterial = m; rends.Add(r);
             }
             snapRot = new Quaternion[jointNames.Length]; snapLoc = new Vector3[2];
@@ -91,8 +90,8 @@ namespace Pugnora.Game
             foreach (var r in rends)
             {
                 string n = r.name; bool arm = n.StartsWith("Glove") || n.StartsWith("Cuff") || n.StartsWith("Fore") || n.StartsWith("Bicep");
-                r.enabled = !fp || arm;
-                if (n.StartsWith("GloveMesh")) r.transform.localScale = Vector3.one * (fp ? 0.75f : 1f);
+                r.enabled = !fp || (arm && !n.StartsWith("CuffTape"));
+                if (n.StartsWith("GloveMesh")) r.transform.localScale = Vector3.one * (fp ? 0.55f : 1f);
             }
         }
 

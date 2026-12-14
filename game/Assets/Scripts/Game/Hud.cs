@@ -57,7 +57,7 @@ namespace Pugnora.Game
             if (Ui.Button(new Rect(x, 290, 400, 84), game == null ? "NEW CAREER" : "CONTINUE CAREER", 30, true)) state = game == null ? State.Create : State.Career;
             if (Ui.Button(new Rect(x, 390, 400, 72), "EXHIBITION", 26)) state = State.Exhibition;
             if (Ui.Button(new Rect(x, 478, 400, 60), "SETTINGS", 22)) { confirmDelete = false; state = State.Settings; }
-            if (game != null) Ui.Text(new Rect(0, 560, W, 30), game.P.Name + "  •  " + game.P.Wins + "-" + game.P.Losses + "-" + game.P.Draws + (game.P.Amateur ? "  •  amateur" : "  •  rank #" + game.Rank), 18, Ui.Dim);
+            if (game != null) Ui.Text(new Rect(0, 560, W, 30), game.P.Name + (game.P.Amateur ? "  •  amateur " + game.P.AmateurWins + "-" + game.P.AmateurLosses : "  •  " + game.P.Wins + "-" + game.P.Losses + "-" + game.P.Draws + "  •  rank #" + game.Rank), 18, Ui.Dim);
         }
 
         void DrawSettings(float W)
@@ -177,7 +177,7 @@ namespace Pugnora.Game
             Ui.Text(new Rect(W / 2 - 80, 8, 160, 34), "R" + e.Round + "/" + e.Config.Rounds, 28, bold: true);
             Ui.Text(new Rect(W / 2 - 80, 42, 160, 28), e.Phase == Phase.Break ? "BREAK" : Mathf.FloorToInt(left / 60) + ":" + (Mathf.FloorToInt(left) % 60).ToString("00"), 20);
 
-            if (Time.unscaledTime < fp.BannerUntil) Ui.Text(new Rect(0, 200, W, 100), fp.Banner, 64, Ui.Gold, bold: true);
+            if (e.Phase != Phase.Break && Time.unscaledTime < fp.BannerUntil) Ui.Text(new Rect(0, 200, W, 100), fp.Banner, 64, Ui.Gold, bold: true);
             if (fp.CountShown >= 0) Ui.Text(new Rect(0, 300, W, 130), fp.CountShown.ToString(), 110, Ui.Gold, bold: true);
             if (e.Phase == Phase.Counting && a.Down) Ui.Text(new Rect(0, 460, W, 40), "TAP FAST TO GET UP!", 30, bold: true);
             if (e.Phase != Phase.Over && a.Daze > 60) Ui.Fill(new Rect(0, 0, W, 720), new Color(0.6f, 0.1f, 0.8f, (a.Daze - 60) / 160f));

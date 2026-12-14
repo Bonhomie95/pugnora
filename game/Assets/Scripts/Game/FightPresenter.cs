@@ -104,6 +104,7 @@ namespace Pugnora.Game
         void Layout()
         {
             float d = WorldDist;
+            if (Engine.Phase == Phase.Break) d = 4.4f;   // back to their corners
             var p0 = new Vector3(-d * 0.5f, 0, 0); var p1 = new Vector3(d * 0.5f, 0, 0);
             views[0].Tick(Engine, 0, p0, Vector3.right); views[1].Tick(Engine, 1, p1, Vector3.left);
             if (cam == null) return;
@@ -111,9 +112,10 @@ namespace Pugnora.Game
             camBlend = Mathf.MoveTowards(camBlend, Cam == CamMode.FirstPerson ? 1f : 0f, Time.unscaledDeltaTime * 3f);
             var h0 = views[0].Root.position; var h1 = views[1].Root.position;
             Vector3 tpPos = h0 + new Vector3(-3.0f, 2.2f, -1.7f), tpLook = Vector3.Lerp(h0, h1, 0.6f) + Vector3.up * 1.4f;
-            Vector3 fpPos = h0 + new Vector3(0.12f, 1.68f, 0f), fpLook = h1 + Vector3.up * 1.6f;
+            Vector3 fpPos = h0 + new Vector3(-0.08f, 1.74f, 0f), fpLook = h1 + Vector3.up * 1.5f;
+            if (Engine.F[0].Down) { fpPos = h0 + new Vector3(-0.3f, 0.3f, 0f); fpLook = h1 + Vector3.up * 1.6f; }   // flat on the canvas, looking up
             var pos = Vector3.Lerp(tpPos, fpPos, camBlend); var look = Vector3.Lerp(tpLook, fpLook, camBlend);
-            if (Engine.F[0].Down) { pos += new Vector3(-0.5f, 0.6f, 0); }
+            if (Engine.F[0].Down && camBlend < 0.5f) { pos += new Vector3(-0.5f, 0.6f, 0); }
             pos += Random.insideUnitSphere * shake;
             var rot = Quaternion.LookRotation(look - pos, Vector3.up);
             if (!camInit) { camPos = pos; camRot = rot; camInit = true; }

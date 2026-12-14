@@ -110,9 +110,9 @@ namespace Pugnora.Career
                 case FightKind.Sparring:
                     rating = P.Stats.Overall + 1f; name = "Sparring Partner"; rounds = 2; break;
                 case FightKind.Amateur:
-                    rating = Math.Min(46f, 30f + 1.6f * P.AmateurWins) + (float)rng.NextDouble() * 4f - 2f; name = World.NameFor(rng); break;
+                    rating = Math.Min(46f, 30f + 1.6f * P.AmateurWins) + (float)rng.NextDouble() * 4f - 2f; name = World.NameFor(rng, P.Gender); break;
                 case FightKind.Tournament:
-                    rating = Math.Min(52f, 32f + 1.4f * P.AmateurWins + 2.5f * Math.Max(1, P.TournamentStage)); name = World.NameFor(rng); break;
+                    rating = Math.Min(52f, 32f + 1.4f * P.AmateurWins + 2.5f * Math.Max(1, P.TournamentStage)); name = World.NameFor(rng, P.Gender); break;
                 case FightKind.Pro:
                     b.Opponent = World.PickOpponent(d, Me); rounds = P.Level < 8 ? 4 : P.Level < 18 ? 6 : 8; secs = 75f;
                     rating = b.Opponent.Rating; name = b.Opponent.Name; style = b.Opponent.Style; break;
@@ -160,7 +160,7 @@ namespace Pugnora.Career
                     else Message += " You are out of the tournament.";
                     P.TournamentStage = 0;
                 }
-                Month();
+                var result = Message; Month(); Message = result + (P.InjuredMonths > 0 ? " You picked up an injury." : "");
                 return;
             }
 

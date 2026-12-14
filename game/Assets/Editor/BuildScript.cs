@@ -7,10 +7,23 @@ public static class BuildScript
     static void Build(BuildTarget t, string path, BuildTargetGroup g)
     {
         EditorUserBuildSettings.SwitchActiveBuildTarget(g, t);
+        EnsureBaseMaterial();
+        // the whole game is built from code, so engine-code stripping removes things it needs (black screen on device)
+        PlayerSettings.stripEngineCode = false;
+        PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.FromBuildTargetGroup(g), ManagedStrippingLevel.Minimal);
         var opts = new BuildPlayerOptions { scenes = new[] { "Assets/Scenes/Main.unity" }, locationPathName = path, target = t, options = BuildOptions.None };
         var r = BuildPipeline.BuildPlayer(opts);
         Console.WriteLine("BUILD " + t + " " + r.summary.result + " errors=" + r.summary.totalErrors + " size=" + r.summary.totalSize);
         if (r.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+    }
+
+    public static void EnsureBaseMaterial()
+    {
+        const string path = "Assets/Resources/Base.mat";
+        var m = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(path);
+        if (m == null) { m = new UnityEngine.Material(UnityEngine.Shader.Find("Standard")); AssetDatabase.CreateAsset(m, path); }
+        m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", UnityEngine.Color.black);   // keeps the hit-flash shader variant in the build
+        EditorUtility.SetDirty(m); AssetDatabase.SaveAssets();
     }
 
     [MenuItem("Pugnora/Build Android APK")]

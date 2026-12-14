@@ -28,6 +28,20 @@ public class CareerRuleTests
         Assert.Less(pro.Foe.Stats.Overall, 50f); Assert.IsFalse(g.Division.Belts.ContainsValue(pro.Opponent));
     }
 
+    [Test] public void ResultMessageSurvivesTheMonthPassing()
+    {
+        var g = New(); var b = g.Start(FightKind.Amateur);
+        g.Finish(b, 0, Method.UD, 20f, 0, 10, 20);
+        StringAssert.Contains("Amateur win", g.Message); Assert.AreEqual(1, g.P.AmateurWins); Assert.AreEqual(1, g.P.Month);
+    }
+
+    [Test] public void WomensDivisionsGetWomensNames()
+    {
+        var w = new World(5);
+        foreach (var b in w.Get(Gender.Female, WeightClass.Welterweight).Roster)
+            StringAssert.IsMatch("(na|ya|ra|lia|ri|sha|mi|la|nka|elle|ssa|di|via|ne|ta) ", b.Name);
+    }
+
     [Test] public void ShopIsGatedByLevelAndGearIsCapped()
     {
         var g = New(); g.P.Money = 100_000_000;

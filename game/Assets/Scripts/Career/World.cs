@@ -26,6 +26,7 @@ namespace Pugnora.Career
         public readonly Random Rng;
         static readonly string[] A = { "Da", "Ko", "Ma", "Il", "So", "Ra", "Jo", "Le", "Ti", "Ni", "Ve", "Ba", "Mi", "Zu", "Ar" };
         static readonly string[] B = { "nte", "fi", "teo", "ya", "ra", "fa", "nas", "on", "mur", "ko", "lan", "rek", "dro", "wen", "sul" };
+        static readonly string[] F = { "na", "ya", "ra", "lia", "ri", "sha", "mi", "la", "nka", "elle", "ssa", "di", "via", "ne", "ta" };   // women's name endings
         static readonly string[] C = { "Voss", "Adara", "Rin", "Brandt", "Tanabe", "Dellmar", "Okoye", "Marchetti", "Halvorsen", "Quiroga", "Nakamura", "Ferreira", "Stroud", "Mbeki" };
 
         public World(int seed, int perDivision = 24)
@@ -38,7 +39,7 @@ namespace Pugnora.Career
                     for (int i = 0; i < perDivision; i++)
                     {   // standing follows ability, so the bottom of the table is where newcomers belong
                         float rating = 40f + 42f * i / (perDivision - 1f) + (float)Rng.NextDouble() * 4f - 2f;
-                        d.Roster.Add(new Boxer { Name = Name(), Rating = rating, Points = 10 + (int)((rating - 38f) * 6f) + Rng.Next(20), Style = (Style)Rng.Next(4) });
+                        d.Roster.Add(new Boxer { Name = Name(g), Rating = rating, Points = 10 + (int)((rating - 38f) * 6f) + Rng.Next(20), Style = (Style)Rng.Next(4) });
                     }
                     var top = d.Rankings.ToList();
                     for (int i = 0; i < Bodies.Length; i++) d.Belts[Bodies[i]] = top[i];
@@ -61,8 +62,8 @@ namespace Pugnora.Career
 
         public List<DivisionData> Export() => Divisions.Select(d => new DivisionData { roster = d.Roster, belts = Bodies.Select(b => d.Roster.IndexOf(d.Belts[b])).ToArray() }).ToList();
 
-        public string Name() => NameFor(Rng);
-        public static string NameFor(Random r) => A[r.Next(A.Length)] + B[r.Next(B.Length)] + " " + C[r.Next(C.Length)];
+        public string Name(Gender g) => NameFor(Rng, g);
+        public static string NameFor(Random r, Gender g) => A[r.Next(A.Length)] + (g == Gender.Female ? F[r.Next(F.Length)] : B[r.Next(B.Length)]) + " " + C[r.Next(C.Length)];
         public Division Get(Gender g, WeightClass c) => Divisions.First(d => d.Gender == g && d.Class == c);
 
         public static double WinProb(float ra, float rb) => 1.0 / (1.0 + Math.Exp(-(ra - rb) / 8.0));
