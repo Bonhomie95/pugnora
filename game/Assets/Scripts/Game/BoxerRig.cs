@@ -91,7 +91,7 @@ namespace Pugnora.Game
                 if ((r.name.StartsWith("Hair_") && r.name != style) || (r.name.StartsWith("Beard_") && System.Array.IndexOf(beard, r.name) < 0)) { r.enabled = false; Object.Destroy(r.gameObject); continue; }
                 var src = r.sharedMaterial != null ? r.sharedMaterial.name : "";
                 Color c = src.Contains("Skin") ? skin : src.Contains("Trunks") ? trunks : src.Contains("Gloves") ? look.GloveColor
-                        : src == "Eyes" ? Color.white : src.Contains("Hair") ? (r.name == "Hair_Buzz" ? Color.Lerp(hair, skin, 0.3f) : r.name.StartsWith("Hair_") ? hair : natural) : src.Contains("Stubble") ? Color.Lerp(skin, natural, human != null ? 0.2f : 0.45f)
+                        : src == "Eyes" ? (human != null ? new Color(0.84f, 0.81f, 0.8f) : Color.white) : src.Contains("Hair") ? (r.name == "Hair_Buzz" ? Color.Lerp(hair, skin, 0.3f) : r.name.StartsWith("Hair_") ? hair : r.name == "Brows" ? Color.Lerp(natural, skin, 0.25f) : natural) : src.Contains("Stubble") ? Color.Lerp(skin, natural, human != null ? 0.2f : 0.45f)
                         : src.Contains("Lips") ? Color.Lerp(skin, new Color(0.62f, 0.2f, 0.24f), 0.45f) : src.Contains("EyeW") ? new Color(0.76f, 0.73f, 0.71f)
                         : src.Contains("Iris") ? Palette.Eyes[look.Eyes % Palette.Eyes.Length] : src.Contains("Dark") ? new Color(0.055f, 0.04f, 0.035f) : Color.white;
                 var m = Bootstrap.M(c); if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : src.Contains("Eye") || src.Contains("Iris") ? 0.7f : src == "Skin" && human != null ? 0.2f : src == "Hair" || src == "Stubble" ? 0.08f : 0.22f);

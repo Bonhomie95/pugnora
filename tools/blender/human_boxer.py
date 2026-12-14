@@ -531,7 +531,7 @@ def head_features(gender, verts, faces, joints, eye_verts):
 
     # brows: an arched strip on the brow ridge
     brow_mid = lambda x: keyed(((0.010, 0.2045), (0.036, 0.2095), (0.062, 0.2050)), x)
-    brow_half = lambda x: (0.0046 if gender == "M" else 0.0030) * keyed(((0.010, 0.8), (0.03, 1.0), (0.062, 0.45)), x)
+    brow_half = lambda x: (0.0034 if gender == "M" else 0.0024) * keyed(((0.010, 0.8), (0.03, 1.0), (0.062, 0.45)), x)
     brows = (lambda v: zr(v) - brow_mid(abs(v.p.x) / k) + brow_half(abs(v.p.x) / k), lambda v: brow_mid(abs(v.p.x) / k) + brow_half(abs(v.p.x) / k) - zr(v),
              lambda v: abs(v.p.x) / k - 0.010, lambda v: 0.063 - abs(v.p.x) / k, lambda v: 75 - deg(v))
     out.append(clip("Brows", "Hair", head_faces, on_head, brows, lambda v: v.p + v.n * 0.0011))
@@ -583,6 +583,16 @@ def texture(name, source, size):
     img.file_format = "PNG"
     img.save()
     return img
+
+
+def brown_iris(img):
+    """The stock brown iris is red, which reads as red eyes in a fight: make it a plain dark brown."""
+    import numpy as np
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
+    iris = px[:, 0] > 1.8 * px[:, 1]           # the whites and their veins are far paler
+    px[iris, :3] = (px[iris, :3] @ np.array([0.3, 0.6, 0.1], dtype=np.float32))[:, None] * np.array([1.25, 0.85, 0.6], dtype=np.float32)
+    img.pixels = px.ravel()
+    img.save()
 
 
 def average(img, faces):
@@ -713,7 +723,9 @@ if __name__ == "__main__":
     folder = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else None
     os.makedirs(OUT, exist_ok=True)
     for i, colour in enumerate(("brown", "deepblue", "green")):
-        texture(f"eyes{i}", f"{DATA}/eyes/materials/{colour}_eye.png", 256)
+        eye = texture(f"eyes{i}", f"{DATA}/eyes/materials/{colour}_eye.png", 256)
+        if colour == "brown":
+            brown_iris(eye)
     heights = {"MA": 1.83, "MC": 1.82, "MS": 1.79, "FA": 1.73, "FC": 1.72, "FS": 1.69}
     only = os.environ.get("ONLY")
     for tag, height in ((t, h) for t, h in heights.items() if not only or t in only.split(",")):

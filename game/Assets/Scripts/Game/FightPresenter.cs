@@ -28,6 +28,7 @@ namespace Pugnora.Game
         public void Begin(Fighter player, Fighter foe, FightConfig cfg, float aiSkill, Look me = default, Look them = default, bool learnSkill = false)
         {
             Debug.Assert(me.Female == them.Female, "bouts are men against men and women against women");
+            them.Female = me.Female;   // release builds drop the assert, and a mixed bout must never show
             player.Human = true; cfg.StartDistance = 1.7f;   // start apart and walk in
             Engine = new FightEngine(player, foe, cfg);
             Ai = new FighterAI(Engine, 1, aiSkill, cfg.Seed + 99); baseSkill = aiSkill; recorded = false; nextAdapt = 0; learn = learnSkill;
