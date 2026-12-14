@@ -4,10 +4,10 @@ using UnityEngine;
 namespace Pugnora.Game
 {
     /// Head-and-shoulders shots of any Look, taken from the real in-fight model, one per frame, then cached.
-    /// ponytail: the cache is never trimmed (about 260 KB a face); add an LRU if the roster grows into thousands.
+    /// ponytail: the cache is never trimmed (about 300 KB a face, compressed); add an LRU if the roster grows into thousands.
     public sealed class Portraits : MonoBehaviour
     {
-        public const int Width = 240, Height = 280;
+        public const int Width = 360, Height = 420;
         const int Layer = 31;
         static readonly Dictionary<Look, Texture2D> cache = new Dictionary<Look, Texture2D>();
         static readonly List<Look> queue = new List<Look>();
@@ -59,11 +59,11 @@ namespace Pugnora.Game
             for (int y = 0; y < Height; y++)
                 for (int x = 0; x < Width; x++)
                 {
-                    float k = Mathf.Clamp01(Mathf.Min(x, Width - 1 - x) / 36f) * Mathf.Clamp01(y / 44f);
+                    float k = Mathf.Clamp01(Mathf.Min(x, Width - 1 - x) / (Width * 0.15f)) * Mathf.Clamp01(y / (Height * 0.157f));
                     if (px[y * Width + x].a > 150) px[y * Width + x].a = 255;   // blended brows and lashes must not turn the face see-through
                     if (k < 1f) px[y * Width + x].a = (byte)(px[y * Width + x].a * k);
                 }
-            tex.SetPixels32(px); tex.Apply();
+            tex.SetPixels32(px); tex.Apply(); tex.Compress(false);
             RenderTexture.active = old; cam.targetTexture = null; RenderTexture.ReleaseTemporary(rt);
             rig.Dispose();
             return tex;

@@ -61,16 +61,18 @@ Every scheme: the left thumb is a move stick (screen directions); bottom right a
 
 ## Status (2026-12-14)
 
-Playable end to end. Movement, tap-to-punch, guard/dodge, fighter select with portraits, both cameras, the corner and career fights were checked on the iOS Simulator. 40 EditMode and 3 PlayMode tests pass.
-- `Sim`: deterministic fight engine (windups, guard/parry, slips, head/body, stamina and wind, daze, knockdowns, clinch, corner, cuts, 3 judges), skill-driven AI, adaptive difficulty.
+Playable end to end. Movement, tap-to-punch, guard/dodge, fighter select with portraits, both cameras, the corner and career fights were checked on the iOS Simulator. 45 EditMode and 6 PlayMode tests pass. Frame rate on real phones is unmeasured.
+- `Sim`: deterministic fight engine (windups, guard/parry, slips, head/body, stamina and wind, daze, knockdowns with a get-up count, clinching, corner, cuts, 3 judges), punch and foot speed from the Speed stat, tiredness and daze, skill-driven AI, adaptive difficulty.
 - `Controls` + `Game/PlayerInput`: Swipe (default), Buttons, Tactical, keyboard.
 - `Career`: `CareerGame` holds all rules (amateur, tournament, pro, title, defence, sparring, training, injuries, aging, purses, managers, sponsors, level-gated shop, gems, weight moves, retirement to heir/coach), `World` (18 divisions, 3 fictional bodies), full-world save.
-- `Game`: Blender-made boxers, 18 clips, two cameras, IMGUI theme, procedural audio. The scene is built from code, so engine-code stripping must stay off and materials come from `Resources/Base.mat` (otherwise the device shows a black screen).
+- `Game`: skinned human boxers and a referee, planted footwork and posed punches, falls and get-ups, two cameras, soft ring shadows, IMGUI theme, procedural audio. The scene is built from code, so engine-code stripping must stay off and materials come from `Resources/` (`Base`, `Fade`, `Cutout`); a shader feature no material asset uses is stripped from builds.
 
 Not built: real-money gem packs, AdMob rewarded ads, server wallet/receipt validation, online play, recorded audio, motion capture.
 
-## Art pipeline (how the boxers are made)
+## Art pipeline (how the people are made)
 
-`tools/blender/boxer_model.py` builds the low-poly rig (empties as joints, rigid meshes). `tools/blender/boxer_anim.py` defines poses and clips and bakes them to `game/Assets/Resources/BoxerClips.json`; the static FBX models go to `game/Assets/Resources/Boxers/`. Models: `Blender -b --factory-startup -P tools/blender/boxer_model.py` rewrites both FBX files (set `PREVIEW=dir` for renders). Clips: run `boxer_anim.py` inside Blender after editing poses. `Game/BoxerRig.cs` plays the baked clips; FBX keeps Blender-space local transforms under a root that carries the axis conversion, so clip values are used raw.
+`tools/blender/human_boxer.py` (run headless: `Blender -b --factory-startup -P tools/blender/human_boxer.py`, needs the MPFB add-on and its CC0 asset pack) builds six boxer bodies (men and women, three ethnicities) and the referee from MakeHuman, skinned to the game's 16 joints, with our own gloves, trunks, boots, referee kit, hair caps and beards, plus MakeHuman's eyebrows, eyelashes and short, long and ponytail hair. It writes `game/Assets/Resources/Humans/`. `ONLY=REF` or `ONLY=MA,FC` rebuilds a few; `-- <dir>` renders previews.
 
-Next: **human-looking boxers**. Replace the segmented models with skinned MakeHuman (MPFB, installed in Blender) characters using its CC0 skins, hair and eyes, plus our own gloves, trunks and boots. Then store monetisation (IAP, rewarded ads, receipt server), a performance pass on real phones and recorded sound.
+Motion is posed at runtime, not played from clips: `Game/Gait.cs` keeps feet planted and steps them, `Game/Moves.cs` holds the key poses, `Game/FighterView.cs` and `Game/Referee.cs` drive the joints. `boxer_anim.py`/`BoxerClips.json` are still used for the victory clip only.
+
+Next: store monetisation (IAP, rewarded ads, receipt server), a performance pass on real phones, recorded sound, textured hair for the remaining styles (buzz, fade, afro, mohawk, braids, bun).
