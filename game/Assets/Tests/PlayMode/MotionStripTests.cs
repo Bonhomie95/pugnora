@@ -89,13 +89,18 @@ public class MotionStripTests
         Assert.Greater(lensRoom, 0.17f, "their glove went through the lens");
         yield return Floor(1); e.F[1].GetUpAt = 4.5f;
         yield return Strip("fp_down", 16, 0.4f, null, null);
-        // your own get-up: he steps round in close to look you over, and his face stays in your picture, under the health bars
-        Begin(); fight.Cam = CamMode.FirstPerson; yield return Run(0.8f);
-        e.F[0].X = e.F[0].Z = -0.3f; e.F[1].X = e.F[1].Z = 0.3f; yield return Run(1f);
-        yield return Floor(0); e.F[0].GetUpAt = 6f;
-        seen = unseen = 0; Camera.main.aspect = 2.17f;
-        yield return Strip("fp_rise", 24, 0.4f, t => { if (t >= 0.7f) LookForHim(); }, null);
-        SawHim("getting up");
+        // your own get-up, mid-ring and trapped in a corner: his face stays in your picture, under the health bars
+        foreach (bool corner in new[] { false, true })
+        {
+            Begin(); fight.Cam = CamMode.FirstPerson; yield return Run(0.8f);
+            if (corner) { e.F[1].X = 2.4f; e.F[1].Z = 2.4f; e.F[0].X = 1.7f; e.F[0].Z = 1.7f; }
+            else { e.F[0].X = e.F[0].Z = -0.3f; e.F[1].X = e.F[1].Z = 0.3f; }
+            yield return Run(1f);
+            yield return Floor(0); e.F[0].GetUpAt = 6f;
+            seen = unseen = 0; Camera.main.aspect = 2.17f;
+            yield return Strip(corner ? "fp_rise_corner" : "fp_rise", 24, 0.4f, t => { if (t >= 0.7f) LookForHim(); }, null);
+            SawHim(corner ? "getting up in a corner" : "getting up");
+        }
         fight.Cam = CamMode.ThirdPerson;
         Debug.Log($"EYES standing in first person the lens got {eyeFar:0.00} m from the head, sideways");
         Assert.Less(eyeFar, 0.2f, "the lens left your head, where your own neck is open to it");
