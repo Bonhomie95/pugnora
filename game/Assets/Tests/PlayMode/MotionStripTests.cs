@@ -15,7 +15,7 @@ public class MotionStripTests
 {
     FightPresenter fight; FightEngine e; Camera cam; string dir;
     readonly Dictionary<string, Vector3> lastFoot = new Dictionary<string, Vector3>();
-    float drift, planted, refNear = 9f; int refFrames, refBlocking, refOutside, eyeFrames, eyeSeen;
+    float drift, planted, refNear = 9f; int refFrames, refBlocking, refOutside, refFront, eyeFrames, eyeSeen;
 
     [UnityTest]
     public IEnumerator Motion()
@@ -64,22 +64,30 @@ public class MotionStripTests
             Report("knockdown " + victim);
         }
 
-        // your own knockdown through the game's camera: you stay in the picture from the canvas to your feet
+        // knockdowns through the game's camera, mid-ring and in a corner, yours and theirs, up again and counted out:
+        // the one on the canvas stays in the picture and the lens stays inside the ring
+        foreach (var (name, victim, corner, upAt) in new[] { ("down_game", 0, false, 4.5f), ("down_corner", 0, true, 4.5f), ("down_corner_foe", 1, true, 4.5f), ("down_out", 0, false, 20f) })
         {
-            Begin(); yield return Run(0.3f); yield return Floor(0); e.F[0].GetUpAt = 4.5f;
-            int off = 0, on = 0;
-            yield return Strip("down_game", 16, 0.5f, t =>
+            Begin(); yield return Run(0.3f);
+            if (corner) { e.F[1].X = 2.4f; e.F[1].Z = 2.4f; e.F[0].X = 1.7f; e.F[0].Z = 1.7f; yield return Run(1f); }
+            yield return Floor(victim); e.F[victim].GetUpAt = upAt;
+            int off = 0, on = 0; float far = 0;
+            Camera.main.aspect = 2.17f;   // the phone's shape, whatever the editor's is
+            yield return Strip(name, upAt > 10f ? 24 : 16, 0.5f, t =>
             {
-                if (t < 1.5f || !e.F[0].Down) return;
-                var v = Camera.main.WorldToViewportPoint(View(0, "Spine").position);
+                if (t < 1.5f || !e.F[victim].Down) return;
+                var lens = Camera.main; var v = lens.WorldToViewportPoint(View(victim, "Spine").position);
                 if (v.z > 0 && v.x > 0.2f && v.x < 0.8f && v.y > 0.1f && v.y < 0.8f) on++; else off++;
+                far = Mathf.Max(far, Mathf.Abs(lens.transform.position.x), Mathf.Abs(lens.transform.position.z));
             }, null);
-            Assert.That(on, Is.GreaterThan(30), "never filmed the count");
-            Assert.AreEqual(0, off, "the boxer on the canvas left the picture");
+            Camera.main.ResetAspect();
+            Assert.That(on, Is.GreaterThan(30), name + $": never filmed the count ({off} frames out of the picture)");
+            Assert.AreEqual(0, off, name + ": the boxer on the canvas left the picture");
+            Assert.That(far, Is.LessThan(3.4f), name + ": the lens went through the ropes");
         }
 
         // the referee, through the game's own camera: following, in a corner, parting a clinch, counting and waving it off
-        refNear = 9f; refFrames = refBlocking = refOutside = eyeFrames = eyeSeen = 0;
+        refNear = 9f; refFrames = refBlocking = refOutside = refFront = eyeFrames = eyeSeen = 0;
         foreach (var view in new[] { CamMode.ThirdPerson, CamMode.FirstPerson })
         {
             Begin(); fight.Cam = view; string tag = view == CamMode.ThirdPerson ? "tp" : "fp";
@@ -101,7 +109,8 @@ public class MotionStripTests
             Assert.AreEqual(Phase.Over, e.Phase, "counted out");
         }
         fight.Cam = CamMode.ThirdPerson;
-        Debug.Log($"REF closest to a boxer while they fight {refNear:0.00} m; in the sightline {refBlocking} of {refFrames} frames; in your own view {eyeSeen} of {eyeFrames}; outside the ropes {refOutside}");
+        Debug.Log($"REF closest to a boxer while they fight {refNear:0.00} m; in the sightline {refBlocking} of {refFrames} frames; in your own view {eyeSeen} of {eyeFrames}; in the foreground {refFront}; outside the ropes {refOutside}");
+        Assert.That(refFront, Is.LessThan(refFrames / 20), "the referee stood between the lens and the boxers");
         int referees = 0; foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None)) if (tr.name == "Referee" && tr.parent == null) referees++;
         Assert.AreEqual(1, referees, "one referee however many bouts");
         Assert.Greater(refNear, 0.6f, "keeps out of the way");
@@ -140,6 +149,8 @@ public class MotionStripTests
             for (int who = 0; who < 2; who++) { var d = at - View(who, "Hips").position; d.y = 0; refNear = Mathf.Min(refNear, d.magnitude); }
         var lens = Camera.main; var mine = lens.WorldToViewportPoint(at + Vector3.up * 1.2f);
         if (fight.Cam == CamMode.FirstPerson && e.Phase == Phase.Fighting && e.Time > e.F[0].ClinchUntil + 1.5f) { eyeFrames++; if (mine.z > 0 && mine.x > 0.04f && mine.x < 0.96f) eyeSeen++; }
+        if (fight.Cam == CamMode.ThirdPerson && e.Phase == Phase.Fighting && mine.z > 0 && mine.x > 0 && mine.x < 1
+            && mine.z < Mathf.Min(lens.WorldToViewportPoint(View(0, "Spine").position).z, lens.WorldToViewportPoint(View(1, "Spine").position).z) - 0.5f) refFront++;
         for (int who = 0; who < 2; who++)
         {
             var theirs = lens.WorldToViewportPoint(View(who, "Spine").position);

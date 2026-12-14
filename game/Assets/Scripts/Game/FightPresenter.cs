@@ -23,7 +23,7 @@ namespace Pugnora.Game
         public bool UiBlocks, Paused; public static bool Haptics = true; float nextBuzz;
         FighterView[] views; Referee referee; Look meLook, foeLook; Camera cam; float shake, camBlend; float slowUntil, hitstopUntil;
         readonly List<FightEvent> ev = new List<FightEvent>();
-        Vector3 camPos, camDir = Vector3.right; Quaternion camRot; bool camInit;
+        Vector3 camPos, camLook, camDir = Vector3.right, countDir; bool camInit, wasCounting;
 
         /// learnSkill: only evenly-matched exhibition-style bouts update the player's skill rating.
         public void Begin(Fighter player, Fighter foe, FightConfig cfg, float aiSkill, Look me = default, Look them = default, bool learnSkill = false)
@@ -138,8 +138,7 @@ namespace Pugnora.Game
                 var (fx, fz) = Engine.Facing(i);
                 views[i].Tick(Engine, i, views[1 - i], Pos(Engine.F[i]), new Vector3(fx, 0, fz));
             }
-            referee.Tick(Engine, views[0], views[1], cam != null ? cam.transform.position : new Vector3(3f, 2f, -3f), Time.deltaTime);
-            if (cam == null) return;
+            if (cam == null) { referee.Tick(Engine, views[0], views[1], new Vector3(3f, 2f, -3f), Time.deltaTime); return; }
             shake = Mathf.MoveTowards(shake, 0, Time.unscaledDeltaTime * 0.8f);
             // a first-person lens has nowhere to go in a clinch, so the view steps outside until the break
             bool clinched = Engine.Phase == Phase.Fighting && Engine.Time < Engine.F[0].ClinchUntil;
@@ -163,17 +162,24 @@ namespace Pugnora.Game
             if (counting)
             {
                 var focus = views[down].ChestPoint; focus.y = 0;
-                var from = camPos - focus; from.y = 0; from.Normalize();
-                var side = views[down].Root.right; if (Vector3.Dot(side, from - focus * 0.6f) < 0) side = -side;   // the side you were watching from, unless the ropes are there
-                tpPos = focus + (side * 0.9f + from * 0.25f).normalized * 3f + Vector3.up * 1.9f; tpLook = focus + Vector3.up * 0.85f;
+                if (!wasCounting)
+                {   // chosen once, as they fall: side-on to them, from the side you were watching, leaning to mid-ring
+                    var from = camPos - focus; from.y = 0; from.Normalize();
+                    var side = views[down].Root.right; if (Vector3.Dot(side, from - focus * 0.6f) < 0) side = -side;
+                    countDir = (side * 0.9f + from * 0.25f - focus * 0.35f).normalized;
+                }
+                tpPos = focus + countDir * 3f + Vector3.up * 1.9f;
+                tpPos.x = Mathf.Clamp(tpPos.x, -3.2f, 3.2f); tpPos.z = Mathf.Clamp(tpPos.z, -3.2f, 3.2f);   // never through the ropes
+                tpLook = focus + Vector3.up * 0.85f;
             }
+            wasCounting = counting;
             var pos = Vector3.Lerp(tpPos, fpPos, camBlend); var look = Vector3.Lerp(tpLook, fpLook, camBlend);
             pos += Random.insideUnitSphere * shake;
-            var rot = Quaternion.LookRotation(look - pos, Vector3.up);
-            if (!camInit) { camPos = pos; camRot = rot; camInit = true; }
+            if (!camInit) { camPos = pos; camLook = look; camInit = true; }
             float k = Mathf.Lerp(counting ? 3.5f : 10f, 30f, camBlend);   // an easy swing in for a knockdown
-            camPos = Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k); camRot = Quaternion.Slerp(camRot, rot, Time.unscaledDeltaTime * k);
-            cam.transform.SetPositionAndRotation(camPos, camRot);
+            camPos = Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k); camLook = Vector3.Lerp(camLook, look, Time.unscaledDeltaTime * k);
+            cam.transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(camLook - camPos, Vector3.up));   // aimed from where the lens is, so a swing keeps its subject
+            referee.Tick(Engine, views[0], views[1], camPos, Time.deltaTime);   // after the lens has moved: he must know which side not to stand on
             cam.nearClipPlane = 0.05f; cam.fieldOfView = Mathf.Lerp(48f, 68f, camBlend);
             // arms alone only while the lens is at your eyes: further out it would film your own head, or arms with no body
             views[0].SetFirstPerson(Vector3.Distance(camPos, views[0].HeadPoint) < 0.65f);

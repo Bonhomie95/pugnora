@@ -33,7 +33,7 @@ namespace Pugnora.Game
         Vector3 Pick(Vector3 from, Vector3 dir, float dist, Vector3 lens)
         {
             var toLens = Flat(lens - from).normalized;
-            float Cost(Vector3 d) => Outside(from + d * dist) * 4f + Mathf.Max(0, Vector3.Dot(d, toLens)) * 1.2f - 0.5f * Vector3.Dot(d, away);
+            float Cost(Vector3 d) => Outside(from + d * dist) * 4f + Mathf.Max(0, Vector3.Dot(d, toLens)) * 2.5f - 0.5f * Vector3.Dot(d, away);
             return Cost(dir) <= Cost(-dir) ? dir : -dir;
         }
 
@@ -64,7 +64,9 @@ namespace Pugnora.Game
             if (fallen != null)
             {   // beside the fallen boxer's chest, looking them in the eye
                 focus = Flat(fallen.ChestPoint); look = Flat(fallen.HeadPoint); close = true;
-                want = e.F[down].Rising ? focus + fallen.Root.forward * 1.05f   // as they climb, he steps round in front to look them over
+                var aside = Vector3.Dot(fallen.Root.right, Flat(lens - focus)) > 0 ? -fallen.Root.right : fallen.Root.right;   // off the sightline
+                var front = focus + fallen.Root.forward * 0.95f + aside * 0.45f;
+                want = e.F[down].Rising && Outside(front) <= 0 ? front   // as they climb, he steps round in front to look them over, ropes allowing
                     : focus + Pick(focus, fallen.Root.right, 0.95f, lens) * 0.95f + fallen.Root.forward * 0.45f;   // a step toward the feet, so he can be seen from the canvas
             }
             else
