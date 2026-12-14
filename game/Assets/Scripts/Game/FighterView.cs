@@ -94,6 +94,7 @@ namespace Pugnora.Game
             if (floored && rising && riseT >= riseTime && !f.Down) { floored = rising = false; planted = false; }
             var want = floored ? Mode.Floor : victory ? Mode.Win : e.Phase == Phase.Fighting ? Mode.Stand : Mode.Walk;
             if (want != mode) { Change(want, 6f); if (want == Mode.Win) rig.Play("Win", 1.4f, 0.25f); }
+            if (mode != Mode.Stand) swing.on = false;   // a punch cut off by a knockdown or the bell is over, red glove and all
 
             if (!hasPos) { Root.position = enginePos; Root.rotation = Quaternion.LookRotation(facing); lastPos = enginePos; hasPos = true; }
             else if (mode == Mode.Floor) Root.position = fallSpot + fallShift * Ease(fallT / 0.7f);   // a downed fighter does not drift or turn

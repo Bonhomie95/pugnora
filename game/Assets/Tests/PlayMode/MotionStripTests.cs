@@ -15,7 +15,7 @@ public class MotionStripTests
 {
     FightPresenter fight; FightEngine e; Camera cam; string dir;
     readonly Dictionary<string, Vector3> lastFoot = new Dictionary<string, Vector3>();
-    float drift, planted;
+    float drift, planted, refNear = 9f; int refFrames, refBlocking, refOutside;
 
     [UnityTest]
     public IEnumerator Motion()
@@ -51,18 +51,42 @@ public class MotionStripTests
         // knocked down, counted, up again: the foe goes down first, watched wide, then the player, watched close
         foreach (int victim in new[] { 1, 0 })
         {
-            Begin(); yield return Run(0.3f); e.Distance = 0.5f; yield return Run(0.6f);
-            for (int tries = 0; tries < 40 && e.Phase == Phase.Fighting; tries++)
-            {
-                e.F[victim].Daze = 99.9f; e.F[1 - victim].Stamina = 100; e.Distance = 0.45f; e.Act(1 - victim, Intent.Cross);
-                yield return Run(0.7f);
-            }
-            Assert.AreEqual(Phase.Counting, e.Phase, "no knockdown");
+            Begin(); yield return Run(0.3f);
+            yield return Floor(victim);
             e.F[victim].GetUpAt = 4.5f;
             var downed = victim; var across = Across();
             yield return Strip(victim == 1 ? "down_wide" : "down_close", 24, 0.35f, null, () => { if (downed == 1) Wide(); else Close(downed, across); });
             Report("knockdown " + victim);
         }
+
+        // the referee, through the game's own camera: following, in a corner, parting a clinch, counting and waving it off
+        refNear = 9f; refFrames = refBlocking = refOutside = 0;
+        foreach (var view in new[] { CamMode.ThirdPerson, CamMode.FirstPerson })
+        {
+            Begin(); fight.Cam = view; string tag = view == CamMode.ThirdPerson ? "tp" : "fp";
+            yield return Run(2.5f);
+            yield return Strip("ref_follow_" + tag, 8, 0.6f, t => { e.F[0].Strafe = t < 3f ? 1f : 0f; }, null);
+            e.F[1].X = 2.4f; e.F[1].Z = 2.4f; e.F[0].X = 1.7f; e.F[0].Z = 1.7f;   // trapped in a corner
+            yield return Strip("ref_corner_" + tag, 4, 0.7f, null, null);
+            e.F[1].X = 0.4f; e.F[1].Z = 0; e.F[0].X = -0.4f; e.F[0].Z = 0; yield return Run(1.5f);
+            e.Distance = 0.3f; yield return Run(0.4f);
+            e.F[0].ClinchReadyAt = 0; Assert.IsTrue(e.Act(0, Intent.Clinch), "clinch");
+            yield return Strip("ref_clinch_" + tag, 8, 0.4f, null, null);
+            int victim = view == CamMode.ThirdPerson ? 1 : 0;
+            yield return Floor(victim);
+            e.F[victim].GetUpAt = 20f;
+            yield return Strip("ref_count_" + tag, 8, 0.45f, null, null);
+            while (e.Phase == Phase.Counting && e.F[victim].DownCount < 8.6f) yield return Run(0.1f);
+            yield return Strip("ref_ko_" + tag, 8, 0.45f, null, null);
+            Assert.AreEqual(Phase.Over, e.Phase, "counted out");
+        }
+        fight.Cam = CamMode.ThirdPerson;
+        Debug.Log($"REF closest to a boxer while they fight {refNear:0.00} m; in the sightline {refBlocking} of {refFrames} frames; outside the ropes {refOutside}");
+        int referees = 0; foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None)) if (tr.name == "Referee" && tr.parent == null) referees++;
+        Assert.AreEqual(1, referees, "one referee however many bouts");
+        Assert.Greater(refNear, 0.6f, "keeps out of the way");
+        Assert.AreEqual(0, refOutside, "stays in the ring");
+        Assert.Less(refBlocking, refFrames / 20 + 1, "keeps out of the picture");
         Time.captureDeltaTime = 0;
     }
 
@@ -71,6 +95,33 @@ public class MotionStripTests
         var me = new Look { Skin = 0, Trunks = 0, Hair = 3, Beard = 1 }; var them = new Look { Skin = 3, Trunks = 1, Gloves = 1, Hair = 6 };
         fight.Begin(new Fighter { Name = "A", Stats = FighterStats.Uniform(60) }, new Fighter { Name = "B", Stats = FighterStats.Uniform(60) }, new FightConfig { Rounds = 3, Seed = 4 }, 0.5f, me, them);
         fight.Scripted = true; e = fight.Engine; lastFoot.Clear();
+    }
+
+    IEnumerator Floor(int victim)
+    {
+        e.Distance = 0.5f; yield return Run(0.6f);
+        for (int tries = 0; tries < 40 && e.Phase == Phase.Fighting; tries++)
+        {
+            e.F[victim].Daze = 99.9f; e.F[1 - victim].Stamina = 100; e.Distance = 0.45f; e.Act(1 - victim, Intent.Cross);
+            yield return Run(0.7f);
+        }
+        Assert.AreEqual(Phase.Counting, e.Phase, "no knockdown");
+    }
+
+    Transform Ref() => GameObject.Find("Referee").transform;
+
+    void WatchReferee()
+    {
+        var at = Ref().position; refFrames++;
+        if (Mathf.Abs(at.x) > 3.15f || Mathf.Abs(at.z) > 3.15f) refOutside++;
+        if (e.Phase == Phase.Fighting && e.Time > e.F[0].ClinchUntil + 1f)
+            for (int who = 0; who < 2; who++) { var d = at - View(who, "Hips").position; d.y = 0; refNear = Mathf.Min(refNear, d.magnitude); }
+        var lens = Camera.main; var mine = lens.WorldToViewportPoint(at + Vector3.up * 1.2f);
+        for (int who = 0; who < 2; who++)
+        {
+            var theirs = lens.WorldToViewportPoint(View(who, "Spine").position);
+            if (fight.Cam == CamMode.ThirdPerson && mine.z > 0 && mine.z < theirs.z - 0.3f && Mathf.Abs(mine.x - theirs.x) < 0.06f) { refBlocking++; break; }
+        }
     }
 
     IEnumerator Run(float secs) { for (float t = 0; t < secs; t += 1f / 30f) { yield return null; Track(); } }
@@ -97,9 +148,11 @@ public class MotionStripTests
     void Close(int who, Vector3 across) { var h = View(who, "Hips").position; h.y = 0; cam.fieldOfView = 40; cam.transform.position = h + across * 2.7f + Vector3.up * 1.6f; cam.transform.LookAt(h + Vector3.up * 0.55f); }
     Vector3 Mid() => (GameObject.Find("Player").transform.position + GameObject.Find("Foe").transform.position) * 0.5f;
 
+    /// aim: a test camera placed from the side, with the referee hidden; null: the game's own camera.
     IEnumerator Strip(string name, int frames, float every, Action<float> drive, Action aim)
     {
-        const int W = 480, H = 360, Cols = 4;
+        int W = aim == null ? 640 : 480, H = aim == null ? 296 : 360; const int Cols = 4;
+        var lens = aim == null ? Camera.main : cam;
         var sheet = new Texture2D(W * Cols, H * ((frames + Cols - 1) / Cols), TextureFormat.RGB24, false);
         var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
         var shot = new Texture2D(W, H, TextureFormat.RGB24, false);
@@ -107,10 +160,12 @@ public class MotionStripTests
         while (n < frames)
         {
             drive?.Invoke(t);
-            yield return null; Track(); t += 1f / 30f;
+            yield return null; Track(); if (aim == null) WatchReferee(); t += 1f / 30f;
             if (t < next) continue;
-            next += every; aim();
-            cam.targetTexture = rt; cam.Render(); RenderTexture.active = rt; shot.ReadPixels(new Rect(0, 0, W, H), 0, 0); shot.Apply(); RenderTexture.active = null; cam.targetTexture = null;
+            next += every; aim?.Invoke();
+            foreach (var r in Ref().GetComponentsInChildren<Renderer>()) r.enabled = aim == null && !(r.name.StartsWith("Hair_") && r.name != "Hair_Short");
+            lens.targetTexture = rt; lens.Render(); RenderTexture.active = rt; shot.ReadPixels(new Rect(0, 0, W, H), 0, 0); shot.Apply(); RenderTexture.active = null; lens.targetTexture = null;
+            foreach (var r in Ref().GetComponentsInChildren<Renderer>()) r.enabled = true;
             sheet.SetPixels(n % Cols * W, sheet.height - (n / Cols + 1) * H, W, H, shot.GetPixels()); n++;
         }
         File.WriteAllBytes(Path.Combine(dir, name + ".png"), sheet.EncodeToPNG());

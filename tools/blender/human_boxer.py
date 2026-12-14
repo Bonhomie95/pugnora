@@ -73,11 +73,11 @@ def point(rig, bone, child, direction):
     bpy.context.view_layer.update()
 
 
-def person(gender, race, height, muscle=0.9, weight=0.55):
+def person(gender, race, height, muscle=0.9, weight=0.55, age=0.5):
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
     m = TargetService.get_default_macro_info_dict()
-    m.update(gender=1.0 if gender == "M" else 0.0, age=0.5, muscle=muscle, weight=weight)
+    m.update(gender=1.0 if gender == "M" else 0.0, age=age, muscle=muscle, weight=weight)
     m["race"] = {"asian": 0.0, "caucasian": 0.0, "african": 0.0, race: 1.0}
     body = HumanService.create_human(macro_detail_dict=m)
     rig = HumanService.add_builtin_rig(body, "game_engine")
@@ -398,6 +398,66 @@ def kit(gender, verts, faces, joints):
     return out
 
 
+def referee_kit(verts, faces, joints):
+    """The third man: short-sleeved shirt, dark trousers and belt, black shoes, a bow tie, bare forearms and hands."""
+    j = joints
+    hips_z, ankle_z = j["Hips"].z, j["FootL"].z
+    shoulder_z, elbow_z = j["UpperArmL"].z, j["ForearmL"].z
+    waist, collar, sleeve, hem = hips_z + 0.09, shoulder_z + 0.098, elbow_z + 0.075, ankle_z - 0.004   # collar at the base of the neck
+    legs = {"Hips", "Spine", "ThighL", "ThighR", "ShinL", "ShinR", "FootL", "FootR"}
+    upper = {"UpperArmL", "UpperArmR"}
+    torso = {"Hips", "Spine", "Head"} | upper
+    low = lambda v: v.p.z - (sleeve if v.dom in upper else waist - 0.006)
+
+    below = relaxed(faces, lambda v: v.dom in legs and hem < v.p.z < waist + 0.02, 14)
+    slack = lambda v: 0.013 + 0.011 * clamp01((hips_z - v.p.z) / (hips_z - hem))
+    chest = lambda v: v.dom == "Spine" and shoulder_z - 0.24 < v.p.z < shoulder_z - 0.06
+    tips = [min((v for v in verts if chest(v) and v.p.x * sx > 0.05), key=lambda v: v.p.y).p.copy() for sx in (1, -1)]
+    flat = relaxed(faces, lambda v: chest(v) and min((v.p - t).length for t in tips) < 0.085, 250)     # no detail through the fabric
+    above = relaxed(flat, lambda v: v.dom in torso and low(v) > -0.02 and v.p.z < collar + 0.02, 14)
+    out = [band("Trousers", "Trousers", below, lambda v: v.dom in legs, hem, waist, slack),
+           band("Belt", "Dark", below, lambda v: v.dom in legs, waist - 0.038, waist + 0.006, lambda v: slack(v) + 0.006),
+           clip("Shirt", "Shirt", above, lambda v: v.dom in torso, (low, lambda v: collar - v.p.z), lambda v: v.p + v.n * (0.009 if v.dom in upper else 0.013)),
+           clip("Collar", "Shirt", above, lambda v: v.dom in torso, (lambda v: v.p.z - (collar - 0.028), lambda v: collar + 0.006 - v.p.z), lambda v: v.p + v.n * 0.018)]
+
+    body, arm_mesh = Mesh("Body", "Skin"), Mesh("Arms", "Skin")
+    bare = {"UpperArmL", "UpperArmR", "ForearmL", "ForearmR", "GloveL", "GloveR"}
+    sunk = {}
+
+    def covered(v):
+        if v.dom in upper: return v.p.z > sleeve + 0.015
+        if v.dom in bare: return False
+        if v.dom in ("FootL", "FootR"): return v.p.z < 0.1
+        return hem + 0.015 < v.p.z < collar - 0.015
+
+    def tuck(v):
+        if not covered(v):
+            return v
+        if v not in sunk:
+            sunk[v] = Vert(v.p - v.n * 0.016, v.n, v.w)
+        return sunk[v]
+
+    for f in faces:
+        vs = [v for v, _ in f]
+        if all(covered(v) for v in vs): continue
+        (arm_mesh if all(v.dom in bare for v in vs) else body).faces.append([(tuck(v), uv) for v, uv in f])
+    out += [body, arm_mesh]
+
+    for side in ("L", "R"):
+        for piece in shoes(joints, verts, side):
+            piece.material = "Dark"
+            out.append(piece)
+
+    z = collar - 0.020
+    front = min(v.p.y for v in verts if abs(v.p.x) < 0.014 and abs(v.p.z - z) < 0.016)
+    pts, polys = blob([((0.024, 0, 0), (0.024, 0.007, 0.014)), ((-0.024, 0, 0), (0.024, 0.007, 0.014)), ((0, -0.003, 0), (0.009, 0.009, 0.009))], 0.003, 0.3)
+    out.append(rigid("BowTie", "Dark", "Spine", pts, polys, Vector((0, front - 0.017, z))))
+    for m in out:
+        if not m.joint and m.material != "Skin":
+            recompute_normals(m)
+    return out
+
+
 # ---------------------------------------------------------------- hair, beards, brows
 def smooth(a, b, x):
     u = clamp01((x - a) / (b - a))
@@ -670,9 +730,25 @@ def build(tag, height):
     return joints, meshes
 
 
+def build_referee():
+    verts, faces, joints, eye_verts, eye_faces = person("M", "caucasian", 1.79, muscle=0.55, weight=0.58, age=0.62)
+    meshes = referee_kit(verts, faces, joints)
+    eyes = Mesh("Eyes", "Eyes", "Head")
+    eyes.faces = eye_faces
+    meshes.append(eyes)
+    meshes += [m for m in head_features("M", verts, faces, joints, eye_verts) if m.name in ("Hair_Short", "Brows")]
+    img = bpy.data.images.load(os.path.join(OUT, "skin_mc.png"))         # shares the boxers' texture
+    tone = average(img, [f for m in meshes if m.name == "Arms" for f in m.faces])
+    crown = max(v.p.z for v in verts)
+    head_up, chest_up = (crown - joints["Head"].z) * 0.42, (joints["UpperArmL"].z - 0.11) - joints["Spine"].z
+    write(os.path.join(OUT, "REF.bytes"), joints, meshes, head_up, chest_up, "skin_mc", tone)
+    print("BUILT REF height", round(crown, 3), "hips", round(joints["Hips"].z, 3), "tone", [round(c, 2) for c in tone])
+    return meshes
+
+
 # ---------------------------------------------------------------- preview
 COLOURS = {"Hair": (0.03, 0.02, 0.015), "Stubble": (0.2, 0.12, 0.09), "Skin": (0.55, 0.33, 0.22), "Trunks": (0.6, 0.02, 0.02), "Shoes": (0.8, 0.8, 0.8), "Dark": (0.02, 0.02, 0.02),
-           "Gloves": (0.45, 0.01, 0.01), "Eyes": (0.8, 0.8, 0.8)}
+           "Gloves": (0.45, 0.01, 0.01), "Eyes": (0.8, 0.8, 0.8), "Shirt": (0.35, 0.55, 0.85), "Trousers": (0.03, 0.03, 0.04)}
 
 
 def preview(meshes, folder, tag, keep=()):
@@ -722,12 +798,13 @@ def preview(meshes, folder, tag, keep=()):
 if __name__ == "__main__":
     folder = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else None
     os.makedirs(OUT, exist_ok=True)
-    for i, colour in enumerate(("brown", "deepblue", "green")):
-        eye = texture(f"eyes{i}", f"{DATA}/eyes/materials/{colour}_eye.png", 256)
-        if colour == "brown":
-            brown_iris(eye)
-    heights = {"MA": 1.83, "MC": 1.82, "MS": 1.79, "FA": 1.73, "FC": 1.72, "FS": 1.69}
     only = os.environ.get("ONLY")
+    if only != "REF":
+        for i, colour in enumerate(("brown", "deepblue", "green")):
+            eye = texture(f"eyes{i}", f"{DATA}/eyes/materials/{colour}_eye.png", 256)
+            if colour == "brown":
+                brown_iris(eye)
+    heights = {"MA": 1.83, "MC": 1.82, "MS": 1.79, "FA": 1.73, "FC": 1.72, "FS": 1.69}
     for tag, height in ((t, h) for t, h in heights.items() if not only or t in only.split(",")):
         joints, meshes = build(tag, height)
         if folder:
@@ -735,3 +812,8 @@ if __name__ == "__main__":
             for i, keep in enumerate(os.environ.get("LOOKS", "").split(";")):
                 if keep:
                     preview(meshes, folder, f"{tag}_look{i}", tuple(keep.split(",")))
+    if not only or "REF" in only.split(","):
+        meshes = build_referee()
+        if folder:
+            preview(meshes, folder, "REF")
+            preview(meshes, folder, "REFhead", ("Hair_Short",))
