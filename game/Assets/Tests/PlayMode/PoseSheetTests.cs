@@ -70,7 +70,7 @@ public class PoseSheetTests
         Shot("face", a.HeadPoint + new Vector3(0.75f, 0.05f, -0.35f), a.HeadPoint - Vector3.up * 0.08f, 26f);
         foreach (var i in new[] { Intent.Jab, Intent.Cross, Intent.HookLeft, Intent.HookRight, Intent.Uppercut })
         {
-            a.StartPunch(i, 0.25f, 0.5f, false, Vector2.zero, b);
+            a.StartPunch(i, 0.25f, 0.5f, false, Vector2.zero, b, 1f);
             yield return Run(0.28f);
             Shot(i + "_side", side, mid); Shot(i + "_front", front, chest);
             yield return Run(0.8f);
@@ -78,12 +78,13 @@ public class PoseSheetTests
         a.Victory(); yield return Run(1.2f);
         Shot("win", front, chest, 40f);
         a.Reset(); yield return Run(0.5f);
-        a.OnKnockdown(); yield return Run(0.35f); Shot("falling", side, mid);
+        e.F[0].Down = true; e.F[0].GetUpAt = 4f; a.OnKnockdown(); yield return Run(0.35f); Shot("falling", side, mid);
         yield return Run(0.9f); Shot("floor", side + Vector3.up * 0.8f, new Vector3(-0.8f, 0.2f, 0));
-        var foot = a.Root.Find("Model/Root") != null ? a.Root.GetComponentsInChildren<Transform>() : a.Root.GetComponentsInChildren<Transform>();
+        var foot = a.Root.GetComponentsInChildren<Transform>();
         var fl = System.Array.Find(foot, x => x.name == "FootL"); var fr = System.Array.Find(foot, x => x.name == "FootR");
         Shot("floor_feet", (fl.position + fr.position) / 2 + new Vector3(0.1f, 0.6f, -0.6f), (fl.position + fr.position) / 2, 40f);
-        a.OnGotUp(); yield return Run(0.5f); Shot("getup", side, mid);
+        a.OnRise(1.8f); yield return Run(0.9f); Shot("getup", side, mid);
+        e.F[0].Down = false;
         yield return Run(1.2f);
         a.SetFirstPerson(true); yield return Run(0.4f);
         Shot("first_person", a.HeadPoint + Vector3.right * 0.04f + Vector3.up * 0.03f, b.HeadPoint - Vector3.up * 0.18f, 68f);

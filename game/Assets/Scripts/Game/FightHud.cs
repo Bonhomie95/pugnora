@@ -58,7 +58,7 @@ namespace Pugnora.Game
                 Ui.Disc(new Vector2(W / 2, 340), 82, new Color(0.03f, 0.04f, 0.08f, 0.75f)); Ui.Ring(new Vector2(W / 2, 340), 86, 0.07f, Ui.Gold);
                 Ui.Text(new Rect(W / 2 - 80, 275, 160, 130), fp.CountShown.ToString(), 92, Ui.Gold, bold: true, shadow: true);
             }
-            if (e.Phase == Phase.Counting && a.Down) Ui.Text(new Rect(0, 450, W, 50), "TAP FAST TO GET UP!", 34, bold: true, shadow: true);
+            if (e.Phase == Phase.Counting && a.Down && !a.Rising) Ui.Text(new Rect(0, 450, W, 50), "TAP FAST TO GET UP!", 34, bold: true, shadow: true);
             if (e.Phase == Phase.Break) DrawCorner(W, e);
             if (e.Phase == Phase.Over) return;
 

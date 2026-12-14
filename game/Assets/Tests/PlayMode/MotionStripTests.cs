@@ -1,0 +1,111 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using Pugnora.Controls;
+using Pugnora.Game;
+using Pugnora.Sim;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+/// Film strips of the real presenter driven by a scripted engine: footwork, punches, knockdown and get-up, clinch.
+/// Also logs how far planted feet slide, which is what reads as skating.
+public class MotionStripTests
+{
+    FightPresenter fight; FightEngine e; Camera cam; string dir;
+    readonly Dictionary<string, Vector3> lastFoot = new Dictionary<string, Vector3>();
+    float drift, planted;
+
+    [UnityTest]
+    public IEnumerator Motion()
+    {
+        dir = Environment.GetEnvironmentVariable("PUGNORA_SHOTS");
+        if (string.IsNullOrEmpty(dir)) yield break;
+        Time.captureDeltaTime = 1f / 30f;
+        fight = UnityEngine.Object.FindFirstObjectByType<FightPresenter>();
+        cam = new GameObject("StripCamera").AddComponent<Camera>(); cam.enabled = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.03f, 0.03f, 0.06f);
+        cam.nearClipPlane = 0.05f;
+        foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.name.StartsWith("Rope")) r.enabled = false;   // ropes would cross the strips
+        Begin();
+
+        // footwork: walk in, back off, circle, then stop
+        yield return Strip("walk", 12, 0.25f, t => { var f = e.F[0]; f.Advance = t < 1f ? 1f : t < 1.6f ? -1f : 0f; f.Strafe = t >= 1.6f && t < 2.6f ? 1f : 0f; }, Side);
+        Report("walk");
+
+        // punches from just in range
+        e.Distance = 0.55f; yield return Run(0.8f);
+        foreach (var punch in new[] { Intent.Jab, Intent.Cross, Intent.HookLeft, Intent.Uppercut })
+        {
+            e.F[0].Stamina = 100; Assert.IsTrue(e.Act(0, punch), punch.ToString());
+            yield return Strip(punch.ToString(), 8, 0.07f, null, Side);
+            yield return Run(0.6f); e.Distance = 0.55f; yield return Run(0.3f);
+        }
+
+        // knocked down, counted, up again: the foe goes down first, watched wide, then the player, watched close
+        foreach (int victim in new[] { 1, 0 })
+        {
+            Begin(); yield return Run(0.3f); e.Distance = 0.5f; yield return Run(0.6f);
+            for (int tries = 0; tries < 40 && e.Phase == Phase.Fighting; tries++)
+            {
+                e.F[victim].Daze = 99.9f; e.F[1 - victim].Stamina = 100; e.Distance = 0.45f; e.Act(1 - victim, Intent.Cross);
+                yield return Run(0.7f);
+            }
+            Assert.AreEqual(Phase.Counting, e.Phase, "no knockdown");
+            e.F[victim].GetUpAt = 4.5f;
+            var downed = victim; var across = Across();
+            yield return Strip(victim == 1 ? "down_wide" : "down_close", 24, 0.35f, null, () => { if (downed == 1) Wide(); else Close(downed, across); });
+            Report("knockdown " + victim);
+        }
+        Time.captureDeltaTime = 0;
+    }
+
+    void Begin()
+    {
+        var me = new Look { Skin = 0, Trunks = 0, Hair = 3, Beard = 1 }; var them = new Look { Skin = 3, Trunks = 1, Gloves = 1, Hair = 6 };
+        fight.Begin(new Fighter { Name = "A", Stats = FighterStats.Uniform(60) }, new Fighter { Name = "B", Stats = FighterStats.Uniform(60) }, new FightConfig { Rounds = 3, Seed = 4 }, 0.5f, me, them);
+        fight.Scripted = true; e = fight.Engine; lastFoot.Clear();
+    }
+
+    IEnumerator Run(float secs) { for (float t = 0; t < secs; t += 1f / 30f) { yield return null; Track(); } }
+
+    Transform View(int who, string joint) { var go = GameObject.Find(who == 0 ? "Player" : "Foe"); foreach (var tr in go.GetComponentsInChildren<Transform>()) if (tr.name == joint) return tr; return null; }
+
+    void Track()
+    {
+        for (int who = 0; who < 2; who++)
+            foreach (var joint in new[] { "FootL", "FootR" })
+            {
+                var p = View(who, joint).position; string key = who + joint;
+                if (lastFoot.TryGetValue(key, out var was) && p.y < 0.081f && was.y < 0.081f) { drift += Vector2.Distance(new Vector2(p.x, p.z), new Vector2(was.x, was.z)); planted += 1f / 30f; }
+                lastFoot[key] = p;
+            }
+    }
+
+    void Report(string what) { Debug.Log($"DRIFT {what}: planted feet slid {drift:0.00} m over {planted:0.0} foot-seconds ({(planted > 0 ? drift / planted : 0):0.000} m/s)"); drift = planted = 0; }
+
+    Vector3 Across() { var line = GameObject.Find("Foe").transform.position - GameObject.Find("Player").transform.position; line.y = 0; return Vector3.Cross(Vector3.up, line.normalized); }
+    void Side() { var mid = Mid(); cam.fieldOfView = 36; cam.transform.position = mid + Across() * 3.3f + Vector3.up * 1.45f; cam.transform.LookAt(mid + Vector3.up * 0.9f); }
+    void Wide() { cam.fieldOfView = 46; cam.transform.position = new Vector3(0, 2.7f, -5.4f); cam.transform.LookAt(new Vector3(0, 0.6f, 0)); }
+    void Close(int who, Vector3 across) { var h = View(who, "Hips").position; h.y = 0; cam.fieldOfView = 40; cam.transform.position = h + across * 2.7f + Vector3.up * 1.6f; cam.transform.LookAt(h + Vector3.up * 0.55f); }
+    Vector3 Mid() => (GameObject.Find("Player").transform.position + GameObject.Find("Foe").transform.position) * 0.5f;
+
+    IEnumerator Strip(string name, int frames, float every, Action<float> drive, Action aim)
+    {
+        const int W = 480, H = 360, Cols = 4;
+        var sheet = new Texture2D(W * Cols, H * ((frames + Cols - 1) / Cols), TextureFormat.RGB24, false);
+        var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+        var shot = new Texture2D(W, H, TextureFormat.RGB24, false);
+        float t = 0, next = 0; int n = 0;
+        while (n < frames)
+        {
+            drive?.Invoke(t);
+            yield return null; Track(); t += 1f / 30f;
+            if (t < next) continue;
+            next += every; aim();
+            cam.targetTexture = rt; cam.Render(); RenderTexture.active = rt; shot.ReadPixels(new Rect(0, 0, W, H), 0, 0); shot.Apply(); RenderTexture.active = null; cam.targetTexture = null;
+            sheet.SetPixels(n % Cols * W, sheet.height - (n / Cols + 1) * H, W, H, shot.GetPixels()); n++;
+        }
+        File.WriteAllBytes(Path.Combine(dir, name + ".png"), sheet.EncodeToPNG());
+    }
+}

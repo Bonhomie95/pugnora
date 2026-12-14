@@ -4,22 +4,24 @@ using Pugnora.Sim;
 
 namespace Pugnora.Game
 {
-    /// Drives a Blender-authored boxer from engine state. Standing and fighting is posed here with IK
-    /// (planted feet that step, gloves that go exactly where the punch goes); falls, get-ups and wins use baked clips.
+    /// Drives one boxer from engine state. Everything is posed here with IK, so feet stay where they are planted,
+    /// hands go exactly where they should and every body size works; only the victory celebration is a baked clip.
     public sealed class FighterView
     {
+        enum Mode { Stand, Walk, Floor, Win }
+
         public readonly Transform Root;
         public bool Down, FirstPerson; public readonly bool IsPlayer;
-        readonly BoxerRig rig;
-        readonly Transform hips, spine, head; readonly Transform[] thigh = new Transform[2], shin = new Transform[2], foot = new Transform[2], arm = new Transform[2], fore = new Transform[2], glove = new Transform[2];
+        readonly BoxerRig rig; readonly Gait gait = new Gait();
+        readonly Transform hips, head, spine; readonly Transform[] glove = new Transform[2];
 
-        float guard, duck, slip, yaw, lunge, fold, blend = 1f, flash, clipUntil, flinchUntil; int flinchSide;
+        float guard, duck, slip, yaw, lunge, fold, flash, flinchUntil, hold, blend = 1f, blendRate = 6f, rhythm; int flinchSide;
         Vector2 snap;                     // head knocked back / sideways, degrees
         Vector3 kick, lastPos, velocity;
-        bool victory, posing, hasPos; string clip;
-        struct Step { public Vector3 pos, from; public float t; public bool moving; }
-        readonly Step[] step = new Step[2];
-        struct Swing { public bool on, body; public Intent intent; public float t, windup, recover; public Vector3 target; public Vector2 aim; }
+        bool victory, hasPos, planted; Mode mode = Mode.Stand;
+        float fallT, riseT, riseTime; bool floored, rising; Vector3 fallSpot, fallShift;
+        readonly Vector3[] key = new Vector3[Moves.Count];
+        struct Swing { public bool on, body; public Intent intent; public float t, windup, recover, tempo; public Vector3 target; public Vector2 aim; }
         Swing swing;
 
         public Vector3 HeadPoint => head.position + Vector3.up * rig.HeadUp;
@@ -31,27 +33,23 @@ namespace Pugnora.Game
             rig = new BoxerRig(look, name);
             Root = rig.Holder.transform;
             hips = rig.Joint("Hips"); spine = rig.Joint("Spine"); head = rig.Joint("Head");
-            for (int s = 0; s < 2; s++)
-            {
-                string n = s == 0 ? "L" : "R";
-                thigh[s] = rig.Joint("Thigh" + n); shin[s] = rig.Joint("Shin" + n); foot[s] = rig.Joint("Foot" + n);
-                arm[s] = rig.Joint("UpperArm" + n); fore[s] = rig.Joint("Forearm" + n); glove[s] = rig.Joint("Glove" + n);
-            }
+            glove[0] = rig.Joint("GloveL"); glove[1] = rig.Joint("GloveR");
+            rhythm = player ? 0f : 1.7f;
         }
 
         public void Dispose() => rig.Dispose();
-        public void Reset() { victory = false; clip = null; clipUntil = 0; swing.on = false; guard = duck = slip = lunge = fold = 0; snap = Vector2.zero; kick = Vector3.zero; Down = false; hasPos = false; posing = false; blend = 1f; }
+        public void Reset() { victory = false; floored = rising = false; swing.on = false; guard = duck = slip = lunge = fold = hold = 0; snap = Vector2.zero; kick = velocity = Vector3.zero; Down = false; hasPos = planted = false; mode = Mode.Stand; blend = 1f; }
+        /// The engine moved the fighters by itself (a new round): no walking there.
+        public void Snap() { hasPos = planted = false; }
 
-        void Play(string name, float secs, float fade = 0.08f) { rig.Play(name, secs, fade); clip = name; posing = false; }
-
-        /// windup: seconds until the engine resolves the punch; the glove lands exactly then.
-        public void StartPunch(Intent i, float windup, float recover, bool body, Vector2 aim, FighterView target)
+        /// windup: seconds until the engine resolves the punch; the glove lands exactly then. tempo: how quick this fighter is (1 = average, less is faster).
+        public void StartPunch(Intent i, float windup, float recover, bool body, Vector2 aim, FighterView target, float tempo)
         {
             var point = body ? target.ChestPoint : target.HeadPoint;
             var to = target.Root.position - Root.position; to.y = 0; to.Normalize();
             var side = Vector3.Cross(Vector3.up, to);
             point += side * (aim.x * 0.08f) + Vector3.up * (aim.y * 0.06f) - to * (body ? 0.13f : 0.1f);
-            swing = new Swing { on = true, body = body, intent = i, t = 0, windup = windup, recover = Mathf.Max(0.14f, recover), target = point, aim = aim };
+            swing = new Swing { on = true, body = body, intent = i, t = 0, windup = windup, recover = Mathf.Max(0.14f, recover), tempo = tempo, target = point, aim = aim };
         }
 
         public void HitReact(Vector3 dir, float strength, bool isHead, Intent from)
@@ -65,11 +63,25 @@ namespace Pugnora.Game
         /// Head movement when the computer makes a punch miss.
         public void Flinch(Intent from) { flinchUntil = Time.time + 0.22f; flinchSide = from == Intent.HookLeft ? 1 : -1; }
         public Vector3 GlovePoint(Intent i) => glove[Hand(i)].TransformPoint(rig.GloveCentre[Hand(i)]);
+        public Vector3 Fist(int s) => glove[s].TransformPoint(rig.GloveCentre[s]);
         public void BlockReact() { kick += -Root.forward * 0.05f; snap = new Vector2(-6f, 0f); }
-        public void OnKnockdown() { swing.on = false; Play("Knockdown", 1.2f, 0.05f); clipUntil = Time.time + 1.2f; }
-        public void OnGotUp() { Play("GetUp", 1.3f, 0.05f); clipUntil = Time.time + 1.3f; }
         public void Victory() { victory = true; }
         public void SetFirstPerson(bool fp) { if (fp != FirstPerson) { FirstPerson = fp; rig.SetFirstPerson(fp); } }
+
+        /// Legs gone: fall backwards from here, moving in off the ropes if the head would end up outside them.
+        public void OnKnockdown()
+        {
+            swing.on = false; floored = true; rising = false; fallT = 0;
+            fallSpot = Root.position;
+            var end = Root.TransformPoint(new Vector3(0, 0, -1.5f));
+            fallShift = new Vector3(Mathf.Clamp(end.x, -3.15f, 3.15f) - end.x, 0, Mathf.Clamp(end.z, -3.15f, 3.15f) - end.z);
+            Change(Mode.Floor, 14f);
+        }
+
+        /// Climb to the feet over this many seconds.
+        public void OnRise(float seconds) { if (!floored) return; rising = true; riseT = 0; riseTime = Mathf.Max(0.8f, seconds); Change(Mode.Floor, 7f); }
+
+        void Change(Mode to, float rate) { rig.Capture(); blend = 0; blendRate = rate; mode = to; }
 
         /// Where this fighter should stand and face this frame.
         public void Tick(FightEngine e, int who, FighterView foe, Vector3 enginePos, Vector3 facing)
@@ -77,31 +89,34 @@ namespace Pugnora.Game
             var f = e.F[who]; Down = f.Down; float dt = Time.deltaTime;
             kick = Vector3.Lerp(kick, Vector3.zero, dt * 9f);
             flash = Mathf.Max(0, flash - dt);
-            var goal = enginePos + kick;
-            if (!hasPos) { Root.position = goal; Root.rotation = Quaternion.LookRotation(facing); lastPos = goal; hasPos = true; PlantFeet(); }
+            hold = Mathf.MoveTowards(hold, e.Phase == Phase.Fighting && e.Time < f.ClinchUntil ? 1f : 0f, dt * 5f);
+
+            if (floored && rising && riseT >= riseTime && !f.Down) { floored = rising = false; planted = false; }
+            var want = floored ? Mode.Floor : victory ? Mode.Win : e.Phase == Phase.Fighting ? Mode.Stand : Mode.Walk;
+            if (want != mode) { Change(want, 6f); if (want == Mode.Win) rig.Play("Win", 1.4f, 0.25f); }
+
+            if (!hasPos) { Root.position = enginePos; Root.rotation = Quaternion.LookRotation(facing); lastPos = enginePos; hasPos = true; }
+            else if (mode == Mode.Floor) Root.position = fallSpot + fallShift * Ease(fallT / 0.7f);   // a downed fighter does not drift or turn
             else
             {
+                var goal = enginePos + kick + facing * (0.14f * hold);
                 var gap = goal - Root.position;
-                Root.position = gap.magnitude > 0.7f ? Root.position + gap.normalized * Mathf.Min(gap.magnitude, 3f * dt) : Vector3.Lerp(Root.position, goal, dt * 18f);   // walk, don't teleport
-                Root.rotation = Quaternion.Slerp(Root.rotation, Quaternion.LookRotation(facing), dt * 12f);
+                Root.position = gap.magnitude > 0.7f ? Root.position + gap.normalized * Mathf.Min(gap.magnitude, 2.2f * dt) : Vector3.Lerp(Root.position, goal, dt * 14f);   // walk, don't teleport
+                var look = mode == Mode.Walk && velocity.sqrMagnitude > 0.2f ? new Vector3(velocity.x, 0, velocity.z) : facing;
+                Root.rotation = Quaternion.Slerp(Root.rotation, Quaternion.LookRotation(look), dt * (mode == Mode.Walk ? 7f : 12f));
             }
             if (dt > 0) velocity = Vector3.Lerp(velocity, (Root.position - lastPos) / dt, dt * 12f);
             lastPos = Root.position;
+            if (!planted && mode != Mode.Floor) { gait.Plant(Root, Lead(0.2f), Rear(0.2f), 12f, 42f); planted = true; }
 
-            string want = f.Down ? "Down" : victory ? "Win" : e.Time < f.ClinchUntil && e.Phase == Phase.Fighting ? "Clinch" : null;
-            if (Time.time < clipUntil && clip != null) rig.Update(dt);
-            else if (want != null)
+            switch (mode)
             {
-                if (clip != want) Play(want, want == "Down" ? 3f : want == "Win" ? 1.4f : 1f, 0.12f);
-                rig.Update(dt);
+                case Mode.Floor: FloorPose(f, dt); break;
+                case Mode.Win: rig.Update(dt); planted = false; break;
+                case Mode.Walk: WalkPose(e, who, f, dt); break;
+                default: StandPose(e, who, f, foe, dt); break;
             }
-            else
-            {
-                if (!posing) { rig.Capture(); posing = true; blend = 0f; clip = null; PlantFeet(); }
-                blend = Mathf.Min(1f, blend + dt * 6f);
-                Pose(e, who, foe, dt);
-                rig.BlendFromCapture(blend);
-            }
+            if (mode != Mode.Win && blend < 1f) { blend = Mathf.Min(1f, blend + dt * blendRate); rig.BlendFromCapture(blend); }
             rig.Tint(Color.white, flash * 3f);
             if (swing.on && !IsPlayer && swing.t < swing.windup) rig.TintGlove(Hand(swing.intent), new Color(1f, 0.15f, 0.05f), 0.3f + 1.2f * swing.t / swing.windup);   // the tell
         }
@@ -110,39 +125,75 @@ namespace Pugnora.Game
         static float Ease(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
         static Vector3 Bezier(Vector3 a, Vector3 b, Vector3 c, float t) => Vector3.Lerp(Vector3.Lerp(a, b, t), Vector3.Lerp(b, c, t), t);
 
-        Vector3 Stance(int s) => s == 0 ? new Vector3(-0.15f, rig.AnkleHeight, 0.2f) : new Vector3(0.17f, rig.AnkleHeight, -0.2f);   // orthodox: left foot leads
+        Vector3 Lead(float z) => new Vector3(-0.15f, rig.AnkleHeight, z);   // orthodox: left foot leads
+        Vector3 Rear(float z) => new Vector3(0.17f, rig.AnkleHeight, -z);
 
-        void PlantFeet() { for (int s = 0; s < 2; s++) { step[s].pos = Root.TransformPoint(Stance(s)); step[s].moving = false; } }
-
-        void Feet(float dt)
+        // ---------------------------------------------------------------- on the canvas
+        void FloorPose(Fighter f, float dt)
         {
+            float now = Time.time + rhythm;
+            fallT += dt;
+            if (rising) { riseT += dt; Moves.Sample(Moves.Rise, riseT / riseTime, key); }
+            else
+            {
+                Moves.Sample(Moves.Fall, fallT, key);
+                if (fallT > 1.2f && f.GetUpAt >= 10f && f.DownCount > 5.5f && f.DownCount < 9f)
+                {   // tries to get up, cannot, sinks back
+                    float tried = Mathf.Sin(Mathf.PI * (f.DownCount - 5.5f) / 3.5f);
+                    Moves.Sample(Moves.Rise, 0.34f * tried, key);
+                }
+                else if (fallT > 1.2f)
+                {   // lying there: breathing, then lifting the head to find the referee
+                    float look = Mathf.Clamp01((f.DownCount - 3f) / 2f);
+                    key[Moves.SpineRot].x += Mathf.Sin(now * 2.2f) * 1.6f;
+                    key[Moves.HeadRot] += new Vector3(look * 34f, Mathf.Sin(now * 0.9f) * 9f, 0);
+                    key[Moves.HandR].x += Mathf.Sin(now * 0.7f) * 0.03f;
+                }
+            }
+            float k = rig.HipHeight / 0.97f;
+            rig.ResetPose();
+            hips.position = Root.TransformPoint(key[Moves.Hips] * k);
+            Turn("Hips", key[Moves.HipsRot]); Turn("Spine", key[Moves.SpineRot]); Turn("Head", key[Moves.HeadRot]);
             for (int s = 0; s < 2; s++)
             {
-                ref var st = ref step[s];
-                var want = Root.TransformPoint(Stance(s) + new Vector3(0, 0, s == 0 ? lunge * 0.8f : 0)) + Vector3.ClampMagnitude(velocity, 2.5f) * 0.12f;
-                want.y = rig.AnkleHeight;
-                if (!st.moving)
-                {
-                    float off = Vector3.Distance(new Vector3(st.pos.x, 0, st.pos.z), new Vector3(want.x, 0, want.z));
-                    if (off > 0.7f) st.pos = want;
-                    else if (off > 0.13f && (!step[1 - s].moving || step[1 - s].t > 0.6f)) { st.moving = true; st.t = 0; st.from = st.pos; }
-                }
-                if (st.moving)
-                {
-                    st.t += dt / 0.14f;
-                    var p = Vector3.Lerp(st.from, want, Ease(st.t)); p.y = rig.AnkleHeight + Mathf.Sin(Mathf.PI * Mathf.Clamp01(st.t)) * 0.07f;
-                    st.pos = p;
-                    if (st.t >= 1f) { st.moving = false; st.pos = want; }
-                }
+                var foot = key[Moves.FootL + s]; foot.x *= k; foot.z *= k; foot.y = Mathf.Max(rig.AnkleHeight, rig.AnkleHeight + (foot.y - 0.08f) * k);
+                rig.Leg(s, Root.TransformPoint(foot), key[Moves.KneeL + s]);
+                var sole = key[Moves.SoleL + s];
+                rig.Sole(s, sole.x, Root.eulerAngles.y + sole.y);
+                var hand = key[Moves.HandL + s] * k; hand.y = Mathf.Max(0.07f, hand.y);
+                rig.Arm(s, Root.TransformPoint(hand), key[Moves.ElbowL + s]);
             }
         }
 
-        void Set(Transform joint, string name, float pitch, float turn, float roll) => joint.rotation = Root.rotation * Quaternion.Euler(pitch, turn, roll) * rig.ModelRest(name);
+        void Turn(string joint, Vector3 r) => rig.Turn(joint, r.x, r.y, r.z);
 
-        void Pose(FightEngine e, int who, FighterView foe, float dt)
+        // ---------------------------------------------------------------- walking to a corner
+        void WalkPose(FightEngine e, int who, Fighter f, float dt)
         {
-            var f = e.F[who]; bool resting = e.Phase == Phase.Break || e.Phase == Phase.Over;
-            bool hurt = f.Daze > 65f;
+            float speed = new Vector2(velocity.x, velocity.z).magnitude, tempo = f.SpeedFactor;
+            bool beaten = e.Phase == Phase.Over && e.Result != null && e.Result.Winner == 1 - who;
+            gait.Update(dt, Root, new Vector3(-0.11f, rig.AnkleHeight, 0.02f), new Vector3(0.11f, rig.AnkleHeight, -0.02f), -4f, 8f, velocity,
+                Mathf.Clamp(0.42f - 0.08f * speed, 0.28f, 0.42f) * Mathf.Sqrt(tempo), 0.07f);
+            float t = Time.time + rhythm, breathe = Mathf.Sin(t * 2.6f);
+            rig.ResetPose();
+            hips.position = Root.TransformPoint(new Vector3(-gait.SwingSide * 0.02f * gait.Swing, rig.HipHeight - 0.045f + gait.Swing * 0.022f - 0.008f, 0));
+            rig.Turn("Hips", 0, -gait.SwingSide * gait.Swing * 5f, 0);
+            rig.Turn("Spine", (beaten ? 16f : 5f) + breathe * 1.5f, gait.SwingSide * gait.Swing * 5f, 0);
+            rig.Turn("Head", beaten ? 30f : 3f, 0, 0);
+            for (int s = 0; s < 2; s++)
+            {
+                float side = s == 0 ? -1f : 1f;
+                rig.Leg(s, gait.Feet[s].pos, new Vector3(side * 0.12f, 0, 1));
+                rig.Sole(s, 0, gait.Feet[s].yaw);
+                float ahead = gait.SwingSide == 0 ? 0 : (gait.SwingSide == (int)side ? -0.11f : 0.2f) * gait.Swing;   // arms swing against the legs
+                rig.Arm(s, Root.TransformPoint(new Vector3(side * 0.27f, rig.HipHeight - 0.03f + breathe * 0.008f, 0.07f + ahead)), new Vector3(side * 0.4f, -0.2f, -1));
+            }
+        }
+
+        // ---------------------------------------------------------------- fighting
+        void StandPose(FightEngine e, int who, Fighter f, FighterView foe, float dt)
+        {
+            bool hurt = f.Daze > 65f; float tired = 1f - f.Stamina / 100f, tempo = f.SpeedFactor;
             guard = Mathf.MoveTowards(guard, e.GuardActive(who) ? 1f : 0f, dt * 12f);
             duck = Mathf.MoveTowards(duck, e.Time < f.DuckUntil ? 1f : 0f, dt * 9f);
             slip = Mathf.MoveTowards(slip, e.Time < f.SlipUntil ? f.SlipSide : Time.time < flinchUntil ? flinchSide * 0.6f : 0f, dt * 10f);
@@ -153,8 +204,8 @@ namespace Pugnora.Game
             if (swing.on)
             {
                 swing.t += dt; hand = Hand(swing.intent);
-                float go = Mathf.Min(swing.windup, swing.intent == Intent.Jab ? 0.09f : swing.intent == Intent.Cross ? 0.12f : 0.15f);
-                float hold = 0.06f, back = swing.t - swing.windup - hold;
+                float go = Mathf.Min(swing.windup, (swing.intent == Intent.Jab ? 0.09f : swing.intent == Intent.Cross ? 0.12f : 0.15f) * swing.tempo);
+                float stay = 0.06f * swing.tempo, back = swing.t - swing.windup - stay;
                 if (swing.t < swing.windup - go) load = Ease(swing.t / Mathf.Max(0.01f, swing.windup - go));
                 else if (swing.t < swing.windup) { load = 1; strike = (swing.t - (swing.windup - go)) / go; strike = 1f - (1f - strike) * (1f - strike); }
                 else if (back <= 0) strike = 1;
@@ -173,34 +224,41 @@ namespace Pugnora.Game
             float gapNow = Vector3.Distance(Root.position, foe.Root.position);
             lunge = hand >= 0 ? Mathf.Clamp(gapNow - 0.98f, 0f, 0.42f) * strike : Mathf.MoveTowards(lunge, 0, dt * 2f);
             float dip = swing.on && swing.intent == Intent.Uppercut ? load * (1f - strike) * 0.45f : 0f;
+            // the rear foot pivots on its ball behind a right hand, the lead foot behind a left hook
+            float pivotR = swing.on && (swing.intent == Intent.Cross || swing.intent == Intent.HookRight) ? strike : 0f;
+            float pivotL = swing.on && swing.intent == Intent.HookLeft ? strike : 0f;
+
+            // ---- feet first: the rest of the body rides on them ----
+            float speed = new Vector2(velocity.x, velocity.z).magnitude;
+            float spread = Mathf.Lerp(0.2f, 0.14f, speed / 2f) - 0.05f * hold;
+            gait.Update(dt, Root, Lead(spread) + new Vector3(0, 0, lunge * 0.8f), Rear(spread), 12f + 30f * pivotL, 42f - 34f * pivotR, velocity,
+                Mathf.Clamp(0.2f - 0.03f * speed, 0.14f, 0.2f) * tempo, 0.045f);
 
             // ---- body ----
-            float t = Time.time + (who == 0 ? 0f : 1.7f);
-            float speed = velocity.magnitude;
-            float bounce = resting ? Mathf.Sin(t * 2.4f) * 0.006f : Mathf.Sin(t * 7.5f) * (speed > 0.4f ? 0.008f : 0.017f);
+            float t = Time.time + rhythm;
+            float bounce = speed > 0.4f ? gait.Swing * 0.018f - 0.008f : Mathf.Sin(t * 7.5f / tempo) * 0.014f * (1f - tired * 0.7f) * (1f - hold);
+            float heave = Mathf.Sin(t * (3f + 3f * tired)) * tired;   // blowing hard
             var wobble = hurt ? new Vector3(Mathf.Sin(t * 3.1f) * 0.07f, 0, Mathf.Sin(t * 2.3f) * 0.05f) : Vector3.zero;
-            float down = duck + dip;
-            var hipLocal = new Vector3(slip * 0.11f, rig.HipHeight - 0.065f + bounce - down * 0.27f - Mathf.Abs(slip) * 0.05f - (hurt ? 0.05f : 0f), -down * 0.06f + lunge) + wobble;
-            float stanceYaw = resting ? 0f : 24f;
-            yaw = Mathf.Lerp(yaw, stanceYaw + twist, dt * 30f);
+            float down = duck + dip, struggle = Mathf.Sin(t * 5.3f) * hold;
+            var hipLocal = new Vector3(slip * 0.11f - gait.SwingSide * 0.025f * gait.Swing + struggle * 0.02f, rig.HipHeight - 0.065f + bounce - down * 0.27f - Mathf.Abs(slip) * 0.05f - (hurt ? 0.05f : 0f) - speed * 0.012f - 0.035f * hold, -down * 0.06f + lunge + 0.02f * hold) + wobble;
+            yaw = Mathf.Lerp(yaw, Mathf.Lerp(24f + twist, 8f, hold), dt * 30f);
 
             rig.ResetPose();
             hips.position = Root.TransformPoint(hipLocal);
-            Set(hips, "Hips", down * 8f, yaw * 0.6f, -slip * 7f);
-            Set(spine, "Spine", (resting ? 4f : 11f) + down * 30f + fold * 26f + strike * (swing.body && swing.on ? 22f : 6f), yaw, -slip * 24f + (hurt ? Mathf.Sin(t * 2.3f) * 8f : 0f));
-            Set(head, "Head", 6f + snap.x + down * 4f + fold * 8f + (hurt ? -8f : 0f), yaw * 0.15f, -slip * 12f + snap.y);
+            rig.Turn("Hips", down * 8f, yaw * 0.6f, -slip * 7f);
+            rig.Turn("Spine", Mathf.Lerp(11f + down * 30f + fold * 26f + heave * 2.5f + strike * (swing.body && swing.on ? 22f : 6f), 25f + struggle * 3f, hold), yaw, Mathf.Lerp(-slip * 24f + (hurt ? Mathf.Sin(t * 2.3f) * 8f : 0f), -9f + struggle * 2f, hold));
+            rig.Turn("Head", 6f + snap.x + down * 4f + fold * 8f + strike * 6f + (hurt ? -8f : 0f) - hold * 2f, yaw * 0.15f - hold * 14f, -slip * 12f + snap.y);
 
             // ---- legs ----
-            Feet(dt);
-            var fwd = Root.forward; var right = Root.right;
             for (int s = 0; s < 2; s++)
             {
-                rig.Reach(thigh[s], shin[s], shin[s].InverseTransformPoint(foot[s].position), step[s].pos, fwd + right * (s == 0 ? -0.25f : 0.35f), Vector3.forward);
-                foot[s].rotation = Root.rotation * Quaternion.Euler(0, s == 0 ? 12f : 42f, 0) * rig.ModelRest(s == 0 ? "FootL" : "FootR");
+                float heel = s == 0 ? pivotL : pivotR;
+                rig.Leg(s, gait.Feet[s].pos + Vector3.up * (heel * 0.05f), new Vector3(s == 0 ? -0.25f : 0.35f, 0, 1));
+                rig.Sole(s, heel * 26f, gait.Feet[s].yaw);
             }
 
             // ---- hands ----
-            var face = HeadPoint; var up = Vector3.up;
+            var fwd = Root.forward; var right = Root.right; var up = Vector3.up; var face = HeadPoint;
             for (int s = 0; s < 2; s++)
             {
                 float side = s == 0 ? -1f : 1f;
@@ -209,36 +267,40 @@ namespace Pugnora.Game
                 var tight = face + fwd * (s == 0 ? 0.19f : 0.16f) + right * side * 0.07f - up * 0.015f;
                 if (FirstPerson) tight = face + fwd * 0.27f + right * side * 0.1f - up * 0.06f;
                 var rest = Vector3.Lerp(relaxed, tight, guard);
-                rest += up * Mathf.Sin(t * 5f + s) * 0.012f + right * Mathf.Sin(t * 3.3f + s * 2f) * 0.008f;
+                rest += up * (Mathf.Sin(t * 5f / tempo + s) * 0.012f - tired * 0.09f * (1f - guard)) + right * Mathf.Sin(t * 3.3f + s * 2f) * 0.008f;   // tired hands drop
                 if (hurt) rest -= up * 0.16f - right * side * 0.05f;
-                if (resting) rest = Root.TransformPoint(new Vector3(side * 0.27f, 0.82f, 0.12f));
-                var pole = -up + right * side * (0.35f - 0.25f * guard) + fwd * 0.1f;
+                var pole = new Vector3(side * (0.35f - 0.25f * guard), -1f, 0.1f);
 
                 var goal = rest;
                 if (hand == s && swing.on)
                 {
                     var target = swing.target;
-                    var cocked = rest;
+                    Vector3 cocked;
                     switch (swing.intent)
                     {
                         case Intent.Jab: case Intent.Cross:
                             cocked = rest - fwd * (IsPlayer ? 0.03f : 0.11f) + up * 0.01f;
                             goal = strike > 0 ? Vector3.Lerp(cocked, target, strike) : Vector3.Lerp(rest, cocked, load);
-                            pole = -up + right * side * 0.45f;
+                            pole = new Vector3(side * 0.45f, -1f, 0);
                             break;
                         case Intent.HookLeft: case Intent.HookRight:
                             cocked = rest + right * side * (IsPlayer ? 0.08f : 0.24f) - fwd * 0.04f;
                             goal = strike > 0 ? Bezier(cocked, target + right * side * 0.5f - fwd * 0.12f, target, strike) : Vector3.Lerp(rest, cocked, load);
-                            pole = Vector3.Lerp(pole, right * side + up * 0.25f, Mathf.Max(load, strike));
+                            pole = Vector3.Lerp(pole, new Vector3(side, 0.25f, 0), Mathf.Max(load, strike));
                             break;
                         default:
                             cocked = rest - up * (IsPlayer ? 0.18f : 0.34f) - fwd * 0.02f;
                             goal = strike > 0 ? Bezier(cocked, target - up * 0.42f - fwd * 0.18f, target - up * 0.02f, strike) : Vector3.Lerp(rest, cocked, load);
-                            pole = -up - fwd * 0.3f + right * side * 0.3f;
+                            pole = new Vector3(side * 0.3f, -1f, -0.3f);
                             break;
                     }
                 }
-                rig.Reach(arm[s], fore[s], fore[s].InverseTransformPoint(glove[s].TransformPoint(rig.GloveCentre[s])), goal, pole, Vector3.back);
+                if (hold > 0.01f)
+                {   // wrapped round the other fighter's back and arms
+                    var wrap = foe.ChestPoint + right * side * 0.2f + fwd * 0.1f + up * (s == 0 ? 0.03f : -0.09f) + right * struggle * 0.02f;
+                    goal = Vector3.Lerp(goal, wrap, hold); pole = Vector3.Lerp(pole, new Vector3(side, 0.05f, 0), hold);
+                }
+                rig.Arm(s, goal, pole);
             }
         }
     }

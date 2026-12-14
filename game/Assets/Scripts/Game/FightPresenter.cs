@@ -19,6 +19,7 @@ namespace Pugnora.Game
         static AdaptiveDifficulty adaptive; public static AdaptiveDifficulty Adaptive => adaptive ?? (adaptive = Load());
         public static bool AutoLevel = true; float baseSkill, nextAdapt; bool recorded, learn;
         static AdaptiveDifficulty Load() => new AdaptiveDifficulty { Rating = PlayerPrefs.GetFloat("skillRating", 0.25f), Fights = PlayerPrefs.GetInt("skillFights", 0) };
+        public bool Scripted;   // a test drives the engine itself: no touches, no computer
         public bool UiBlocks, Paused; public static bool Haptics = true; float nextBuzz;
         FighterView[] views; Look meLook, foeLook; Camera cam; float shake, camBlend; float slowUntil, hitstopUntil;
         readonly List<FightEvent> ev = new List<FightEvent>();
@@ -64,10 +65,10 @@ namespace Pugnora.Game
             if (UnityEngine.Input.GetKeyDown(KeyCode.V)) Cam = Cam == CamMode.ThirdPerson ? CamMode.FirstPerson : CamMode.ThirdPerson;
             Time.timeScale = Time.unscaledTime < hitstopUntil ? 0.05f : Time.unscaledTime < slowUntil ? 0.35f : 1f;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
-            Input.Tick(Engine, UiBlocks);
+            if (!Scripted) Input.Tick(Engine, UiBlocks);
             if (AutoLevel && Engine.Phase != Phase.Over && Time.unscaledTime >= nextAdapt) { nextAdapt = Time.unscaledTime + 1.5f; Ai.Skill = baseSkill + AdaptiveDifficulty.LiveOffset(Engine); }
             if (Engine.Phase == Phase.Over && !recorded) { recorded = true; if (learn) RecordResult(); }
-            Ai.Update(dt);
+            if (!Scripted) Ai.Update(dt);
             Engine.Update(dt);
             ev.Clear(); Engine.DrainEvents(ev);
             foreach (var e in ev) Handle(e);
@@ -86,7 +87,7 @@ namespace Pugnora.Game
                         if (fl == null) break;
                         float recover = Engine.F[e.Who].RecoverUntil - Engine.Time - fl.Remaining;
                         var aim = mine ? Input.AimOffset : new Vector2(Random.Range(-0.5f, 0.5f), Random.Range(-0.4f, 0.4f));
-                        views[e.Who].StartPunch(e.Intent, fl.Total, recover, e.Body, aim, views[1 - e.Who]);
+                        views[e.Who].StartPunch(e.Intent, fl.Total, recover, e.Body, aim, views[1 - e.Who], Engine.F[e.Who].SpeedFactor);
                         Sfx.Play("whoosh", 0.6f, Random.Range(0.9f, 1.2f)); break;
                     }
                 case FightEventType.Hit:
@@ -117,8 +118,9 @@ namespace Pugnora.Game
                 case FightEventType.Knockdown:
                     SetBanner(e.Who == 1 ? "KNOCKDOWN!" : "YOU'RE DOWN!", 1.6f); slowUntil = Time.unscaledTime + 0.7f; shake = 0.35f; Buzz(this); Sfx.Play("thud", 1f, 0.7f); CountShown = 0; views[e.Who].OnKnockdown(); break;
                 case FightEventType.CountTick: CountShown = (int)e.Value; Sfx.Play("tick"); break;
-                case FightEventType.GotUp: CountShown = -1; views[e.Who].OnGotUp(); SetBanner("FIGHT ON", 0.8f); break;
-                case FightEventType.RoundStart: CountShown = -1; if (e.Value > 1) { SetBanner("ROUND " + (int)e.Value, 1.5f); Sfx.Play("bell"); } break;
+                case FightEventType.Rising: views[e.Who].OnRise(e.Value); break;
+                case FightEventType.GotUp: CountShown = -1; SetBanner("BOX!", 0.8f); break;
+                case FightEventType.RoundStart: CountShown = -1; views[0].Snap(); views[1].Snap(); if (e.Value > 1) { SetBanner("ROUND " + (int)e.Value, 1.5f); Sfx.Play("bell"); } break;
                 case FightEventType.RoundEnd: Sfx.Play("bell"); SetBanner("END OF ROUND", 1.5f); break;
                 case FightEventType.FightEnd: if (e.Who >= 0) views[e.Who].Victory(); Sfx.Play("bell"); Sfx.CrowdLevel(0.7f); CountShown = -1; break;
             }
@@ -148,7 +150,7 @@ namespace Pugnora.Game
             var fpPos = views[0].HeadPoint + camDir * 0.04f + Vector3.up * 0.03f; var fpLook = views[1].HeadPoint - Vector3.up * 0.18f;
             var away = fpPos - views[1].HeadPoint; away.y = 0;
             if (away.magnitude < 0.9f) fpPos += away.normalized * (0.9f - away.magnitude);   // never put the lens inside their gloves
-            if (Engine.F[0].Down) { fpPos = h0 - camDir * 0.3f + Vector3.up * 0.3f; fpLook = h1 + Vector3.up * 1.6f; tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // flat on the canvas, looking up
+            if (Engine.F[0].Down) { fpPos = views[0].HeadPoint + Vector3.up * 0.1f; fpLook = h1 + Vector3.up * 1.5f; tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // on the canvas, seeing it from where your head is
             var pos = Vector3.Lerp(tpPos, fpPos, camBlend); var look = Vector3.Lerp(tpLook, fpLook, camBlend);
             pos += Random.insideUnitSphere * shake;
             var rot = Quaternion.LookRotation(look - pos, Vector3.up);

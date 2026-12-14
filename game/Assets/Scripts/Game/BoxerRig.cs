@@ -163,6 +163,29 @@ namespace Pugnora.Game
 
         public Transform Joint(string n) => joints.TryGetValue(n, out var t) ? t : null;
 
+        // ---- posing by body part, in the holder's space: side 0 is the left ----
+        static readonly string[] Thigh = { "ThighL", "ThighR" }, Shin = { "ShinL", "ShinR" }, Foot = { "FootL", "FootR" }, Upper = { "UpperArmL", "UpperArmR" }, Fore = { "ForearmL", "ForearmR" }, Glove = { "GloveL", "GloveR" };
+
+        /// Turn a joint from its standing position: pitch leans forward, turn faces right, roll tips left.
+        public void Turn(string joint, float pitch, float turn, float roll) => Joint(joint).rotation = Holder.transform.rotation * Quaternion.Euler(pitch, turn, roll) * ModelRest(joint);
+
+        /// Put an ankle on a world point, knee towards pole (holder space).
+        public void Leg(int s, Vector3 ankle, Vector3 pole)
+        {
+            var shin = Joint(Shin[s]);
+            Reach(Joint(Thigh[s]), shin, shin.InverseTransformPoint(Joint(Foot[s]).position), ankle, Holder.transform.TransformDirection(pole), Vector3.forward);
+        }
+
+        /// Set a foot's direction: pitch points the toe down, yaw is a world heading.
+        public void Sole(int s, float pitch, float yaw) => Joint(Foot[s]).rotation = Quaternion.Euler(pitch, yaw, 0) * ModelRest(Foot[s]);
+
+        /// Put a fist (glove centre, or the wrist of a bare hand) on a world point, elbow towards pole (holder space).
+        public void Arm(int s, Vector3 fist, Vector3 pole)
+        {
+            var fore = Joint(Fore[s]);
+            Reach(Joint(Upper[s]), fore, fore.InverseTransformPoint(Joint(Glove[s]).TransformPoint(GloveCentre[s])), fist, Holder.transform.TransformDirection(pole), Vector3.back);
+        }
+
         public void Dispose()
         {
             foreach (var r in rends) if (r != null) Object.Destroy(r.sharedMaterial);

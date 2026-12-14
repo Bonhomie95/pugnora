@@ -344,7 +344,7 @@ namespace Pugnora.Sim
             var f = F[who];
             f.Down = true; f.Daze = 55f; f.Health = Math.Max(1f, f.Health - 8f);
             f.KnockdownsFight++; f.KnockdownsRound++;
-            f.DownCount = 0; downWho = who;
+            f.DownCount = 0; downWho = who; f.Rising = false;
             Flights.Clear();
             float pUp = Clamp(0.3f + f.Stats.Heart / 200f + f.Health / 250f - 0.1f * (f.KnockdownsFight - 1), 0.05f, 0.95f);
             // a failed roll lands just past 10, so frantic tapping can still beat the count
@@ -362,24 +362,31 @@ namespace Pugnora.Sim
             var s = F[1 - downWho];
             float cx = (s.X - f.X) * -1f + (s.Z - f.Z) * 1f >= 0 ? -2.4f : 2.4f, cz = -cx;
             float dx = cx - s.X, dz = cz - s.Z, dist = (float)Math.Sqrt(dx * dx + dz * dz);
-            if (dist > 0.05f) { float v = Math.Min(dist, 1.6f * dt); s.X += dx / dist * v; s.Z += dz / dist * v; }
+            if (dist > 0.05f) { float v = Math.Min(dist, 1.35f * dt); s.X += dx / dist * v; s.Z += dz / dist * v; }
 
             int before = (int)f.DownCount;
             f.DownCount += dt / Config.SecondsPerCount;
             if ((int)f.DownCount != before) Emit(FightEventType.CountTick, downWho, Intent.None, (int)f.DownCount);
-            if (f.DownCount >= f.GetUpAt && f.GetUpAt < 10f && f.DownCount < 10f)
+            // GetUpAt is the count at which they are back on their feet, so the climb starts before it
+            if (!f.Rising && f.GetUpAt < 10f && f.DownCount < 10f && f.DownCount >= Math.Max(1.5f, f.GetUpAt - f.RiseSeconds / Config.SecondsPerCount))
             {
-                f.Down = false; f.Stamina = Math.Max(5f, f.Stamina - 10f);
-                f.RecoverUntil = Time + 0.6f; Phase = Phase.Fighting; PlaceCentre();
+                f.Rising = true; f.UpAt = Math.Min(9.9f, Math.Max(f.GetUpAt, f.DownCount + 1.4f));
+                Emit(FightEventType.Rising, downWho, Intent.None, (f.UpAt - f.DownCount) * Config.SecondsPerCount);
+            }
+            // the referee takes them to at least eight before letting it go on, from wherever the two of them are
+            if (f.Rising && f.DownCount >= Math.Max(8f, f.UpAt))
+            {
+                f.Down = f.Rising = false; f.Stamina = Math.Max(5f, f.Stamina - 10f);
+                f.RecoverUntil = Time + 0.6f; Phase = Phase.Fighting;
                 Emit(FightEventType.GotUp, downWho); downWho = -1;
             }
-            else if (f.DownCount >= 10f) End(1 - downWho, Method.KO);
+            else if (!f.Rising && f.DownCount >= 10f) End(1 - downWho, Method.KO);
         }
 
         void StartRound()
         {
             Round++; RoundTime = 0; Phase = Phase.Fighting; Flights.Clear(); PlaceCentre();
-            foreach (var f in F) { f.RoundLanded = f.RoundThrown = 0; f.RoundDamage = 0; f.KnockdownsRound = 0; f.Down = false; }
+            foreach (var f in F) { f.RoundLanded = f.RoundThrown = 0; f.RoundDamage = 0; f.KnockdownsRound = 0; f.Down = f.Rising = false; }
             Emit(FightEventType.RoundStart, 0, Intent.None, Round);
         }
 
