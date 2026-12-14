@@ -15,7 +15,7 @@ namespace Pugnora.Game
         readonly BoxerRig rig; readonly Gait gait = new Gait();
         readonly Transform hips, head, spine; readonly Transform[] glove = new Transform[2];
 
-        float guard, duck, slip, yaw, lunge, fold, flash, flinchUntil, hold, blend = 1f, blendRate = 6f, rhythm; int flinchSide;
+        float guard, duck, slip, yaw, lunge, fold, flash, flinchUntil, hold, blend = 1f, blendRate = 6f, rhythm, beat; int flinchSide;
         Vector2 snap;                     // head knocked back / sideways, degrees
         Vector3 kick, lastPos, velocity;
         bool victory, hasPos, planted; Mode mode = Mode.Stand;
@@ -237,7 +237,8 @@ namespace Pugnora.Game
 
             // ---- body ----
             float t = Time.time + rhythm;
-            float bounce = speed > 0.4f ? gait.Swing * 0.018f - 0.008f : Mathf.Sin(t * 7.5f / tempo) * 0.014f * (1f - tired * 0.7f) * (1f - hold);
+            beat += dt / tempo;   // the bounce quickens and slows with the fighter: counted up, so a change of pace never jumps
+            float bounce = speed > 0.4f ? gait.Swing * 0.018f - 0.008f : Mathf.Sin((beat + rhythm) * 7.5f) * 0.014f * (1f - tired * 0.7f) * (1f - hold);
             float heave = Mathf.Sin(t * (3f + 3f * tired)) * tired;   // blowing hard
             var wobble = hurt ? new Vector3(Mathf.Sin(t * 3.1f) * 0.07f, 0, Mathf.Sin(t * 2.3f) * 0.05f) : Vector3.zero;
             float down = duck + dip, struggle = Mathf.Sin(t * 5.3f) * hold;
@@ -268,7 +269,7 @@ namespace Pugnora.Game
                 var tight = face + fwd * (s == 0 ? 0.19f : 0.16f) + right * side * 0.07f - up * 0.015f;
                 if (FirstPerson) tight = face + fwd * 0.27f + right * side * 0.1f - up * 0.06f;
                 var rest = Vector3.Lerp(relaxed, tight, guard);
-                rest += up * (Mathf.Sin(t * 5f / tempo + s) * 0.012f - tired * 0.09f * (1f - guard)) + right * Mathf.Sin(t * 3.3f + s * 2f) * 0.008f;   // tired hands drop
+                rest += up * (Mathf.Sin((beat + rhythm) * 5f + s) * 0.012f - tired * 0.09f * (1f - guard)) + right * Mathf.Sin(t * 3.3f + s * 2f) * 0.008f;   // tired hands drop
                 if (hurt) rest -= up * 0.16f - right * side * 0.05f;
                 var pole = new Vector3(side * (0.35f - 0.25f * guard), -1f, 0.1f);
 

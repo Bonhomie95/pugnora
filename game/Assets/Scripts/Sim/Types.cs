@@ -85,7 +85,15 @@ namespace Pugnora.Sim
         public float DuckUntil, DodgeReadyAt;
         public float Tell;                  // extra wind-up so a human can read the punch coming
         public float Sting = 1f;            // how hard the computer's shots land on a human: softer at the lower levels
-        public float SpeedFactor => 1.25f - Stats.Speed / 200f;
+        /// How long this fighter's movements take (1 is average, less is quicker): Speed sets it; tired or dazed arms are slow.
+        public float SpeedFactor
+        {
+            get
+            {
+                float tired = 1f - Math.Max(0f, Math.Min(100f, Stamina)) / 100f;
+                return (1.4f - Stats.Speed / 125f) * (1f + 0.35f * tired * tired) * (Daze > 65f ? 1.12f : 1f);
+            }
+        }
     }
 
     public sealed class Flight

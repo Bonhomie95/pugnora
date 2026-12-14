@@ -33,7 +33,7 @@ namespace Pugnora.Sim
             holdIn -= dt;
             if (f.Daze <= 45f && f.Stamina >= 4f) hold = false;
             else if (holdIn <= 0) { holdIn = 0.8f; hold = R() < 0.1 + 0.4 * skill; }
-            bool holding = hold && e.Time >= f.ClinchReadyAt && e.Gap < 1.6f;
+            bool holding = hold && f.Daze < 80f && e.Time >= f.ClinchReadyAt && e.Gap < 1.6f;   // out on your feet, you cannot find the hold
             Footwork(dt, f, style);
             if (holding) { combo = null; if (e.CanClinch(me)) { e.Act(me, Intent.Clinch); hold = false; return; } }
 
@@ -122,7 +122,7 @@ namespace Pugnora.Sim
             var own = Intent.None; foreach (var fl in e.Flights) if (fl.Who == me) own = fl.Intent;   // don't step away from your own punch
             var next = combo != null && comboIdx < combo.Length ? combo[comboIdx] : own;
             if (next != Intent.None) { adv = gap > FightEngine.ReachMetres(next) - 0.1f ? 1f : 0f; str = side * 0.4f; }   // feet follow the hands
-            else if (hold && e.Time >= f.ClinchReadyAt && gap < 1.6f) { adv = 1f; str = 0; }   // walking in to hold
+            else if (hold && f.Daze < 80f && e.Time >= f.ClinchReadyAt && gap < 1.6f) { adv = 1f; str = 0; }   // walking in to hold
             else if (f.Daze > 55f) { adv = -0.7f; str = side; }
             else if (gap > want + 0.45f) { adv = 1f; str = side * 0.35f; }
             else if (footwork == 0) { str = side; adv = gap > want ? 0.4f : gap < want - 0.2f ? -0.4f : 0f; }

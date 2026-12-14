@@ -238,8 +238,20 @@ public class MechanicTests
     [Test] public void AHurtComputerGrabsHold()
     {
         var e = New(); e.Distance = 0.3f; var ai = new FighterAI(e, 1, 0.8f, 3); bool held = false;
-        for (int i = 0; i < 300 && !held; i++) { e.F[1].Daze = 80; e.Distance = 0.3f; ai.Update(0.02f); e.Update(0.02f); held = e.Events.Exists(x => x.Type == FightEventType.ClinchStart && x.Who == 1); }
+        for (int i = 0; i < 300 && !held; i++) { e.F[1].Daze = 70; e.Distance = 0.3f; ai.Update(0.02f); e.Update(0.02f); held = e.Events.Exists(x => x.Type == FightEventType.ClinchStart && x.Who == 1); }
         Assert.IsTrue(held);
+    }
+
+    [Test] public void SpeedAndFreshnessShowInThePunches()
+    {
+        float Busy(float speed, float stamina)
+        {
+            var e = New(); e.F[1].Stats.Speed = speed; e.F[1].Stamina = stamina; e.Distance = 0.3f;
+            Assert.IsTrue(e.Act(1, Intent.Cross)); return e.F[1].RecoverUntil - e.Time;
+        }
+        Assert.Less(Busy(90, 100), Busy(50, 100) * 0.8f, "a quick fighter is much quicker");
+        Assert.Greater(Busy(20, 100), Busy(50, 100) * 1.15f, "a slow one much slower");
+        Assert.Greater(Busy(50, 10), Busy(50, 100) * 1.2f, "tired arms are slow");
     }
 
     [Test] public void CornerWorksOncePerBreak()

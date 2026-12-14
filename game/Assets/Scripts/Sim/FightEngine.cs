@@ -66,7 +66,7 @@ namespace Pugnora.Sim
         float MoveSpeed(int who)
         {
             var f = F[who];
-            float v = (1.2f + 1.1f * f.Stats.Speed / 100f) * (0.65f + 0.35f * f.Stamina / 100f);
+            float v = (0.9f + 1.7f * f.Stats.Speed / 100f) * (0.65f + 0.35f * f.Stamina / 100f);
             if (GuardActive(who)) v *= 0.7f;
             if (Time < f.RecoverUntil) v *= 0.7f;   // feet keep working while the hands do
             if (Time < f.DuckUntil) v *= 0.35f;
@@ -197,8 +197,9 @@ namespace Pugnora.Sim
             if (IsPunch(intent))
             {
                 f.Stamina = Math.Max(0, f.Stamina - Cost(intent) * (0.6f + 0.8f * power));
-                float w = Windup(intent) * f.SpeedFactor + f.Tell;
-                f.RecoverUntil = Time + w + Recover(intent) * f.SpeedFactor;
+                // a slow player's punch still starts the moment it is tapped: their slowness shows in the hands coming back
+                float quick = f.SpeedFactor, w = Windup(intent) * (f.Human ? Math.Min(1f, quick) : quick) + f.Tell;
+                f.RecoverUntil = Time + w + Recover(intent) * quick;
                 f.Thrown++; f.RoundThrown++;
                 float excess = Gap - ReachMetres(intent);
                 // step in with it, a little past just-in-range, so a small back-step does not make a tapped punch fall short
