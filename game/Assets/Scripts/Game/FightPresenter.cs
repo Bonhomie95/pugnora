@@ -152,9 +152,10 @@ namespace Pugnora.Game
             var mid = (h0 + h1) * 0.5f; float back = 2.75f + Mathf.Max(0, gap - 0.9f) * 0.55f;
             var tpPos = mid + (right * 0.68f - camDir * 0.74f) * back + Vector3.up * 2.05f;
             var tpLook = mid - camDir * 0.2f + Vector3.up * 1.2f;   // headroom for the health bars
-            var fpPos = views[0].HeadPoint + camDir * 0.04f + Vector3.up * 0.03f; var fpLook = views[1].HeadPoint - Vector3.up * 0.18f;
+            var fpPos = views[0].HeadPoint + camDir * 0.08f + Vector3.up * 0.03f; var fpLook = views[1].HeadPoint - Vector3.up * 0.18f;
             var away = fpPos - views[1].HeadPoint; away.y = 0;
-            if (away.magnitude < 0.7f) fpPos += away.normalized * (0.7f - away.magnitude);   // never put the lens inside their gloves
+            if (!Engine.F[1].Down && away.magnitude < 0.7f) fpPos += away.normalized * Mathf.Min(0.7f - away.magnitude, 0.12f);   // ease off their gloves, but never back behind your own neck, where you would see into it
+            fpLook.y = Mathf.Min(fpLook.y, fpPos.y + 0.05f * Vector2.Distance(new Vector2(fpPos.x, fpPos.z), new Vector2(fpLook.x, fpLook.z)));   // ducking, you watch their body: barely any upward tilt, or you stare up under their elbows
             if (Engine.F[0].Down) { fpPos = views[0].HeadPoint + Vector3.up * 0.1f; fpLook = Vector3.Lerp(h1 + Vector3.up * 1.2f, referee.ChestPoint, Engine.Phase == Phase.Counting ? 0.5f : 0f); tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // on the canvas, seeing it from where your head is
             // the count is theirs: come in side-on to whoever is on the canvas and stay with them until they stand
             int down = Engine.F[0].Down ? 0 : Engine.F[1].Down ? 1 : -1;
@@ -174,7 +175,8 @@ namespace Pugnora.Game
             }
             wasCounting = counting;
             var pos = Vector3.Lerp(tpPos, fpPos, camBlend); var look = Vector3.Lerp(tpLook, fpLook, camBlend);
-            pos += Random.insideUnitSphere * shake;
+            var jolt = Random.insideUnitSphere * shake;
+            pos += jolt * (1f - camBlend); look += jolt * camBlend;   // at your own eyes it is your sight that jars: the lens stays in your head
             if (!camInit) { camPos = pos; camLook = look; camInit = true; }
             float k = Mathf.Lerp(counting ? 3.5f : 10f, 30f, camBlend);   // an easy swing in for a knockdown
             camPos = Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k); camLook = Vector3.Lerp(camLook, look, Time.unscaledDeltaTime * k);

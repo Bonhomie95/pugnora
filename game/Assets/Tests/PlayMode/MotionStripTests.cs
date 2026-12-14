@@ -15,7 +15,7 @@ public class MotionStripTests
 {
     FightPresenter fight; FightEngine e; Camera cam; string dir;
     readonly Dictionary<string, Vector3> lastFoot = new Dictionary<string, Vector3>();
-    float drift, planted, refNear = 9f; int refFrames, refBlocking, refOutside, refFront, eyeFrames, eyeSeen;
+    float drift, planted, eyeFar, refNear = 9f; int refFrames, refBlocking, refOutside, refFront, eyeFrames, eyeSeen;
 
     [UnityTest]
     public IEnumerator Motion()
@@ -64,15 +64,32 @@ public class MotionStripTests
             Report("knockdown " + victim);
         }
 
-        // your own arms from your own eyes, at long, mid and close range: no open ends
-        Begin(); fight.Cam = CamMode.FirstPerson; yield return Run(0.8f);
-        foreach (var (name, gap) in new[] { ("fp_long", 0.75f), ("fp_mid", 0.55f), ("fp_close", 0.35f) })
+        // your own arms and chest from your own eyes: a woman's kit, at long, mid and the closest range there is,
+        // ducking and slipping, and looking down at someone on the canvas
+        Begin(women: true); fight.Cam = CamMode.FirstPerson; yield return Run(0.8f);
+        foreach (var (name, gap) in new[] { ("fp_long", 0.75f), ("fp_mid", 0.35f), ("fp_close", 0f) })
         {
             var punches = new[] { Intent.Jab, Intent.Cross, Intent.HookLeft, Intent.Uppercut };
             int next = 0;
             yield return Strip(name, 16, 0.08f, t => { if (t >= next * 0.4f && next < 4) { e.Distance = gap; e.F[0].Stamina = 100; e.Act(0, punches[next]); next++; } }, null);
         }
+        Begin(women: true); fight.Cam = CamMode.FirstPerson; e.Distance = 0f; yield return Run(0.8f);
+        var moves = new[] { Intent.Duck, Intent.SlipLeft, Intent.SlipRight }; int step = 0;
+        yield return Strip("fp_evade", 12, 0.15f, t => { if (t >= step * 0.6f && step < 3) { e.Distance = 0f; e.F[0].Stamina = 100; e.Act(0, moves[step]); step++; } }, null);
+        yield return Floor(1); e.F[1].GetUpAt = 4.5f;
+        yield return Strip("fp_down", 16, 0.4f, null, null);
         fight.Cam = CamMode.ThirdPerson;
+        Debug.Log($"EYES standing in first person the lens got {eyeFar:0.00} m from the head, sideways");
+        Assert.Less(eyeFar, 0.2f, "the lens left your head, where your own neck is open to it");
+
+        // ducking chest to chest: the head must not end up inside the other boxer
+        Begin(); yield return Run(0.3f); e.Distance = 0f; yield return Run(0.5f);
+        e.F[0].Stamina = 100; e.Act(0, Intent.Duck);
+        yield return Strip("duck_close", 8, 0.07f, t => e.Distance = 0f, Side);
+
+        // badly hurt: still a boxer in trouble
+        Begin(); yield return Run(0.3f); e.Distance = 0.55f;
+        yield return Strip("dazed", 12, 0.2f, t => e.F[1].Daze = 90f, Side);
 
         // knockdowns through the game's camera, mid-ring and in a corner, yours and theirs, up again and counted out:
         // the one on the canvas stays in the picture and the lens stays inside the ring
@@ -130,9 +147,9 @@ public class MotionStripTests
         Time.captureDeltaTime = 0;
     }
 
-    void Begin()
+    void Begin(bool women = false)
     {
-        var me = new Look { Skin = 0, Trunks = 0, Hair = 3, Beard = 1 }; var them = new Look { Skin = 3, Trunks = 1, Gloves = 1, Hair = 6 };
+        var me = new Look { Female = women, Skin = 0, Trunks = 0, Hair = women ? 9 : 3, Beard = women ? 0 : 1 }; var them = new Look { Female = women, Skin = 3, Trunks = 1, Gloves = 1, Hair = 6 };
         fight.Begin(new Fighter { Name = "A", Stats = FighterStats.Uniform(60) }, new Fighter { Name = "B", Stats = FighterStats.Uniform(60) }, new FightConfig { Rounds = 3, Seed = 4 }, 0.5f, me, them);
         fight.Cam = CamMode.ThirdPerson;   // another test may have left it in first person
         fight.Scripted = true; e = fight.Engine; lastFoot.Clear();
@@ -206,6 +223,8 @@ public class MotionStripTests
         {
             drive?.Invoke(t);
             yield return null; Track(); if (aim == null) WatchReferee(); t += 1f / 30f;
+            if (aim == null && fight.Cam == CamMode.FirstPerson && e.Phase != Phase.Over && !e.F[0].Down && e.Time > e.F[0].ClinchUntil + 1f)
+            { var off = Camera.main.transform.position - View(0, "Head").position; off.y = 0; eyeFar = Mathf.Max(eyeFar, off.magnitude); }
             if (t < next) continue;
             next += every; aim?.Invoke();
             foreach (var r in Ref().GetComponentsInChildren<Renderer>()) r.enabled = aim == null && !(r.name.StartsWith("Hair_") && r.name != "Hair_Short");

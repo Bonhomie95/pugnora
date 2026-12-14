@@ -273,10 +273,11 @@ namespace Pugnora.Game
                 if (FirstPerson) relaxed = face + fwd * 0.4f + right * side * 0.19f - up * 0.2f;
                 var tight = face + fwd * (s == 0 ? 0.19f : 0.16f) + right * side * 0.07f - up * 0.015f;
                 if (FirstPerson) tight = face + fwd * 0.27f + right * side * 0.1f - up * 0.06f;
-                var rest = Vector3.Lerp(relaxed, tight, guard);
-                rest += up * (Mathf.Sin((beat + rhythm) * 5f + s) * 0.012f - tired * 0.09f * (1f - guard)) + right * Mathf.Sin(t * 3.3f + s * 2f) * 0.008f;   // tired hands drop
+                float closed = Mathf.Max(guard, duck);   // the hands come home with a duck
+                var rest = Vector3.Lerp(relaxed, tight, closed);
+                rest += up * (Mathf.Sin((beat + rhythm) * 5f + s) * 0.012f - tired * 0.09f * (1f - closed)) + right * Mathf.Sin(t * 3.3f + s * 2f) * 0.008f;   // tired hands drop
                 if (hurt) rest -= up * 0.16f - right * side * 0.05f;
-                var pole = new Vector3(side * (0.35f - 0.25f * guard), -1f, 0.1f);
+                var pole = new Vector3(side * (0.35f - 0.25f * closed), -1f, 0.1f);
 
                 var goal = rest;
                 if (hand == s && swing.on)

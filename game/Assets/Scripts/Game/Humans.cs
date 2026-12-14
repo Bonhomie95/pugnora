@@ -67,17 +67,30 @@ namespace Pugnora.Game
         /// The head's share of the skin becomes its own piece, so your own eyes can be spared it while your chest and shoulders stay.
         static Part SplitHead(Part body, int head)
         {
-            var w = body.Mesh.boneWeights; var tris = body.Mesh.triangles; var mine = new List<int>(); var rest = new List<int>();
+            var full = body.Mesh; var w = full.boneWeights; var tris = full.triangles; var mine = new List<int>(); var rest = new List<int>();
             bool Of(int v) => (w[v].boneIndex0 == head ? w[v].weight0 : 0) + (w[v].boneIndex1 == head ? w[v].weight1 : 0) + (w[v].boneIndex2 == head ? w[v].weight2 : 0) + (w[v].boneIndex3 == head ? w[v].weight3 : 0) >= 0.5f;
             for (int i = 0; i < tris.Length; i += 3)
             {
                 var into = Of(tris[i]) || Of(tris[i + 1]) || Of(tris[i + 2]) ? mine : rest;
                 into.Add(tris[i]); into.Add(tris[i + 1]); into.Add(tris[i + 2]);
             }
-            var m = Object.Instantiate(body.Mesh); m.name = "HeadSkin"; m.hideFlags = HideFlags.HideAndDontSave;
-            m.triangles = mine.ToArray(); m.RecalculateBounds();
-            body.Mesh.triangles = rest.ToArray(); body.Mesh.RecalculateBounds();
-            return new Part { Name = m.name, Material = body.Material, Joint = -1, Mesh = m };
+            body.Mesh = Piece(full, rest, full.name);
+            var part = new Part { Name = "HeadSkin", Material = body.Material, Joint = -1, Mesh = Piece(full, mine, "HeadSkin") };
+            Object.DestroyImmediate(full);
+            return part;
+        }
+
+        /// Just these triangles and the vertices they use, so no vertex is skinned twice.
+        static Mesh Piece(Mesh from, List<int> tris, string name)
+        {
+            var p = from.vertices; var n = from.normals; var uv = from.uv; var w = from.boneWeights;
+            var slot = new Dictionary<int, int>(); var used = new List<int>(); var to = new int[tris.Count];
+            for (int i = 0; i < to.Length; i++)
+                if (!slot.TryGetValue(tris[i], out to[i])) { to[i] = slot[tris[i]] = used.Count; used.Add(tris[i]); }
+            var m = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave };
+            m.vertices = used.ConvertAll(i => p[i]).ToArray(); m.normals = used.ConvertAll(i => n[i]).ToArray(); m.uv = used.ConvertAll(i => uv[i]).ToArray();
+            m.boneWeights = used.ConvertAll(i => w[i]).ToArray(); m.bindposes = from.bindposes; m.triangles = to; m.RecalculateBounds();
+            return m;
         }
 
         /// Which body plays a given fighter: the race that matches the skin tone, so faces vary with it.
