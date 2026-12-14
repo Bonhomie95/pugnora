@@ -2,7 +2,7 @@
 
 ## Run it
 - **Android:** install `game/Builds/Pugnora.apk` (drag it onto an emulator, or `adb install -r game/Builds/Pugnora.apk` with a phone in USB debugging).
-- **iPhone:** open `game/Builds/iOS/Unity-iPhone.xcodeproj`, pick your team under Signing, choose your phone, press Run.
+- **iPhone:** open `game/Builds/iOS/Unity-iPhone.xcodeproj`, pick your team under Signing, choose your phone, press Run. (Checked: compiles for device and runs in the iOS Simulator; not yet tried on a physical iPhone.)
 - **Editor:** Unity Hub > Add > `pugnora/game` (6000.4.11f1), press Play.
 - **Rebuild:** menu `Pugnora > Build Android APK` or `Build iOS Xcode project`.
 
