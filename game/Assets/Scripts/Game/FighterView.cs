@@ -22,8 +22,8 @@ namespace Pugnora.Game
         struct Swing { public bool on, body; public Intent intent; public float t, windup, recover; public Vector3 target; public Vector2 aim; }
         Swing swing;
 
-        public Vector3 HeadPoint => head.position + Vector3.up * 0.17f;
-        public Vector3 ChestPoint => spine.position + Vector3.up * 0.24f;
+        public Vector3 HeadPoint => head.position + Vector3.up * rig.HeadUp;
+        public Vector3 ChestPoint => spine.position + Vector3.up * rig.ChestUp;
 
         public FighterView(string name, Look look, bool player)
         {
@@ -110,7 +110,7 @@ namespace Pugnora.Game
         static float Ease(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
         static Vector3 Bezier(Vector3 a, Vector3 b, Vector3 c, float t) => Vector3.Lerp(Vector3.Lerp(a, b, t), Vector3.Lerp(b, c, t), t);
 
-        Vector3 Stance(int s) => s == 0 ? new Vector3(-0.15f, 0.045f, 0.2f) : new Vector3(0.17f, 0.045f, -0.2f);   // orthodox: left foot leads
+        Vector3 Stance(int s) => s == 0 ? new Vector3(-0.15f, rig.AnkleHeight, 0.2f) : new Vector3(0.17f, rig.AnkleHeight, -0.2f);   // orthodox: left foot leads
 
         void PlantFeet() { for (int s = 0; s < 2; s++) { step[s].pos = Root.TransformPoint(Stance(s)); step[s].moving = false; } }
 
@@ -120,7 +120,7 @@ namespace Pugnora.Game
             {
                 ref var st = ref step[s];
                 var want = Root.TransformPoint(Stance(s) + new Vector3(0, 0, s == 0 ? lunge * 0.8f : 0)) + Vector3.ClampMagnitude(velocity, 2.5f) * 0.12f;
-                want.y = 0.045f;
+                want.y = rig.AnkleHeight;
                 if (!st.moving)
                 {
                     float off = Vector3.Distance(new Vector3(st.pos.x, 0, st.pos.z), new Vector3(want.x, 0, want.z));
@@ -130,7 +130,7 @@ namespace Pugnora.Game
                 if (st.moving)
                 {
                     st.t += dt / 0.14f;
-                    var p = Vector3.Lerp(st.from, want, Ease(st.t)); p.y = 0.045f + Mathf.Sin(Mathf.PI * Mathf.Clamp01(st.t)) * 0.07f;
+                    var p = Vector3.Lerp(st.from, want, Ease(st.t)); p.y = rig.AnkleHeight + Mathf.Sin(Mathf.PI * Mathf.Clamp01(st.t)) * 0.07f;
                     st.pos = p;
                     if (st.t >= 1f) { st.moving = false; st.pos = want; }
                 }
@@ -180,7 +180,7 @@ namespace Pugnora.Game
             float bounce = resting ? Mathf.Sin(t * 2.4f) * 0.006f : Mathf.Sin(t * 7.5f) * (speed > 0.4f ? 0.008f : 0.017f);
             var wobble = hurt ? new Vector3(Mathf.Sin(t * 3.1f) * 0.07f, 0, Mathf.Sin(t * 2.3f) * 0.05f) : Vector3.zero;
             float down = duck + dip;
-            var hipLocal = new Vector3(slip * 0.11f, 0.885f + bounce - down * 0.27f - Mathf.Abs(slip) * 0.05f - (hurt ? 0.05f : 0f), -down * 0.06f + lunge) + wobble;
+            var hipLocal = new Vector3(slip * 0.11f, rig.HipHeight - 0.065f + bounce - down * 0.27f - Mathf.Abs(slip) * 0.05f - (hurt ? 0.05f : 0f), -down * 0.06f + lunge) + wobble;
             float stanceYaw = resting ? 0f : 24f;
             yaw = Mathf.Lerp(yaw, stanceYaw + twist, dt * 30f);
 
@@ -195,7 +195,7 @@ namespace Pugnora.Game
             var fwd = Root.forward; var right = Root.right;
             for (int s = 0; s < 2; s++)
             {
-                BoxerRig.Reach(thigh[s], shin[s], shin[s].InverseTransformPoint(foot[s].position), step[s].pos, fwd + right * (s == 0 ? -0.25f : 0.35f));
+                rig.Reach(thigh[s], shin[s], shin[s].InverseTransformPoint(foot[s].position), step[s].pos, fwd + right * (s == 0 ? -0.25f : 0.35f), Vector3.forward);
                 foot[s].rotation = Root.rotation * Quaternion.Euler(0, s == 0 ? 12f : 42f, 0) * rig.ModelRest(s == 0 ? "FootL" : "FootR");
             }
 
@@ -238,7 +238,7 @@ namespace Pugnora.Game
                             break;
                     }
                 }
-                BoxerRig.Reach(arm[s], fore[s], fore[s].InverseTransformPoint(glove[s].TransformPoint(rig.GloveCentre[s])), goal, pole);
+                rig.Reach(arm[s], fore[s], fore[s].InverseTransformPoint(glove[s].TransformPoint(rig.GloveCentre[s])), goal, pole, Vector3.back);
             }
         }
     }

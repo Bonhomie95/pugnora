@@ -39,14 +39,14 @@ namespace Pugnora.Game
                 cam.fieldOfView = 24f; cam.nearClipPlane = 0.1f; cam.farClipPlane = 6f;
                 if (Camera.main != null) Camera.main.cullingMask &= ~(1 << Layer);
                 var fill = new GameObject("PortraitLight").AddComponent<Light>(); fill.transform.SetParent(transform, false);
-                fill.type = LightType.Directional; fill.color = new Color(1f, 0.95f, 0.9f); fill.intensity = 0.4f; fill.cullingMask = 1 << Layer;
+                fill.type = LightType.Directional; fill.color = new Color(1f, 0.95f, 0.9f); fill.intensity = 0.2f; fill.cullingMask = 1 << Layer;
                 fill.transform.rotation = Quaternion.Euler(20f, 30f, 0);
             }
             var rig = new BoxerRig(look, "PortraitModel");
             rig.ResetPose();
             foreach (var tr in rig.Holder.GetComponentsInChildren<Transform>()) tr.gameObject.layer = Layer;
             rig.Holder.transform.SetPositionAndRotation(new Vector3(0, -40f, 0), Quaternion.Euler(0, 180f, 0));   // face the key light, out of the arena's way
-            var face = rig.Joint("Head").position + Vector3.up * (0.165f * Look.Faces[look.Face % Look.Faces.Length].z);
+            var face = rig.Joint("Head").position + Vector3.up * (rig.HeadUp * Look.Faces[look.Face % Look.Faces.Length].z);
             cam.transform.position = face + new Vector3(0.3f, 0.03f, -1.22f);
             cam.transform.rotation = Quaternion.LookRotation(face + Vector3.down * 0.055f - cam.transform.position, Vector3.up);
             var rt = RenderTexture.GetTemporary(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default, 4);

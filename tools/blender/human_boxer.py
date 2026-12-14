@@ -1,0 +1,725 @@
+"""Human boxers: MakeHuman (MPFB) bodies skinned to the game's 16 joints -> game/Assets/Resources/Humans/*.bytes
+
+Usage: Blender -b --factory-startup -P tools/blender/human_boxer.py [-- preview_dir]
+Needs the MPFB add-on with its CC0 asset pack. Coordinates in the file are Unity's (faces +Z, left is -X).
+"""
+import bpy, math, os, struct, sys
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+bpy.ops.preferences.addon_enable(module="bl_ext.user_default.mpfb")
+from bl_ext.user_default.mpfb.services.humanservice import HumanService
+from bl_ext.user_default.mpfb.services.targetservice import TargetService
+
+DATA = os.path.expanduser("~/Library/Application Support/Blender/5.2/extensions/.user/user_default/mpfb/data")
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "../../game/Assets/Resources/Humans")
+
+JOINTS = [("Root", None), ("Hips", "Root"), ("Spine", "Hips"), ("Head", "Spine"),
+          ("UpperArmL", "Spine"), ("ForearmL", "UpperArmL"), ("GloveL", "ForearmL"),
+          ("UpperArmR", "Spine"), ("ForearmR", "UpperArmR"), ("GloveR", "ForearmR"),
+          ("ThighL", "Hips"), ("ShinL", "ThighL"), ("FootL", "ShinL"),
+          ("ThighR", "Hips"), ("ShinR", "ThighR"), ("FootR", "ShinR")]
+INDEX = {n: i for i, (n, _) in enumerate(JOINTS)}
+
+
+def bone_map(name):
+    """MakeHuman's game_engine bone -> our joints."""
+    side = "L" if name.endswith("_l") else "R" if name.endswith("_r") else ""
+    base = name[:-2] if side else name
+    if base == "pelvis": return [("Hips", 1.0)]
+    if base == "spine_01": return [("Hips", 0.6), ("Spine", 0.4)]
+    if base == "spine_02": return [("Hips", 0.2), ("Spine", 0.8)]
+    if base in ("spine_03", "clavicle"): return [("Spine", 1.0)]
+    if base == "neck_01": return [("Spine", 0.5), ("Head", 0.5)]
+    if base == "head": return [("Head", 1.0)]
+    if base == "upperarm": return [("UpperArm" + side, 1.0)]
+    if base == "lowerarm": return [("Forearm" + side, 1.0)]
+    if base == "hand" or base.split("_")[0] in ("thumb", "index", "middle", "ring", "pinky"): return [("Glove" + side, 1.0)]
+    if base == "thigh": return [("Thigh" + side, 1.0)]
+    if base == "calf": return [("Shin" + side, 1.0)]
+    if base in ("foot", "ball"): return [("Foot" + side, 1.0)]
+    return []
+
+
+class Vert:
+    __slots__ = ("p", "n", "w", "dom")
+
+    def __init__(self, p, n, w):
+        self.p, self.n, self.w = p, n, w
+        self.dom = max(w, key=w.get) if w else "Root"
+
+
+class Verts(list):
+    """The body's vertices, with a lookup from vertex to index."""
+
+    def __init__(self, items):
+        super().__init__(items)
+        self.index_of = {v: i for i, v in enumerate(self)}
+
+
+class Mesh:
+    """A named piece with one material. faces: lists of (Vert, uv). joint set = rigid on that joint."""
+
+    def __init__(self, name, material, joint=None):
+        self.name, self.material, self.joint, self.faces = name, material, joint, []
+
+
+# ---------------------------------------------------------------- the person
+def point(rig, bone, child, direction):
+    pb, c = rig.pose.bones[bone], rig.pose.bones[child]
+    q = (c.head - pb.head).normalized().rotation_difference(direction.normalized())
+    pb.matrix = Matrix.Translation(pb.head) @ q.to_matrix().to_4x4() @ Matrix.Translation(-pb.head) @ pb.matrix
+    bpy.context.view_layer.update()
+
+
+def person(gender, race, height, muscle=0.9, weight=0.55):
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+    m = TargetService.get_default_macro_info_dict()
+    m.update(gender=1.0 if gender == "M" else 0.0, age=0.5, muscle=muscle, weight=weight)
+    m["race"] = {"asian": 0.0, "caucasian": 0.0, "african": 0.0, race: 1.0}
+    body = HumanService.create_human(macro_detail_dict=m)
+    rig = HumanService.add_builtin_rig(body, "game_engine")
+    eyes = HumanService.add_mhclo_asset(f"{DATA}/eyes/low-poly/low-poly.mhclo", body, asset_type="Eyes", subdiv_levels=0, material_type="MAKESKIN")
+    bpy.context.view_layer.update()
+
+    # our rest pose: arms and legs hang straight down, feet stay flat
+    for s, sx in (("l", 1), ("r", -1)):
+        foot_dir = (rig.pose.bones[f"ball_{s}"].head - rig.pose.bones[f"foot_{s}"].head).copy()
+        arm = Vector((sx * 0.13, 0.0, -1.0))          # just clear of the lats
+        point(rig, f"upperarm_{s}", f"lowerarm_{s}", arm)
+        point(rig, f"lowerarm_{s}", f"hand_{s}", arm)
+        point(rig, f"thigh_{s}", f"calf_{s}", Vector((0, 0, -1)))
+        point(rig, f"calf_{s}", f"foot_{s}", Vector((0, 0, -1)))
+        point(rig, f"foot_{s}", f"ball_{s}", foot_dir)
+
+    # landmarks sit on helper vertices that the body mask hides, so read them with the mask off
+    masks = [m for m in body.modifiers if m.type == "MASK"]
+    for m in masks:
+        m.show_viewport = False
+    dg = bpy.context.evaluated_depsgraph_get()
+    full = body.evaluated_get(dg).to_mesh()
+    def teeth(name):
+        group = body.vertex_groups[name].index
+        return [body.matrix_world @ v.co for v in full.vertices if any(g.group == group for g in v.groups)]
+    upper, lower = teeth("helper-upper-teeth"), teeth("helper-lower-teeth")
+    mouth = Vector((0, min(v.y for v in upper), (min(v.z for v in upper) + max(v.z for v in lower)) / 2))   # where the lips meet
+    for m in masks:
+        m.show_viewport = True
+
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = body.evaluated_get(dg)
+    me = ev.to_mesh()
+    co = [body.matrix_world @ v.co for v in me.vertices]
+    low, high = min(c.z for c in co), max(c.z for c in co)
+    heads = {b.name: rig.matrix_world @ b.head for b in rig.pose.bones}
+    centre_y = (heads["thigh_l"].y + heads["thigh_r"].y) / 2
+    scale = height / (high - low)
+
+    def place(v):
+        return Vector((v.x * scale, (v.y - centre_y) * scale, (v.z - low) * scale))
+
+    names = {g.index: g.name for g in body.vertex_groups}
+    verts, normals = [], me.vertex_normals
+    for i, v in enumerate(me.vertices):
+        w = {}
+        for g in v.groups:
+            for joint, share in bone_map(names[g.group]):
+                w[joint] = w.get(joint, 0.0) + g.weight * share
+        w = dict(sorted(w.items(), key=lambda kv: -kv[1])[:4])
+        total = sum(w.values()) or 1.0
+        verts.append(Vert(place(co[i]), Vector(normals[i].vector).normalized(), {k: x / total for k, x in w.items()}))
+    uv = me.uv_layers.active.uv
+    faces = [[(verts[me.loops[li].vertex_index], tuple(uv[li].vector)) for li in p.loop_indices] for p in me.polygons]
+
+    h = {k: place(v) for k, v in heads.items()}
+    thigh = (h["thigh_l"] + h["thigh_r"]) / 2
+    joints = {"Mouth": place(mouth), "Root": Vector(), "Hips": Vector((0, thigh.y, thigh.z + 0.03)), "Spine": Vector((0, h["spine_01"].y, h["spine_01"].z)), "Head": h["head"]}
+    for s, side in (("l", "L"), ("r", "R")):
+        joints.update({"UpperArm" + side: h[f"upperarm_{s}"], "Forearm" + side: h[f"lowerarm_{s}"], "Glove" + side: h[f"hand_{s}"],
+                       "Thigh" + side: h[f"thigh_{s}"], "Shin" + side: h[f"calf_{s}"], "Foot" + side: h[f"foot_{s}"]})
+
+    eye_ev = eyes.evaluated_get(dg)
+    eye_me = eye_ev.to_mesh()
+    eye_uv = eye_me.uv_layers.active.uv
+    eye_verts = [Vert(place(eyes.matrix_world @ v.co), Vector(eye_me.vertex_normals[i].vector).normalized(), {"Head": 1.0}) for i, v in enumerate(eye_me.vertices)]
+    eye_faces = [[(eye_verts[eye_me.loops[li].vertex_index], tuple(eye_uv[li].vector)) for li in p.loop_indices] for p in eye_me.polygons]
+    return Verts(verts), faces, joints, eye_verts, eye_faces
+
+
+# ---------------------------------------------------------------- kit
+def clamp01(x):
+    return max(0.0, min(1.0, x))
+
+
+def clip(name, material, faces, member, fields, move):
+    """The skin where every field is >= 0, its edge cut exactly there, then moved out: trunks, boots, hair, beards."""
+    mesh, moved, cuts = Mesh(name, material), {}, {}
+
+    def cut(a, b, i):
+        if id(a[0]) > id(b[0]):
+            a, b = b, a
+        key = (a, b, i)
+        if key not in cuts:
+            (va, ua), (vb, ub) = a, b
+            fa, fb = fields[i](va), fields[i](vb)
+            t = fa / (fa - fb)
+            w = {k: va.w.get(k, 0) * (1 - t) + vb.w.get(k, 0) * t for k in set(va.w) | set(vb.w)}
+            w = dict(sorted(w.items(), key=lambda kv: -kv[1])[:4])
+            cuts[key] = (Vert(va.p.lerp(vb.p, t), va.n.lerp(vb.n, t).normalized(), w), tuple(ua[c] + (ub[c] - ua[c]) * t for c in (0, 1)))
+        return cuts[key]
+
+    for f in faces:
+        if not all(member(v) for v, _ in f):
+            continue
+        poly = list(f)
+        for i, field in enumerate(fields):
+            out = []
+            for k, b in enumerate(poly):
+                a = poly[k - 1]
+                if field(b[0]) >= 0:
+                    if field(a[0]) < 0: out.append(cut(a, b, i))
+                    out.append(b)
+                elif field(a[0]) >= 0:
+                    out.append(cut(a, b, i))
+            poly = out
+        if len(poly) < 3:
+            continue
+        for v, _ in poly:
+            if v not in moved:
+                moved[v] = Vert(move(v), v.n, v.w)
+        mesh.faces.append([(moved[v], uv) for v, uv in poly])
+    return mesh
+
+
+def relaxed(faces, inside, rounds):
+    """The same skin with a region smoothed flat, so cloth over it hangs like cloth and not like paint."""
+    near = {}
+    for f in faces:
+        for i, (v, _) in enumerate(f):
+            if inside(v):
+                near.setdefault(v, set()).update((f[i - 1][0], f[(i + 1) % len(f)][0]))
+    pos = {v: v.p.copy() for v in near}
+    for _ in range(rounds):
+        pos = {v: pos[v].lerp(sum((pos.get(o, o.p) for o in n), Vector()) / len(n), 0.65) for v, n in near.items()}
+    swap = {v: Vert(p, v.n, v.w) for v, p in pos.items()}
+    out = [[(swap.get(v, v), uv) for v, uv in f] for f in faces]
+    sums = {}
+    for f in (f for f, g in zip(out, faces) if any(v in swap for v, _ in g)):
+        p = [v.p for v, _ in f]
+        n = sum(((p[i] - p[0]).cross(p[i + 1] - p[0]) for i in range(1, len(p) - 1)), Vector())
+        for v, _ in f:
+            sums[v] = sums.get(v, Vector()) + n
+    for v in swap.values():
+        v.n = sums[v].normalized()
+    return out
+
+
+def band(name, material, faces, member, lo, hi, offset):
+    return clip(name, material, faces, member, (lambda v: v.p.z - lo, lambda v: hi - v.p.z), lambda v: v.p + v.n * offset(v))
+
+
+def recompute_normals(mesh):
+    acc = {}
+    for f in mesh.faces:
+        p = [v.p for v, _ in f]
+        n = Vector()
+        for i in range(1, len(p) - 1):
+            n += (p[i] - p[0]).cross(p[i + 1] - p[0])
+        for v, _ in f:
+            acc[v] = acc.get(v, Vector()) + n
+    for v, n in acc.items():
+        v.n = n.normalized()
+
+
+def blob(parts, voxel, keep):
+    """Union of ellipsoids, remeshed into one smooth shape. parts: (centre, radii). Returns bmesh-free (points, faces)."""
+    import bmesh
+    bm = bmesh.new()
+    for centre, radii in parts:
+        made = bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0)["verts"]
+        bmesh.ops.scale(bm, vec=Vector(radii), verts=made)
+        bmesh.ops.translate(bm, vec=Vector(centre), verts=made)
+    me = bpy.data.meshes.new("blob")
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("blob", me)
+    bpy.context.collection.objects.link(o)
+    r = o.modifiers.new("remesh", "REMESH")
+    r.mode, r.voxel_size = "VOXEL", voxel
+    s = o.modifiers.new("smooth", "SMOOTH")
+    s.factor, s.iterations = 0.6, 9
+    d = o.modifiers.new("decimate", "DECIMATE")
+    d.ratio = keep
+    ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    m = ev.to_mesh()
+    pts = [v.co.copy() for v in m.vertices]
+    polys = [list(p.vertices) for p in m.polygons]
+    ev.to_mesh_clear()
+    bpy.data.objects.remove(o)
+    return pts, polys
+
+
+def rigid(name, material, joint, pts, polys, at):
+    """A hard piece placed at a joint; pts are relative to it."""
+    mesh = Mesh(name, material, joint)
+    verts = [Vert(at + p, Vector((0, 0, 1)), {joint: 1.0}) for p in pts]
+    mesh.faces = [[(verts[i], (0.0, 0.0)) for i in poly] for poly in polys]
+    recompute_normals(mesh)
+    return mesh
+
+
+def tube(rings, seg=20):
+    """Open-ended tube. rings: (z, radius_x, radius_y)."""
+    pts = [Vector((rx * math.cos(2 * math.pi * k / seg), ry * math.sin(2 * math.pi * k / seg), z)) for z, rx, ry in rings for k in range(seg)]
+    polys = []
+    for r in range(len(rings) - 1):
+        for k in range(seg):
+            a, b = r * seg + k, r * seg + (k + 1) % seg
+            polys.append([a, a + seg, b + seg, b])        # outward for rings listed top to bottom
+    return pts, polys
+
+
+def gloves(joints, side, sx, size=1.0):
+    wrist = joints["Glove" + side]
+    thumb = [((-sx * (0.050 + 0.014 * t), -0.034 - 0.026 * t, -0.040 - 0.062 * t), (0.030 - 0.004 * t,) * 3) for t in (0.0, 0.33, 0.66, 1.0)]
+    parts = [((0, -0.002, -0.088), (0.072, 0.086, 0.100)), ((0, -0.022, -0.122), (0.064, 0.066, 0.064)),
+             ((0, 0.004, -0.040), (0.050, 0.056, 0.062))] + thumb
+    parts = [(tuple(c * size for c in centre), tuple(r * size for r in radii)) for centre, radii in parts]
+    pts, polys = blob(parts, 0.0055, 0.3)
+    cuff = tube([(0.052, 0.022, 0.025), (0.062, 0.043, 0.045), (0.050, 0.050, 0.053), (0.010, 0.053, 0.057), (-0.035, 0.055, 0.060)])
+    tape = tube([(0.034, 0.0535, 0.057), (0.012, 0.056, 0.060)])
+    joint = "Glove" + side
+    return [rigid("GloveMesh" + side, "Gloves", joint, pts, polys, wrist),
+            rigid("Cuff" + side, "Gloves", joint, cuff[0], cuff[1], wrist),
+            rigid("CuffTape" + side, "Shoes", joint, tape[0], tape[1], wrist)]
+
+
+def loft(rows, seg=20):
+    """Closed shell through cross-sections along the foot (y, centre x, half width, bottom, top)."""
+    pts, polys = [], []
+    for y, cx, hw, lo, hi in rows:
+        for k in range(seg):
+            a = 2 * math.pi * k / seg
+            c, sn = math.cos(a), math.sin(a)
+            x = cx + hw * math.copysign(abs(c) ** 0.8, c)          # squarer than an ellipse, like a boot
+            pts.append(Vector((x, y, (lo + hi) / 2 + (hi - lo) / 2 * math.copysign(abs(sn) ** 0.7, sn))))
+    for r in range(len(rows) - 1):
+        for k in range(seg):
+            a, b = r * seg + k, r * seg + (k + 1) % seg
+            polys.append([a, b, b + seg, a + seg])
+    polys.append([k for k in range(seg)][::-1])
+    polys.append([(len(rows) - 1) * seg + k for k in range(seg)])
+    return pts, polys
+
+
+def shoes(joints, verts, side):
+    """A boot foot fitted around the model's own foot, rigid on the foot joint."""
+    j = joints["Foot" + side]
+    pts = [v.p for v in verts if v.p.z < 0.06 and (v.p.x > 0) == (side == "L")]
+    cx = (min(p.x for p in pts) + max(p.x for p in pts)) / 2
+    w = (max(p.x for p in pts) - min(p.x for p in pts)) / 2 + 0.005
+    toe, heel = min(p.y for p in pts) - 0.008, max(p.y for p in pts) + 0.008
+    at = lambda t: heel + (toe - heel) * t                          # 0 = back of the heel, 1 = toe tip
+    shape = ((0.0, 0.55, 0.062), (0.06, 0.82, 0.098), (0.22, 0.93, 0.112), (0.42, 0.92, 0.098), (0.62, 1.0, 0.073),
+             (0.80, 1.0, 0.060), (0.93, 0.82, 0.048), (1.0, 0.45, 0.032))
+    upper = [(at(t), cx, w * k, 0.008, top) for t, k, top in shape]
+    sole = [(at(t), cx, w * k + 0.003, 0.0, 0.016) for t, k, _ in shape]
+
+    def made(name, material, rows):
+        points, polys = loft(rows)
+        return rigid(name + side, material, "Foot" + side, [p - j for p in points], polys, j)
+
+    return [made("Shoe", "Shoes", upper), made("Sole", "Dark", sole)]
+
+
+def kit(gender, verts, faces, joints):
+    j = joints
+    hips_z, knee_z, spine_z = j["Hips"].z, j["ShinL"].z, j["Spine"].z
+    shoulder_z = j["UpperArmL"].z
+    legs = {"Hips", "Spine", "ThighL", "ThighR"}
+    arms = {"UpperArmL", "UpperArmR", "ForearmL", "ForearmR"}
+    feet = {"ShinL", "ShinR", "FootL", "FootR"}
+    waist, hem, boot_top = hips_z + 0.075, knee_z + 0.17, 0.30
+    in_legs = lambda v: v.dom in legs
+
+    def loose(v):          # fighting trunks hang away from the thighs, most on the outside, near the hem
+        h = clamp01((hips_z - v.p.z) / (hips_z - hem))
+        outer = max(0.0, v.n.x if v.p.x > 0 else -v.n.x)
+        return 0.014 + h * (0.008 + 0.028 * outer)
+
+    cloth = relaxed(faces, lambda v: v.dom in legs and hem - 0.04 < v.p.z < waist - 0.02, 12)
+    out = [band("Trunks", "Trunks", cloth, in_legs, hem, waist, loose),
+           band("Waistband", "Shoes", cloth, in_legs, waist - 0.042, waist + 0.006, lambda v: loose(v) + 0.003),
+           band("Hem", "Shoes", cloth, in_legs, hem - 0.002, hem + 0.028, lambda v: loose(v) + 0.003)]
+
+    chest_lo, chest_hi = spine_z + 0.15, shoulder_z - 0.045
+    torso = lambda v: v.dom not in arms and v.dom != "Head"
+    if gender == "F":          # a sports top: the chest is smoothed, then wrapped
+        chest = lambda v: torso(v) and chest_lo - 0.02 < v.p.z < chest_hi + 0.02
+        front = [v for v in verts if chest(v)]
+        tips = [min((v for v in front if v.p.x * sx > 0.02), key=lambda v: v.p.y).p.copy() for sx in (1, -1)]
+        flat = relaxed(faces, lambda v: chest(v) and min((v.p - t).length for t in tips) < 0.045, 250)     # no detail through the fabric
+        wrap = relaxed(flat, chest, 10)
+        neckless = lambda v: v.dom != "Head"
+        not_arm = lambda v: 0.45 - sum(v.w.get(a, 0.0) for a in arms)
+        cup = lambda name, material, lo, hi, out_: clip(name, material, wrap, neckless, (lambda v: v.p.z - lo, lambda v: hi - v.p.z, not_arm), lambda v: v.p + v.n * out_)
+        out += [cup("Top", "Trunks", chest_lo, chest_hi, 0.014), cup("TopBand", "Shoes", chest_lo, chest_lo + 0.024, 0.0165),
+                clip("Straps", "Trunks", faces, neckless, (lambda v: abs(v.p.x) - 0.050, lambda v: 0.094 - abs(v.p.x), lambda v: v.p.z - (chest_hi - 0.035), not_arm), lambda v: v.p + v.n * 0.009)]
+
+    lower_leg = lambda v: v.dom in feet
+    out += [band("Boot", "Shoes", faces, lower_leg, 0.07, boot_top, lambda v: 0.012),
+            band("BootTop", "Trunks", faces, lower_leg, boot_top - 0.028, boot_top + 0.004, lambda v: 0.0145)]
+
+    body, arm_mesh = Mesh("Body", "Skin"), Mesh("Arms", "Skin")
+    sunk = {}
+
+    def tuck(v):          # skin under cloth is pulled in so it can never show through
+        covered = (v.dom in legs and hem + 0.012 < v.p.z < waist - 0.012) or (gender == "F" and torso(v) and chest_lo + 0.006 < v.p.z < chest_hi - 0.006)
+        if not covered:
+            return v
+        if v not in sunk:
+            sunk[v] = Vert(v.p - v.n * 0.014, v.n, v.w)
+        return sunk[v]
+    for f in faces:
+        vs = [v for v, _ in f]
+        if all(v.dom.startswith("Glove") for v in vs): continue                                   # hands live inside the gloves
+        if all(v.dom in legs and hem + 0.06 < v.p.z < waist - 0.03 for v in vs): continue          # skin that can never be seen
+        if all(v.dom in feet and v.p.z < boot_top - 0.035 for v in vs): continue
+        if gender == "F" and all(torso(v) and chest_lo + 0.008 < v.p.z < chest_hi - 0.008 for v in vs): continue
+        (arm_mesh if all(v.dom in arms for v in vs) else body).faces.append([(tuck(v), uv) for v, uv in f])
+    out += [body, arm_mesh]
+    for side, sx in (("L", 1), ("R", -1)):
+        out += gloves(joints, side, sx, 1.0 if gender == "M" else 0.92) + shoes(joints, verts, side)
+    for m in out:
+        if not m.joint and m.material != "Skin":
+            recompute_normals(m)
+    return out
+
+
+# ---------------------------------------------------------------- hair, beards, brows
+def smooth(a, b, x):
+    u = clamp01((x - a) / (b - a))
+    return u * u * (3 - 2 * u)
+
+
+def keyed(keys, x):
+    if x <= keys[0][0]: return keys[0][1]
+    for (xa, ya), (xb, yb) in zip(keys, keys[1:]):
+        if x <= xb: return ya + (yb - ya) * (x - xa) / (xb - xa)
+    return keys[-1][1]
+
+
+def sweep(path, radii, seg=10):
+    pts, polys = [], []
+    for i, p in enumerate(path):
+        t = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+        u = t.orthogonal().normalized()
+        v = t.cross(u)
+        pts += [p + (u * math.cos(2 * math.pi * k / seg) + v * math.sin(2 * math.pi * k / seg)) * radii[i] for k in range(seg)]
+    for i in range(len(path) - 1):
+        for k in range(seg):
+            a, b = i * seg + k, i * seg + (k + 1) % seg
+            polys.append([a, b, b + seg, a + seg])
+    polys.append([k for k in range(seg)][::-1])
+    polys.append([(len(path) - 1) * seg + k for k in range(seg)])
+    return pts, polys
+
+
+def merge(*shapes):
+    pts, polys = [], []
+    for p, f in shapes:
+        polys += [[i + len(pts) for i in poly] for poly in f]
+        pts += p
+    return pts, polys
+
+
+HAIRLINE = ((0, 0.262), (30, 0.256), (52, 0.236), (68, 0.180), (82, 0.214), (108, 0.208), (135, 0.160), (180, 0.132))
+
+
+def head_features(gender, verts, faces, joints, eye_verts):
+    """Hair styles, beards and brows cut from this head's own surface. Heights below use one reference head
+    (eyes at 0.186, crown at 0.316) mapped onto the real one, so every body gets the same shapes."""
+    eye_z = sum(v.p.z for v in eye_verts) / len(eye_verts)
+    crown = max(v.p.z for v in verts)
+    k = (crown - eye_z) / 0.130
+    mouth_z = joints["Mouth"].z
+    low = (eye_z - mouth_z) / (0.186 - 0.113)                      # the lower face has its own scale
+    anchors = ((-0.10, mouth_z - 0.213 * low), (0.113, mouth_z), (0.186, eye_z), (0.316, crown), (0.45, crown + 0.134 * k))
+    inverse = tuple((b, a) for a, b in anchors)
+    Z = lambda z: keyed(anchors, z)
+    zr = lambda v: keyed(inverse, v.p.z)
+    skull = [v for v in verts if v.dom == "Head" and abs(v.p.z - eye_z) < 0.012]
+    cy = (min(v.p.y for v in skull) + max(v.p.y for v in skull)) / 2
+    centre = Vector((0, cy, eye_z))
+    deg = lambda v: math.degrees(math.atan2(abs(v.p.x), -(v.p.y - cy)))      # 0 = straight ahead, 180 = back
+    at = joints["Head"]
+    on_head = lambda v: v.dom == "Head"
+    head_faces = [f for f in faces if all(on_head(v) for v, _ in f)]
+    nose = min((v for f in head_faces for v, _ in f if abs(v.p.x) < 0.01 and zr(v) > 0.12), key=lambda v: v.p.y)
+    print("HEAD eyes", round(eye_z, 3), "mouth", round(mouth_z, 3), "crown", round(crown, 3), "nose tip at", round(zr(nose), 3), "(reference 0.150)")
+
+    def soft(name, material, field, thick, inflate=0.6):
+        """A layer whose thickness fades out towards its edge."""
+        def move(v):
+            n = (v.n * (1 - inflate) + (v.p - centre).normalized() * inflate).normalized()
+            t = thick(deg(v), zr(v), v.p.x) * (0.16 + 0.84 * smooth(0.0, 0.016, field(v)))
+            return v.p + n * (0.0008 + t)
+        layer = clip(name, material, head_faces, on_head, (field,), move)
+        recompute_normals(layer)
+        return layer
+
+    line = lambda v: zr(v) - keyed(HAIRLINE, deg(v))
+    cap = lambda name, thick, field=line: soft(name, "Hair", field, thick)
+
+    def attach(layer, shape):
+        """Add a piece that leaves the skin (tail, bun, loose hair) to a layer; it moves with the head."""
+        verts_ = [Vert(p, Vector((0, 0, 1)), {"Head": 1.0}) for p in shape[0]]
+        part = Mesh("", layer.material)
+        part.faces = [[(verts_[i], (0.0, 0.0)) for i in poly] for poly in shape[1]]
+        recompute_normals(part)
+        layer.faces += part.faces
+        return layer
+
+    out = [cap("Hair_Buzz", lambda d, z, x: 0.0030),
+           cap("Hair_Short", lambda d, z, x: 0.006 + 0.010 * smooth(0.235, 0.29, z) + 0.006 * smooth(40, 0, d) * smooth(0.25, 0.29, z)),
+           cap("Hair_Fade", lambda d, z, x: 0.0018 + 0.026 * smooth(0.248, 0.280, z)),
+           cap("Hair_Afro", lambda d, z, x: 0.024 + 0.030 * smooth(0.20, 0.30, z), lambda v: zr(v) - max(keyed(HAIRLINE, deg(v)), 0.152) - 0.008)]
+    if gender == "M":
+        out.append(cap("Hair_Mohawk", lambda d, z, x: 0.0018 + 0.055 * max(0.0, 1.0 - (x / 0.027) ** 2) * smooth(0.235, 0.27, z) * (0.55 + 0.45 * smooth(0, 70, d))))
+
+    bvh = BVHTree.FromPolygons([v.p for v in verts], [[verts.index_of[v] for v, _ in f] for f in head_faces])
+
+    def surface(z, direction, x=0.0, lift=0.0):
+        origin = Vector((x, cy + 0.004, z))
+        hit = bvh.ray_cast(origin, direction.normalized())[0]
+        return (hit if hit else origin + direction.normalized() * 0.09) + direction.normalized() * lift
+
+    back = lambda z: surface(Z(z), Vector((0, 1, 0))).y
+    if gender == "F":
+        # loose hair: a cap plus a curtain hanging behind the ears to the shoulders
+        rows, sheet = [], []
+        for z, width, out_ in ((0.215, 1.0, 0.012), (0.17, 1.06, 0.016), (0.11, 1.08, 0.016), (0.05, 1.12, 0.014), (-0.005, 1.05, 0.006)):
+            half, rear = abs(surface(Z(0.215), Vector((1, 0, 0))).x) * width + out_, back(0.215) - cy + out_
+            rows.append([Vector((half * math.sin(a), cy - rear * math.cos(a), Z(z))) for a in (math.radians(92 + (360 - 184) * i / 24) for i in range(25))])
+        pts = [p for r in rows for p in r]
+        outer = [[r * 25 + i, (r + 1) * 25 + i, (r + 1) * 25 + i + 1, r * 25 + i + 1] for r in range(len(rows) - 1) for i in range(24)]
+        curtain = merge((pts, outer), ([p.copy() for p in pts], [f[::-1] for f in outer]))
+        out.append(attach(cap("Hair_Long", lambda d, z, x: 0.010 + 0.008 * smooth(0.22, 0.29, z)), curtain))
+        knot = blob([((0, back(0.27) + 0.012, Z(0.298)), (0.048 * k, 0.046 * k, 0.040 * k))], 0.006, 0.25)
+        out.append(attach(cap("Hair_Bun", lambda d, z, x: 0.0060), knot))
+        tail = [Vector((0, back(0.27) - 0.012, Z(0.282))), Vector((0, back(0.23) + 0.040, Z(0.232))), Vector((0, back(0.15) + 0.052, Z(0.13))), Vector((0, back(0.15) + 0.030, Z(0.02)))]
+        out.append(attach(cap("Hair_Pony", lambda d, z, x: 0.0080), sweep(tail, (0.026, 0.044, 0.037, 0.010), 12)))
+
+    rows = []
+    for x0 in (-0.062, -0.041, -0.020, 0.0, 0.020, 0.041, 0.062):          # cornrows from the hairline to the nape
+        path = []
+        for i in range(19):
+            phi = math.radians(34 + (202 - 34) * i / 18)
+            d = Vector((0, -math.cos(phi), math.sin(phi)))
+            p = surface(eye_z, d, x0 * k, -0.0025)
+            if zr(Vert(p, d, {"Head": 1.0})) >= keyed(HAIRLINE, math.degrees(math.atan2(abs(p.x), -(p.y - cy)))) - 0.004:
+                path.append(p)
+        if len(path) > 2:
+            rows.append(sweep(path, [0.003] + [0.0068] * (len(path) - 2) + [0.004], 8))
+    for x0 in (-0.045, -0.015, 0.015, 0.045):
+        tail = [Vector((x0 * k, back(0.17) - 0.006, Z(0.17))), Vector((x0 * 1.15 * k, back(0.15) + 0.018, Z(0.11))),
+                Vector((x0 * 1.2 * k, back(0.15) + 0.014, Z(0.045))), Vector((x0 * 1.2 * k, back(0.15) + 0.008, Z(-0.01)))]
+        rows.append(sweep(tail, (0.0115, 0.0115, 0.0105, 0.006), 8))
+    out.append(attach(cap("Hair_Braids", lambda d, z, x: 0.0008), merge(*rows)))
+
+    # brows: an arched strip on the brow ridge
+    brow_mid = lambda x: keyed(((0.010, 0.2045), (0.036, 0.2095), (0.062, 0.2050)), x)
+    brow_half = lambda x: (0.0046 if gender == "M" else 0.0030) * keyed(((0.010, 0.8), (0.03, 1.0), (0.062, 0.45)), x)
+    brows = (lambda v: zr(v) - brow_mid(abs(v.p.x) / k) + brow_half(abs(v.p.x) / k), lambda v: brow_mid(abs(v.p.x) / k) + brow_half(abs(v.p.x) / k) - zr(v),
+             lambda v: abs(v.p.x) / k - 0.010, lambda v: 0.063 - abs(v.p.x) / k, lambda v: 75 - deg(v))
+    out.append(clip("Brows", "Hair", head_faces, on_head, brows, lambda v: v.p + v.n * 0.0011))
+    if gender == "F":
+        return out
+
+    front = lambda v: 92 - deg(v)
+    jaw_top = lambda d: keyed(((0, 0.103), (14, 0.105), (24, 0.127), (45, 0.136), (70, 0.156), (92, 0.188)), d)
+    jaw_low = lambda d: keyed(((0, 0.050), (60, 0.078), (80, 0.112), (92, 0.160)), d)
+    under = (lambda v: jaw_top(deg(v)) - zr(v), lambda v: zr(v) - jaw_low(deg(v)), front)
+    chin = (lambda v: keyed(((0, 0.101), (18, 0.104), (26, 0.085)), deg(v)) - zr(v), lambda v: zr(v) - 0.050, lambda v: 27 - deg(v))
+    lip = lambda v: 0.1262 - 7.0 * (abs(v.p.x) / k) ** 2
+    stache = (lambda v: zr(v) - lip(v) + 0.0065, lambda v: lip(v) + 0.0065 - zr(v), lambda v: 0.030 - abs(v.p.x) / k, lambda v: 60 - deg(v))
+
+    def beard(name, material, fields, thick):
+        def move(v):
+            edge = min(fields[0](v), fields[1](v))
+            return v.p + v.n * (0.0007 + thick(zr(v)) * (0.2 + 0.8 * smooth(0.0, 0.012, edge)))
+        return clip(name, material, head_faces, on_head, fields, move)
+
+    out += [beard("Beard_Stubble", "Stubble", under, lambda z: 0.0004),
+            beard("Beard_Full", "Hair", under, lambda z: 0.008 + 0.012 * smooth(0.11, 0.075, z)),
+            beard("Beard_Goatee", "Hair", chin, lambda z: 0.010),
+            beard("Beard_Mustache", "Hair", stache, lambda z: 0.0050)]
+    return out
+
+
+# ---------------------------------------------------------------- file
+def unity(v):
+    return (-v.x, v.z, -v.y)          # mirrored axes, so triangle winding flips too
+
+
+def text(f, s):
+    b = s.encode()
+    f.write(struct.pack("<B", len(b)) + b)
+
+
+SKINS = {"A": "african_{g}/young_darkskinned_{g}_diffuse.png", "C": "caucasian_{g}/middleage_lightskinned_{g}_diffuse.png",
+         "S": "asian_{g}/young_lightskinned_{g}_diffuse3.png"}
+RACES = {"A": "african", "C": "caucasian", "S": "asian"}
+
+
+def texture(name, source, size):
+    """Copy a CC0 asset texture into the game, scaled down for phones."""
+    os.makedirs(OUT, exist_ok=True)
+    img = bpy.data.images.load(source)
+    img.scale(size, size)
+    img.filepath_raw = os.path.join(OUT, name + ".png")
+    img.file_format = "PNG"
+    img.save()
+    return img
+
+
+def average(img, faces):
+    """Mean skin colour under the body's UVs, so the game can tint one texture to any skin tone."""
+    w, h = img.size
+    px = img.pixels[:]
+    total, n = [0.0, 0.0, 0.0], 0
+    for f in faces:
+        for _, (u, v) in f:
+            i = (min(int(v % 1 * h), h - 1) * w + min(int(u % 1 * w), w - 1)) * 4
+            total = [total[c] + px[i + c] for c in range(3)]
+            n += 1
+    return [t / n for t in total]
+
+
+def write(path, joints, meshes, head_up, chest_up, skin_name, skin_average):
+    with open(path, "wb") as f:
+        f.write(b"PHM1" + struct.pack("<B", len(JOINTS)))
+        for name, parent in JOINTS:
+            text(f, name)
+            f.write(struct.pack("<b3f", INDEX[parent] if parent else -1, *unity(joints[name])))
+        f.write(struct.pack("<2f", head_up, chest_up))
+        text(f, skin_name)
+        f.write(struct.pack("<3fH", *skin_average, len(meshes)))
+        for m in meshes:
+            text(f, m.name)
+            text(f, m.material)
+            f.write(struct.pack("<b", INDEX[m.joint] if m.joint else -1))
+            at = joints[m.joint] if m.joint else Vector()
+            keys, verts, tris = {}, [], []
+            for face in m.faces:
+                ids = []
+                for v, uv in face:
+                    k = (v, round(uv[0], 5), round(uv[1], 5))
+                    if k not in keys:
+                        keys[k] = len(verts)
+                        verts.append((v, uv))
+                    ids.append(keys[k])
+                for i in range(1, len(ids) - 1):
+                    tris += [ids[0], ids[i + 1], ids[i]]
+            assert len(verts) < 65536, m.name
+            f.write(struct.pack("<H", len(verts)))
+            for v, _ in verts:
+                f.write(struct.pack("<3f", *unity(v.p - at)))
+            for v, _ in verts:
+                f.write(struct.pack("<3f", *unity(v.n)))
+            for _, uv in verts:
+                f.write(struct.pack("<2f", *uv))
+            if not m.joint:
+                for v, _ in verts:
+                    w = list(v.w.items())[:4] + [("Root", 0.0)] * (4 - len(v.w))
+                    f.write(struct.pack("<4B4B", *[INDEX[n] for n, _ in w], *[round(x * 255) for _, x in w]))
+            f.write(struct.pack("<I", len(tris)) + struct.pack(f"<{len(tris)}H", *tris))
+
+
+def build(tag, height):
+    gender, race = tag[0], RACES[tag[1]]
+    g = "male" if gender == "M" else "female"
+    age = "middleage" if tag[1] == "C" else "young"
+    verts, faces, joints, eye_verts, eye_faces = person(gender, race, height, muscle=0.9 if gender == "M" else 0.75, weight=0.55 if gender == "M" else 0.5)
+    meshes = kit(gender, verts, faces, joints)
+    eyes = Mesh("Eyes", "Eyes", "Head")
+    eyes.faces = eye_faces
+    meshes.append(eyes)
+    meshes += head_features(gender, verts, faces, joints, eye_verts)
+    skin_name = "skin_" + tag.lower()
+    img = texture(skin_name, f"{DATA}/skins/{age}_" + SKINS[tag[1]].format(g=g), 1024)
+    tone = average(img, [f for m in meshes if m.name == "Body" for f in m.faces])
+    crown = max(v.p.z for v in verts)
+    head_up = (crown - joints["Head"].z) * 0.42
+    chest_up = (joints["UpperArmL"].z - 0.11) - joints["Spine"].z
+    write(os.path.join(OUT, f"{tag}.bytes"), joints, meshes, head_up, chest_up, skin_name, tone)
+    print("BUILT", tag, "height", round(crown, 3), "hips", round(joints["Hips"].z, 3), "ankle", round(joints["FootL"].z, 3),
+          "headUp", round(head_up, 3), "tone", [round(c, 2) for c in tone], "verts", sum(len({v for f in m.faces for v, _ in f}) for m in meshes))
+    return joints, meshes
+
+
+# ---------------------------------------------------------------- preview
+COLOURS = {"Hair": (0.03, 0.02, 0.015), "Stubble": (0.2, 0.12, 0.09), "Skin": (0.55, 0.33, 0.22), "Trunks": (0.6, 0.02, 0.02), "Shoes": (0.8, 0.8, 0.8), "Dark": (0.02, 0.02, 0.02),
+           "Gloves": (0.45, 0.01, 0.01), "Eyes": (0.8, 0.8, 0.8)}
+
+
+def preview(meshes, folder, tag, keep=()):
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+    for m in meshes:
+        if m.name.startswith(("Hair_", "Beard_")) and m.name not in keep:
+            continue
+        ids, pts, polys = {}, [], []
+        for f in m.faces:
+            poly = []
+            for v, _ in f:
+                if v not in ids:
+                    ids[v] = len(pts)
+                    pts.append(v.p)
+                poly.append(ids[v])
+            polys.append(poly)
+        me = bpy.data.meshes.new(m.name)
+        me.from_pydata(pts, [], polys)
+        for p in me.polygons:
+            p.use_smooth = True
+        mat = bpy.data.materials.new(m.material)
+        mat.diffuse_color = (*COLOURS.get(m.material, (0.5, 0.5, 0.5)), 1)
+        me.materials.append(mat)
+        o = bpy.data.objects.new(m.name, me)
+        bpy.context.collection.objects.link(o)
+    sc = bpy.context.scene
+    sc.render.engine = "BLENDER_WORKBENCH"
+    sc.display.shading.light, sc.display.shading.color_type = "STUDIO", "MATERIAL"
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    cam.data.type, cam.data.ortho_scale = "ORTHO", 2.0
+    sc.render.resolution_x, sc.render.resolution_y = 500, 900
+    centre = 0.92
+    if keep:          # head close-ups
+        head = next(m for m in meshes if m.name == "Eyes")
+        centre = sum(v.p.z for f in head.faces for v, _ in f) / sum(len(f) for f in head.faces) - 0.01
+        cam.data.ortho_scale, sc.render.resolution_x, sc.render.resolution_y = 0.42, 420, 420
+    for n, a in (("front", 0.0), ("side", math.radians(70)), ("back", math.radians(180))):
+        cam.location = (4 * math.sin(a), -4 * math.cos(a), centre)
+        cam.rotation_euler = (math.radians(90), 0, a)
+        sc.render.filepath = os.path.join(folder, f"{tag}_{n}.png")
+        bpy.ops.render.render(write_still=True)
+
+
+if __name__ == "__main__":
+    folder = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else None
+    os.makedirs(OUT, exist_ok=True)
+    for i, colour in enumerate(("brown", "deepblue", "green")):
+        texture(f"eyes{i}", f"{DATA}/eyes/materials/{colour}_eye.png", 256)
+    heights = {"MA": 1.83, "MC": 1.82, "MS": 1.79, "FA": 1.73, "FC": 1.72, "FS": 1.69}
+    only = os.environ.get("ONLY")
+    for tag, height in ((t, h) for t, h in heights.items() if not only or t in only.split(",")):
+        joints, meshes = build(tag, height)
+        if folder:
+            preview(meshes, folder, tag)
+            for i, keep in enumerate(os.environ.get("LOOKS", "").split(";")):
+                if keep:
+                    preview(meshes, folder, f"{tag}_look{i}", tuple(keep.split(",")))

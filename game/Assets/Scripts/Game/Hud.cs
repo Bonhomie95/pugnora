@@ -52,7 +52,7 @@ namespace Pugnora.Game
             Ui.Backdrop(new Color(0.02f, 0.028f, 0.058f, 0.93f));
             // two faces of the game either side of the title
             var mine = game != null ? PlayerLook(game.P) : Look.For("Koya Brandt", false);
-            var other = Look.For("Sorara Okoye", true);
+            var other = Look.For(mine.Female ? "Sorara Okoye" : "Dayo Ferran", mine.Female);   // men face men, women face women
             float ph = 520, pw = ph * Portraits.Width / Portraits.Height, inset = Mathf.Max(0, W / 2 - 230 - pw);
             Showcase(new Rect(inset * 0.5f, 752 - ph, pw, ph), mine, Ui.Blue);   // bleeds past the bottom safe inset
             Showcase(new Rect(W - inset * 0.5f - pw, 752 - ph, pw, ph), other, Ui.Red);

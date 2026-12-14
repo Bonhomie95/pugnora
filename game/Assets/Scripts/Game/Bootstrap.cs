@@ -55,6 +55,7 @@ namespace Pugnora.Game
 
         public static void BuildArena()
         {
+            if (GameObject.Find("RingSpot") != null) return;   // a second arena would double every light
             var cam = Camera.main;
             if (cam == null) { var c = new GameObject("Main Camera"); cam = c.AddComponent<Camera>(); c.tag = "MainCamera"; c.AddComponent<AudioListener>(); }
             cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.03f, 0.03f, 0.06f);
@@ -78,11 +79,11 @@ namespace Pugnora.Game
                 Box("RopeW", new Vector3(-3.4f, y, 0), new Vector3(0.04f, 0.04f, 6.8f), col);
             }
             Crowd();
-            QualitySettings.pixelLightCount = 4; QualitySettings.antiAliasing = 4;
-            var spot = new GameObject("RingSpot").AddComponent<Light>(); spot.type = LightType.Spot; spot.range = 22; spot.spotAngle = 75; spot.intensity = 0.85f;
+            QualitySettings.pixelLightCount = 4; QualitySettings.antiAliasing = 4; QualitySettings.skinWeights = SkinWeights.FourBones;   // phone tiers cap at two
+            var spot = new GameObject("RingSpot").AddComponent<Light>(); spot.type = LightType.Spot; spot.range = 22; spot.spotAngle = 75; spot.intensity = 1.1f;
             spot.color = new Color(1f, 0.96f, 0.9f); spot.transform.position = new Vector3(0, 7, 0); spot.transform.rotation = Quaternion.Euler(90, 0, 0);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat; RenderSettings.ambientLight = new Color(0.27f, 0.27f, 0.34f);
-            Sun("Key", new Color(1f, 0.93f, 0.85f), 0.42f, 40, -25);
+            Sun("Key", new Color(1f, 0.93f, 0.85f), 0.68f, 40, -25);
             Sun("Rim", new Color(0.55f, 0.65f, 1f), 0.45f, 25, 150);
         }
     }

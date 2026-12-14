@@ -5,8 +5,8 @@ namespace Pugnora.Game
 {
     [System.Serializable] sealed class ClipJson { public int n; public bool loop; public float[] rot; public float[] loc; }
 
-    /// Plays Blender-authored clips (baked to JSON) on the imported joint hierarchy.
-    /// The FBX keeps Blender-space local transforms under a root that carries the axis conversion, so clip values are used raw.
+    /// Plays Blender-authored clips (baked to JSON) on the boxer's joint hierarchy.
+    /// The joints keep Blender-space (Z-up) local axes under a root that carries the axis conversion, so clip values are used raw.
     public sealed class BoxerRig
     {
         sealed class Clip { public int n; public bool loop; public Quaternion[] rot; public Vector3[] loc; }
@@ -14,6 +14,8 @@ namespace Pugnora.Game
 
         readonly Dictionary<string, Transform> joints = new Dictionary<string, Transform>();
         public readonly GameObject Go, Holder; readonly Quaternion[] rest;
+        public readonly float HeadUp = 0.17f, ChestUp = 0.24f, HipHeight = 0.95f, AnkleHeight = 0.045f;   // where things are on this body
+        static readonly Vector3 ClipHips = new Vector3(0, 0, 0.95f);   // the hip height the clips were made on
         Clip cur; string curName; float t, dur = 1f; float fade, fadeT; Quaternion[] snapRot; Vector3[] snapLoc;
         public string Current => curName; public bool Finished => cur != null && !cur.loop && t >= dur;
         readonly List<Renderer> rends = new List<Renderer>();
@@ -68,8 +70,9 @@ namespace Pugnora.Game
         public BoxerRig(Look look, string name)
         {
             Load();
-            var prefab = Resources.Load<GameObject>("Boxers/" + (look.Female ? "Boxer_F" : "Boxer_M"));
-            Go = Object.Instantiate(prefab); Go.name = name;
+            var human = Humans.Load(Humans.Tag(look));
+            Go = human != null ? Humans.Spawn(human) : Object.Instantiate(Resources.Load<GameObject>("Boxers/" + (look.Female ? "Boxer_F" : "Boxer_M")));
+            Go.name = name;
             foreach (var a in Go.GetComponentsInChildren<Animator>()) Object.Destroy(a);
             Holder = new GameObject(name); Go.transform.SetParent(Holder.transform, false);
             foreach (var tr in Go.GetComponentsInChildren<Transform>()) joints[tr.name] = tr;
@@ -88,10 +91,12 @@ namespace Pugnora.Game
                 if ((r.name.StartsWith("Hair_") && r.name != style) || (r.name.StartsWith("Beard_") && System.Array.IndexOf(beard, r.name) < 0)) { r.enabled = false; Object.Destroy(r.gameObject); continue; }
                 var src = r.sharedMaterial != null ? r.sharedMaterial.name : "";
                 Color c = src.Contains("Skin") ? skin : src.Contains("Trunks") ? trunks : src.Contains("Gloves") ? look.GloveColor
-                        : src.Contains("Hair") ? (r.name == "Hair_Buzz" ? Color.Lerp(hair, skin, 0.3f) : r.name.StartsWith("Hair_") ? hair : natural) : src.Contains("Stubble") ? Color.Lerp(skin, natural, 0.45f)
+                        : src == "Eyes" ? Color.white : src.Contains("Hair") ? (r.name == "Hair_Buzz" ? Color.Lerp(hair, skin, 0.3f) : r.name.StartsWith("Hair_") ? hair : natural) : src.Contains("Stubble") ? Color.Lerp(skin, natural, human != null ? 0.2f : 0.45f)
                         : src.Contains("Lips") ? Color.Lerp(skin, new Color(0.62f, 0.2f, 0.24f), 0.45f) : src.Contains("EyeW") ? new Color(0.76f, 0.73f, 0.71f)
                         : src.Contains("Iris") ? Palette.Eyes[look.Eyes % Palette.Eyes.Length] : src.Contains("Dark") ? new Color(0.055f, 0.04f, 0.035f) : Color.white;
-                var m = Bootstrap.M(c); if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : src.Contains("Eye") || src.Contains("Iris") ? 0.7f : 0.22f);
+                var m = Bootstrap.M(c); if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : src.Contains("Eye") || src.Contains("Iris") ? 0.7f : src == "Skin" && human != null ? 0.2f : src == "Hair" || src == "Stubble" ? 0.08f : 0.22f);
+                if (human != null && src == "Skin") { m.mainTexture = Resources.Load<Texture2D>("Humans/" + human.Skin); var flesh = Palette.Flesh[look.Skin % Palette.Flesh.Length]; m.color = new Color(flesh.r / human.Tone.r, flesh.g / human.Tone.g, flesh.b / human.Tone.b); }   // one texture, any skin tone
+                if (human != null && src == "Eyes") m.mainTexture = Resources.Load<Texture2D>("Humans/eyes" + look.Eyes % Palette.Eyes.Length);
                 r.sharedMaterial = m; rends.Add(r);
             }
             var headJoint = joints["Head"]; headJoint.localScale = Look.Faces[look.Face % Look.Faces.Length];
@@ -99,6 +104,7 @@ namespace Pugnora.Game
             modelRest = new Quaternion[jointNames.Length];
             for (int i = 0; i < jointNames.Length; i++) modelRest[i] = joints[jointNames[i]].rotation;
             rootRest = Joint("Root").localPosition; hipsRest = Joint("Hips").localPosition;
+            if (human != null) { HeadUp = human.HeadUp; ChestUp = human.ChestUp; HipHeight = Joint("Hips").position.y - Holder.transform.position.y; AnkleHeight = Joint("FootL").position.y - Holder.transform.position.y; }
             for (int side = 0; side < 2; side++)
             {
                 string n = side == 0 ? "GloveMeshL" : "GloveMeshR";
@@ -133,7 +139,8 @@ namespace Pugnora.Game
         }
 
         /// Two-bone IK: bend upper and mid so that the point endLocal (in mid's space) lands on target, elbow or knee towards pole.
-        public static void Reach(Transform upper, Transform mid, Vector3 endLocal, Vector3 target, Vector3 pole)
+        /// restPole: where that elbow or knee points when the limb hangs straight. It fixes the limb's twist, which skin needs.
+        public void Reach(Transform upper, Transform mid, Vector3 endLocal, Vector3 target, Vector3 pole, Vector3 restPole)
         {
             Vector3 s = upper.position, e = mid.position, h = mid.TransformPoint(endLocal);
             float a = (e - s).magnitude, b = (h - e).magnitude;
@@ -141,10 +148,12 @@ namespace Pugnora.Game
             var dir = st.normalized;
             float cos = Mathf.Clamp((a * a + d * d - b * b) / (2f * a * d), -1f, 1f), sin = Mathf.Sqrt(1f - cos * cos);
             var perp = Vector3.ProjectOnPlane(pole, dir).normalized;
+            if (perp == Vector3.zero) perp = Vector3.ProjectOnPlane(Vector3.right, dir).normalized;
             var elbow = s + (dir * cos + perp * sin) * a;
-            upper.rotation = Quaternion.FromToRotation(e - s, elbow - s) * upper.rotation;
-            e = mid.position; h = mid.TransformPoint(endLocal);
-            mid.rotation = Quaternion.FromToRotation(h - e, s + dir * d - e) * mid.rotation;
+            var bend = Vector3.Cross(perp, dir); var restBend = Vector3.Cross(restPole, Vector3.down);
+            var ur = ModelRest(upper.name); var mr = ModelRest(mid.name);
+            upper.rotation = Quaternion.LookRotation(elbow - s, bend) * Quaternion.Inverse(Quaternion.LookRotation(ur * mid.localPosition, restBend)) * ur;
+            mid.rotation = Quaternion.LookRotation(s + dir * d - mid.position, bend) * Quaternion.Inverse(Quaternion.LookRotation(mr * endLocal, restBend)) * mr;
         }
 
         public void TintGlove(int side, Color c, float amt)
@@ -164,9 +173,9 @@ namespace Pugnora.Game
         {
             foreach (var r in rends)
             {
-                string n = r.name; bool arm = n.StartsWith("Glove") || n.StartsWith("Cuff") || n.StartsWith("Fore") || n.StartsWith("Bicep");
+                string n = r.name; bool arm = n.StartsWith("Glove") || n.StartsWith("Cuff") || n.StartsWith("Fore") || n.StartsWith("Bicep") || n.StartsWith("Arms");
                 r.enabled = !fp || (arm && !n.StartsWith("CuffTape"));
-                if (n.StartsWith("GloveMesh")) r.transform.localScale = Vector3.one * (fp ? 0.55f : 1f);
+                if (n.StartsWith("GloveMesh") || n.StartsWith("Cuff")) r.transform.localScale = Vector3.one * (fp ? 0.62f : 1f);
             }
         }
 
@@ -199,7 +208,8 @@ namespace Pugnora.Game
             }
             for (int k = 0; k < 2; k++)
             {
-                var j = Joint(k == 0 ? "Root" : "Hips"); var p = Vector3.Lerp(cur.loc[f0 * 2 + k], cur.loc[f1 * 2 + k], u); if (k == 0) p = rest[0] * p;
+                var j = Joint(k == 0 ? "Root" : "Hips"); var p = Vector3.Lerp(cur.loc[f0 * 2 + k], cur.loc[f1 * 2 + k], u); if (k == 0) { var tip = cur.rot[f0 * jointNames.Length]; p.z += 0.09f * Mathf.Abs(2f * tip.x * tip.w); }   // lift a lying body clear of the canvas
+                p = k == 0 ? rest[0] * p : p + hipsRest - ClipHips;
                 j.localPosition = w >= 1f ? p : Vector3.Lerp(snapLoc[k], p, w);
             }
         }

@@ -1,5 +1,9 @@
-import bpy, math
+# Bakes every clip to Resources/BoxerClips.json:  Blender -b --factory-startup -P tools/blender/boxer_anim.py
+import bpy, math, os, sys, json
 JN = ["Root","Hips","Spine","Head","UpperArmL","ForearmL","GloveL","UpperArmR","ForearmR","GloveR","ThighL","ShinL","FootL","ThighR","ShinR","FootR"]
+HERE = os.path.dirname(os.path.abspath(__file__))
+if "Root" not in bpy.data.objects:          # headless: build the joint rig first
+    sys.path.insert(0, HERE); import boxer_model; boxer_model.build("M")
 J = {n: bpy.data.objects[n] for n in JN}
 FPS = 30
 
@@ -64,12 +68,13 @@ CLIPS = {
  "Down": (40, True, [K(0,DOWN, {}, {"Root":(-88,0,0)}), K(20,dict(DOWN, Spine=(-2,0,0), Head=(-6,0,0)), {}, {"Root":(-88,0,0)}), K(40,DOWN, {}, {"Root":(-88,0,0)})]),
  "GetUp": (36, False, [K(0,DOWN, {}, {"Root":(-88,0,0)}), K(12,dict(DOWN, Spine=(30,0,0), Head=(10,0,0), UpperArmL=(-40,0,-20), UpperArmR=(-40,0,20), ThighL=(-70,0,0), ShinL=(100,0,0), ThighR=(-40,0,0), ShinR=(110,0,0)), hit_loc(0,0,-0.3), {"Root":(-45,0,0)}),
      K(24,dict(P(**HIGH), Spine=(30,0,-10), ThighL=(-50,0,0), ShinL=(80,0,0), ThighR=(10,0,0), ShinR=(90,0,0)), hit_loc(0,0,-0.2), {"Root":(-8,0,0)}), K(36,P(**HIGH))]),
- "Win": (40, True, [K(0,P(UpperArmL=(-150,0,-18), ForearmL=(-20,0,0), UpperArmR=(-150,0,18), ForearmR=(-20,0,0), Spine=(-4,0,0), Head=(-8,0,0), ThighL=(0,0,0), ShinL=(0,0,0), ThighR=(0,0,0), ShinR=(0,0,0), Hips=(0,0,0))),
-     K(10,P(UpperArmL=(-165,0,-28), ForearmL=(-10,0,0), UpperArmR=(-165,0,28), ForearmR=(-10,0,0), Spine=(-4,0,0), Head=(-8,0,0), ThighL=(0,0,0), ShinL=(0,0,0), ThighR=(0,0,0), ShinR=(0,0,0), Hips=(0,0,0)), hit_loc(0,0,0.08)),
-     K(20,P(UpperArmL=(-150,0,-18), ForearmL=(-20,0,0), UpperArmR=(-150,0,18), ForearmR=(-20,0,0), Spine=(-4,0,0), Head=(-8,0,0), ThighL=(0,0,0), ShinL=(0,0,0), ThighR=(0,0,0), ShinR=(0,0,0), Hips=(0,0,0))),
-     K(30,P(UpperArmL=(-165,0,-28), ForearmL=(-10,0,0), UpperArmR=(-165,0,28), ForearmR=(-10,0,0), Spine=(-4,0,0), Head=(-8,0,0), ThighL=(0,0,0), ShinL=(0,0,0), ThighR=(0,0,0), ShinR=(0,0,0), Hips=(0,0,0)), hit_loc(0,0,0.08)),
-     K(40,P(UpperArmL=(-150,0,-18), ForearmL=(-20,0,0), UpperArmR=(-150,0,18), ForearmR=(-20,0,0), Spine=(-4,0,0), Head=(-8,0,0), ThighL=(0,0,0), ShinL=(0,0,0), ThighR=(0,0,0), ShinR=(0,0,0), Hips=(0,0,0)))]),
- "Clinch": (24, True, [K(0,P(UpperArmL=(-50,0,-30), ForearmL=(-70,0,0), UpperArmR=(-50,0,30), ForearmR=(-70,0,0), Spine=(28,0,0), Head=(10,0,0))), K(12,P(UpperArmL=(-54,0,-30), ForearmL=(-74,0,0), UpperArmR=(-54,0,30), ForearmR=(-74,0,0), Spine=(32,0,0), Head=(12,0,0)), hit_loc(0,0,-0.02)), K(24,P(UpperArmL=(-50,0,-30), ForearmL=(-70,0,0), UpperArmR=(-50,0,30), ForearmR=(-70,0,0), Spine=(28,0,0), Head=(10,0,0)))]),
+ # a wide V swung up from the side: shoulders skinned past ~145 degrees pinch and shade wrong
+"Win": (40, True, [K(0,P(UpperArmL=(-8,132,0), ForearmL=(-10,26,0), UpperArmR=(-8,-132,0), ForearmR=(-10,-26,0), Spine=(-4,0,0), Head=(-8,0,0), ThighL=(0,0,0), ShinL=(0,0,0), ThighR=(0,0,0), ShinR=(0,0,0), Hips=(0,0,0))),
+    K(10,P(UpperArmL=(-8,142,0), ForearmL=(-10,18,0), UpperArmR=(-8,-142,0), ForearmR=(-10,-18,0), Spine=(-4,0,0), Head=(-8,0,0), ThighL=(0,0,0), ShinL=(0,0,0), ThighR=(0,0,0), ShinR=(0,0,0), Hips=(0,0,0)), hit_loc(0,0,0.08)),
+    K(20,P(UpperArmL=(-8,132,0), ForearmL=(-10,26,0), UpperArmR=(-8,-132,0), ForearmR=(-10,-26,0), Spine=(-4,0,0), Head=(-8,0,0), ThighL=(0,0,0), ShinL=(0,0,0), ThighR=(0,0,0), ShinR=(0,0,0), Hips=(0,0,0))),
+    K(30,P(UpperArmL=(-8,142,0), ForearmL=(-10,18,0), UpperArmR=(-8,-142,0), ForearmR=(-10,-18,0), Spine=(-4,0,0), Head=(-8,0,0), ThighL=(0,0,0), ShinL=(0,0,0), ThighR=(0,0,0), ShinR=(0,0,0), Hips=(0,0,0)), hit_loc(0,0,0.08)),
+    K(40,P(UpperArmL=(-8,132,0), ForearmL=(-10,26,0), UpperArmR=(-8,-132,0), ForearmR=(-10,-26,0), Spine=(-4,0,0), Head=(-8,0,0), ThighL=(0,0,0), ShinL=(0,0,0), ThighR=(0,0,0), ShinR=(0,0,0), Hips=(0,0,0)))]),
+"Clinch": (24, True, [K(0,P(UpperArmL=(-50,0,-30), ForearmL=(-70,0,0), UpperArmR=(-50,0,30), ForearmR=(-70,0,0), Spine=(28,0,0), Head=(10,0,0))), K(12,P(UpperArmL=(-54,0,-30), ForearmL=(-74,0,0), UpperArmR=(-54,0,30), ForearmR=(-74,0,0), Spine=(32,0,0), Head=(12,0,0)), hit_loc(0,0,-0.02)), K(24,P(UpperArmL=(-50,0,-30), ForearmL=(-70,0,0), UpperArmR=(-50,0,30), ForearmR=(-70,0,0), Spine=(28,0,0), Head=(10,0,0)))]),
 }
 
 ACTS = {}
@@ -118,3 +123,8 @@ def sample_all():
         out["clips"][name] = {"n": nf + 1, "loop": loop, "rot": rot, "loc": loc}
     for o in J.values(): o.animation_data.action = None
     return out
+
+if __name__ == "__main__":
+    bake_clips()
+    with open(os.path.join(HERE, "../../game/Assets/Resources/BoxerClips.json"), "w") as f:
+        json.dump(sample_all(), f, separators=(",", ":"))

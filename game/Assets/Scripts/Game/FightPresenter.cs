@@ -27,6 +27,7 @@ namespace Pugnora.Game
         /// learnSkill: only evenly-matched exhibition-style bouts update the player's skill rating.
         public void Begin(Fighter player, Fighter foe, FightConfig cfg, float aiSkill, Look me = default, Look them = default, bool learnSkill = false)
         {
+            Debug.Assert(me.Female == them.Female, "bouts are men against men and women against women");
             player.Human = true; cfg.StartDistance = 1.7f;   // start apart and walk in
             Engine = new FightEngine(player, foe, cfg);
             Ai = new FighterAI(Engine, 1, aiSkill, cfg.Seed + 99); baseSkill = aiSkill; recorded = false; nextAdapt = 0; learn = learnSkill;

@@ -34,6 +34,7 @@ Every scheme: the left thumb is a move stick (screen directions); bottom right a
 ## Career systems (v1 scope)
 
 - Create fighter (16+ start), gender, weight class (all divisions, men and women equal depth), style.
+- Men only fight men and women only fight women. No mixed bouts unless players ask for them.
 - Training camps: skill, stamina, power, chin, speed. Skip training and skills decay.
 - Weight cutting, injuries, age curve, accumulated damage, forced retirement.
 - Promoters, managers (a bad one skims purses), trainers, sponsors.
