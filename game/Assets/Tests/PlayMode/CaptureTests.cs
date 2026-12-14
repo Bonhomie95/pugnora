@@ -24,7 +24,7 @@ public class CaptureTests
         Bootstrap.BuildArena();
         var go = new GameObject("p"); Sfx.Init(go); var fp = go.AddComponent<FightPresenter>();
         fp.Begin(new Fighter { Name = "A", Stats = FighterStats.Uniform(65, Style.Puncher) }, new Fighter { Name = "B", Stats = FighterStats.Uniform(55, Style.Swarmer) },
-                 new FightConfig { Rounds = 2, RoundSeconds = 40f, Seed = 11 }, 0.7f, false, true);
+                 new FightConfig { Rounds = 2, RoundSeconds = 40f, Seed = 11 }, 0.7f, new Look(false, 1, 0), new Look(true, 3, 1));
         var ai0 = new FighterAI(fp.Engine, 0, 0.7f, 5);
         float next = 1.5f; int n = 0; float t0 = Time.realtimeSinceStartup;
         while (n < 6 && fp.Engine.Phase != Phase.Over)

@@ -6,9 +6,11 @@ namespace Pugnora.Sim
 {
     public enum Style { Boxer, Swarmer, Puncher, Counter }
     public enum Phase { Fighting, Counting, Break, Over }
-    public enum FightEventType { RoundStart, Thrown, Hit, Blocked, Evaded, Whiff, Knockdown, CountTick, GotUp, Cut, RoundEnd, FightEnd }
+    public enum FightEventType { RoundStart, Thrown, Hit, Blocked, Evaded, Parried, Whiff, Knockdown, CountTick, GotUp, Cut, RoundEnd, FightEnd }
+    public enum Corner { Water, Ice, Cutman }
     public enum Method { None, KO, TKO, UD, SD, MD, Draw }
 
+    [System.Serializable]
     public sealed class FighterStats
     {
         public float Power = 50, Speed = 50, Stamina = 50, Chin = 50, Defense = 50, Technique = 50, Heart = 50;
@@ -25,6 +27,7 @@ namespace Pugnora.Sim
         public Intent Intent;
         public float Value;    // damage, count, round number...
         public bool Flag;      // counter-punch / critical
+        public bool Body;
     }
 
     public sealed class FightConfig
@@ -53,6 +56,9 @@ namespace Pugnora.Sim
         public string Name;
         public FighterStats Stats;
         public float Health = 100, Stamina = 100, Daze;
+        public float Wind = 100;           // stamina ceiling; body shots lower it
+        public float GuardSince = -99, GuardDroppedAt = -99, ClinchReadyAt, MashedCounts;
+        public bool CornerUsed;
         public bool GuardInput;
         public float SlipUntil, RecoverUntil, StepReadyAt, CounterUntil, ClinchUntil, LastHitAt = -99;
         public int SlipSide;
@@ -64,7 +70,7 @@ namespace Pugnora.Sim
 
     public sealed class Flight
     {
-        public int Id, Who; public Intent Intent; public float Power, Total, Remaining;
+        public int Id, Who; public bool Body; public Intent Intent; public float Power, Total, Remaining;
         public float Elapsed => Total - Remaining;
     }
 }

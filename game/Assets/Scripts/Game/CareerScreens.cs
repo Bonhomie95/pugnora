@@ -7,182 +7,220 @@ namespace Pugnora.Game
 {
     public sealed partial class Hud
     {
-        CareerProfile career; World world; Boxer me; bool careerFight, titleFight; Boxer careerOpp; string titleBody, msg = "";
-        int worldSeed = 1; int slots = 3; string newName = "Kai Mercer"; Gender newGender; WeightClass newClass = WeightClass.Welterweight; bool sparring; Style newStyle = Style.Boxer; int newSkin = 1, newTrunks = 0;
+        CareerGame game; Bout bout, pending; int tab; int shopPage;
+        string newName = "Kai Mercer"; int newGender, newClass = (int)WeightClass.Welterweight, newStyle, newSkin = 1, newTrunks;
+        bool confirmRetire;
         readonly IRewardedAds ads = new NoAds();
 
-        string SaveDir => Application.persistentDataPath;
-        void SaveCareer() { if (career != null && world != null) SaveSystem.Save(SaveDir, SaveData.From(career, world, me)); }
-        void LoadCareer() { var d = SaveSystem.Load(SaveDir); if (d != null && d.stats != null && d.stats.Length == 7) { career = d.ToProfile(out world, out me); worldSeed = d.worldSeed; msg = "Career loaded."; } }
-        void DeleteCareer() { SaveSystem.Delete(SaveDir); career = null; world = null; me = null; }
-
-        bool B(Rect r, string t, int size = 20) => GUI.Button(r, t, new GUIStyle(btn) { fontSize = size });
-
-        void DrawCareer(float W)
-        {
-            Box(new Rect(0, 0, W, 720), new Color(0.02f, 0.02f, 0.05f, 0.92f));
-            if (state == State.Create) { DrawCreate(W); return; }
-            var d = world.Get(career.Gender, career.Class); var rank = d.Rankings.ToList().IndexOf(me) + 1;
-            GUI.Label(new Rect(20, 10, W - 40, 40), career.Name + "  •  " + career.Class + " (" + career.Gender + ")", new GUIStyle(mid) { alignment = TextAnchor.MiddleLeft });
-            GUI.Label(new Rect(20, 50, W - 40, 28), "Age " + career.Age.ToString("0.0") + "   Week " + career.Week + "   Level " + career.Level + "   Rank #" + rank + "   Record " + career.Wins + "-" + career.Losses + " (" + career.Kos + " KO)   $" + career.Money + "   Gems " + career.Gems + (career.Belts.Count > 0 ? "   Belts: " + string.Join(", ", career.Belts) : ""), new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = 15 });
-            if (state == State.Hub) DrawHub(W, d, rank);
-            else if (state == State.Shop) DrawShop(W);
-            else DrawRank(W, d);
-            if (state != State.Hub && B(new Rect(W - 160, 660, 140, 48), "BACK")) state = State.Hub;
-            if (state == State.Hub && B(new Rect(W - 160, 660, 140, 48), "MENU")) state = State.Menu;
-        }
+        void Save() { if (game != null) SaveSystem.Save(Application.persistentDataPath, game); }
 
         void DrawCreate(float W)
         {
-            GUI.Label(new Rect(0, 30, W, 70), "CREATE FIGHTER", big);
-            float x = W / 2 - 260;
-            GUI.Label(new Rect(x, 130, 520, 28), "Name", small); newName = GUI.TextField(new Rect(x, 160, 520, 44), newName, 20, new GUIStyle(GUI.skin.textField) { fontSize = 24 });
-            GUI.Label(new Rect(x, 215, 520, 28), "Division", small);
-            for (int i = 0; i < 2; i++) { if ((int)newGender == i) Box(new Rect(x + i * 265 - 3, 245, 261, 50), Color.yellow); if (B(new Rect(x + i * 265, 248, 255, 44), i == 0 ? "Men" : "Women")) newGender = (Gender)i; }
-            GUI.Label(new Rect(x, 305, 520, 28), "Weight class: " + newClass, small);
-            if (B(new Rect(x, 335, 120, 44), "<")) newClass = (WeightClass)(((int)newClass + 8) % 9);
-            if (B(new Rect(x + 400, 335, 120, 44), ">")) newClass = (WeightClass)(((int)newClass + 1) % 9);
-            GUI.Label(new Rect(x, 390, 520, 28), "Style", small);
-            for (int i = 0; i < 4; i++) { if ((int)newStyle == i) Box(new Rect(x + i * 132 - 3, 420, 128, 50), Color.yellow); if (B(new Rect(x + i * 132, 423, 122, 44), ((Style)i).ToString(), 16)) newStyle = (Style)i; }
-            GUI.Label(new Rect(x, 478, 520, 24), "Look", small);
-            for (int i = 0; i < Palette.Skins.Length; i++) { Box(new Rect(x + i * 44 - (newSkin == i ? 3 : 0), 506 - (newSkin == i ? 3 : 0), newSkin == i ? 42 : 36, newSkin == i ? 42 : 36), newSkin == i ? Color.yellow : Color.clear); Box(new Rect(x + i * 44, 509, 36, 36), Palette.Skins[i]); if (GUI.Button(new Rect(x + i * 44, 509, 36, 36), GUIContent.none, GUIStyle.none)) newSkin = i; }
-            for (int i = 0; i < Palette.Trunks.Length; i++) { Box(new Rect(x + 280 + i * 29 - (newTrunks == i ? 2 : 0), 509 - (newTrunks == i ? 2 : 0), newTrunks == i ? 30 : 26, newTrunks == i ? 30 : 26), newTrunks == i ? Color.yellow : Color.clear); Box(new Rect(x + 280 + i * 29, 509, 26, 26), Palette.Trunks[i]); if (GUI.Button(new Rect(x + 280 + i * 29, 509, 26, 26), GUIContent.none, GUIStyle.none)) newTrunks = i; }
-            GUI.Label(new Rect(x, 552, 520, 30), "You start at 16 in the amateurs. Train every week or your skills fade.", small);
-            if (B(new Rect(W / 2 - 150, 600, 300, 60), "BEGIN CAREER", 28)) NewCareer();
-            if (B(new Rect(20, 660, 140, 48), "BACK")) state = State.Menu;
+            Title(W, "CREATE YOUR FIGHTER");
+            float x = W / 2 - 300;
+            Ui.Text(new Rect(x, 96, 600, 22), "Name", 16, Ui.Dim);
+            newName = Ui.Field(new Rect(x, 122, 600, 46), newName, 20);
+            newGender = Ui.Choice(new Rect(x, 184, 280, 46), newGender, "Men", "Women");
+            Stepper(new Rect(x + 296, 184, 304, 46), ((WeightClass)newClass).ToString(), ref newClass, 9);
+            Ui.Text(new Rect(x, 244, 600, 22), "Style", 16, Ui.Dim);
+            newStyle = Ui.Choice(new Rect(x, 270, 600, 46), newStyle, "Boxer", "Swarmer", "Puncher", "Counter");
+            string[] blurb = { "Jab and move. Keeps range.", "Pressure and volume up close.", "Heavy shots, one is enough.", "Slip, parry and punish." };
+            Ui.Text(new Rect(x, 320, 600, 26), blurb[newStyle], 16, Ui.Dim);
+            Ui.Text(new Rect(x, 356, 600, 22), "Skin", 16, Ui.Dim);
+            Swatches(x, 384, 600, Palette.Skins, ref newSkin);
+            Ui.Text(new Rect(x, 446, 600, 22), "Trunks and gloves", 16, Ui.Dim);
+            Swatches(x, 474, 600, Palette.Trunks, ref newTrunks);
+            Ui.Text(new Rect(x, 534, 600, 26), "You start at 16 in the amateurs.", 18, Ui.Dim);
+            if (Ui.Button(new Rect(W / 2 - 180, 574, 360, 70), "BEGIN CAREER", 28, true))
+            {
+                game = CareerGame.New(newName, (Gender)newGender, (WeightClass)newClass, (Style)newStyle, newSkin, newTrunks, System.Environment.TickCount);
+                tab = 0; Save(); state = State.Career;
+            }
+            if (BackButton()) state = State.Menu;
         }
 
-        void NewCareer()
+        static void Swatches(float x, float y, float width, Color[] colors, ref int sel)
         {
-            career = new CareerProfile { Name = newName, Gender = newGender, Class = newClass, Skin = newSkin, Trunks = newTrunks }; career.Stats.Style = newStyle;
-            worldSeed = System.Environment.TickCount; world = new World(worldSeed); me = world.AddPlayer(career); slots = 3; msg = "Welcome to the amateurs. Train, then fight.";
-            state = State.Hub; SaveCareer();
+            float step = width / colors.Length;
+            for (int i = 0; i < colors.Length; i++)
+            {
+                var r = new Rect(x + i * step + step / 2 - 24, y, 48, 48);
+                if (sel == i) Ui.Card(new Rect(r.x - 5, r.y - 5, 58, 58), Ui.Gold);
+                Ui.Card(r, colors[i]);
+                if (GUI.Button(r, GUIContent.none, GUIStyle.none)) sel = i;
+            }
         }
 
-        void DrawHub(float W, Division d, int rank)
+        void DrawCareer(float W)
         {
+            var p = game.P;
+            Ui.Backdrop(Ui.Back);
+            if (pending != null) { DrawTape(W); return; }
+            Ui.Text(new Rect(20, 8, W - 40, 36), p.Name + "   •   " + p.Class + ", " + (p.Gender == Gender.Male ? "men" : "women") + (p.Generation > 1 ? "   •   generation " + p.Generation : ""), 26, Ui.Gold, TextAnchor.MiddleLeft, true);
+            Ui.Text(new Rect(20, 44, W - 40, 26), "Age " + p.Age.ToString("0.0") + "    Level " + p.Level + "    " + (p.Amateur ? "Amateur " + p.AmateurWins + "-" + p.AmateurLosses : "Rank #" + game.Rank + "    Record " + p.Wins + "-" + p.Losses + "-" + p.Draws + " (" + p.Kos + " KO)")
+                + "    $" + p.Money.ToString("N0") + "    " + p.Gems + " gems", 17, anchor: TextAnchor.MiddleLeft);
+            if (p.Belts.Count > 0) Ui.Text(new Rect(20, 8, W - 40, 36), "CHAMPION: " + string.Join("  ", p.Belts.Select(World.Short)), 20, Ui.Gold, TextAnchor.MiddleRight, true);
+            int before = tab;
+            tab = Ui.Choice(new Rect(20, 78, W - 40, 46), tab, "TRAIN", "FIGHT", "SHOP", "RANKINGS", "LIFE");
+            if (tab != before) confirmRetire = false;
+            if (tab == 0) DrawTrain(W); else if (tab == 1) DrawFights(W); else if (tab == 2) DrawShop(W); else if (tab == 3) DrawRank(W); else DrawLife(W);
+
+            Ui.Card(new Rect(200, 646, W - 420, 62));
+            Ui.Text(new Rect(212, 646, W - 444, 62), game.Message, 16);
+            if (Ui.Button(new Rect(20, 650, 160, 54), "MENU")) { Save(); state = State.Menu; }
+            if (Ui.Button(new Rect(W - 200, 650, 180, 54), "NEXT MONTH", 20, p.Slots == 0, p.TournamentStage == 0)) { game.NextMonth(); Save(); }
+        }
+
+        void DrawTrain(float W)
+        {
+            var p = game.P; float left = Mathf.Max(20, W / 2 - 560);
             string[] names = System.Enum.GetNames(typeof(Attr));
             for (int i = 0; i < 7; i++)
             {
-                float v = AttrUtil.Get(career.Stats, (Attr)i); float y = 95 + i * 54;
-                GUI.Label(new Rect(20, y, 130, 40), names[i], new GUIStyle(small) { alignment = TextAnchor.MiddleLeft });
-                Bar(new Rect(150, y + 6, 260, 26), v / 100f, career.Idle[i] > 2 ? new Color(0.9f, 0.5f, 0.1f) : new Color(0.2f, 0.8f, 0.4f));
-                GUI.Label(new Rect(415, y, 60, 40), v.ToString("0.0"), small);
-                GUI.enabled = slots > 0 && career.InjuredWeeks == 0;
-                if (B(new Rect(480, y, 110, 40), "TRAIN", 16)) { float g = Training.Train(career, (Attr)i, 1f); slots--; SaveCareer(); msg = "+" + g.ToString("0.00") + " " + names[i] + (v >= Training.Ceiling(career) ? " (at your level's limit: win fights to raise it)" : ""); }
-                GUI.enabled = true;
+                float v = AttrUtil.Get(p.Stats, (Attr)i), y = 140 + i * 52; bool fading = p.Idle[i] > 3;
+                Ui.Text(new Rect(left, y, 130, 42), names[i], 18, fading ? new Color(1f, 0.6f, 0.2f) : Color.white, TextAnchor.MiddleLeft);
+                Ui.Bar(new Rect(left + 130, y + 9, 250, 24), v / 100f, fading ? new Color(0.9f, 0.5f, 0.1f) : Ui.Green);
+                Ui.Text(new Rect(left + 386, y, 60, 42), v.ToString("0.0"), 18);
+                if (Ui.Button(new Rect(left + 452, y, 110, 42), "TRAIN", 16, enabled: game.CanTrain)) { game.Train((Attr)i); Save(); }
             }
-            GUI.Label(new Rect(20, 475, 570, 30), "Training slots: " + slots + "   Fatigue " + Mathf.RoundToInt(career.Fatigue) + (career.InjuredWeeks > 0 ? "   INJURED " + career.InjuredWeeks + "w" : "") + "   Level cap " + Training.Ceiling(career).ToString("0"), new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = 16 });
-            GUI.Label(new Rect(20, 510, 600, 80), msg, new GUIStyle(small) { alignment = TextAnchor.UpperLeft, fontSize = 17, wordWrap = true });
-
-            GUI.enabled = slots > 0 && career.InjuredWeeks == 0;
-            if (B(new Rect(20, 610, 330, 50), "SPARRING (uses 1 slot)", 17)) StartSparring();
-            GUI.enabled = true;
-            float x = 640;
-            if (B(new Rect(x, 100, 300, 56), "REST → NEXT WEEK", 20)) { AdvanceWeek(); msg = "A week passes. Idle skills fade, rested bodies heal."; }
-            GUI.enabled = career.InjuredWeeks == 0;
-            if (B(new Rect(x, 170, 300, 56), "FIGHT NEXT OPPONENT", 20)) StartCareerFight(false);
-            GUI.enabled = career.InjuredWeeks == 0 && rank <= 3;
-            if (B(new Rect(x, 240, 300, 56), rank <= 3 ? "TITLE SHOT" : "TITLE SHOT (reach top 3)", 20)) StartCareerFight(true);
-            GUI.enabled = true;
-            if (B(new Rect(x, 310, 300, 56), "SHOP", 20)) state = State.Shop;
-            if (B(new Rect(x, 380, 300, 56), "RANKINGS", 20)) state = State.Rank;
-            GUI.enabled = ads.IsReady; if (B(new Rect(x, 450, 300, 56), ads.IsReady ? "WATCH AD: +500 coins" : "Rewarded ad (not configured)", 16)) ads.Show("coins", ok => { if (ok) career.Money += 500; }); GUI.enabled = true;
-            GUI.enabled = CareerEnding(); if (B(new Rect(x, 520, 300, 56), "RETIRE & PASS ON LEGACY", 16)) Retire(); GUI.enabled = true;
+            float x = left + 590, cw = Mathf.Min(420, W - x - 20);
+            Ui.Card(new Rect(x, 140, cw, 100));
+            Ui.Text(new Rect(x, 148, cw, 28), "Sessions left this month: " + p.Slots, 20, bold: true);
+            Ui.Text(new Rect(x, 176, cw, 26), "Fatigue " + Mathf.RoundToInt(p.Fatigue) + (p.Fatigue > 70 ? "  (injury risk!)" : "") + (p.InjuredMonths > 0 ? "    INJURED " + p.InjuredMonths + "m" : ""), 17, p.Fatigue > 70 || p.InjuredMonths > 0 ? Ui.Red : Color.white);
+            Ui.Text(new Rect(x, 204, cw, 26), "Skill limit at your level: " + Training.Ceiling(p).ToString("0"), 16, Ui.Dim);
+            if (Ui.Button(new Rect(x, 252, cw, 56), "BALANCED CAMP (all skills)", 18, true, game.CanTrain)) { game.Camp(); Save(); }
+            if (Ui.Button(new Rect(x, 318, cw, 56), "SPARRING", 18, enabled: game.CanFight(FightKind.Sparring, out _))) pending = game.Start(FightKind.Sparring);
+            Ui.Text(new Rect(x, 388, cw, 24), "Gem boosts", 16, Ui.Dim);
+            var boosts = new[] { (GemBoost.Recover, "Full rest"), (GemBoost.Heal, "Heal injury"), (GemBoost.ExtraSlot, "Extra session") };
+            for (int i = 0; i < 3; i++)
+                if (Ui.Button(new Rect(x, 416 + i * 50, cw, 44), boosts[i].Item2 + "  •  " + CareerGame.Cost(boosts[i].Item1) + " gems", 16, enabled: p.Gems >= CareerGame.Cost(boosts[i].Item1))) { game.Boost(boosts[i].Item1); Save(); }
+            if (Ui.Button(new Rect(x, 570, cw, 46), ads.IsReady ? "WATCH AD: +1 session" : "Rewarded ad bonus (at store release)", 15, enabled: ads.IsReady)) ads.Show("session", ok => { if (ok) { game.P.Slots++; Save(); } });
         }
 
-        bool CareerEnding() => career.Age >= 33f || Training.ShouldRetire(career);
-
-        void AdvanceWeek() { Training.AdvanceWeek(career, new System.Random(career.Week * 7 + 1)); world.Week(); slots = 3; me.Rating = career.Stats.Overall; SaveCareer(); }
-
-        void Retire()
+        void DrawFights(float W)
         {
-            var heir = Legacy.Pass(career, career.Gender);
-            var c = new CareerProfile { Name = career.Name + " Jr.", Gender = heir.Gender, Class = career.Class, Money = heir.Money, GymLevel = heir.GymLevel, Stats = heir.Stats };
-            career = c; worldSeed = System.Environment.TickCount; world = new World(worldSeed); me = world.AddPlayer(career); slots = 3; msg = "A new fighter steps into the gym, carrying half your fortune and your gym.";
-        }
-
-        void StartSparring()
-        {
-            slots--; sparring = true; careerFight = true; titleFight = false;
-            float lv = career.Stats.Overall;
-            var mine = new Fighter { Name = career.Name.ToUpper(), Stats = Shop.EffectiveStats(career, false) };
-            var foe = new Fighter { Name = "SPARRING PARTNER", Stats = FighterStats.Uniform(Mathf.Clamp(lv + 2f, 30f, 95f), (Style)(career.Week % 4)) };
-            careerOpp = null;
-            fp.Begin(mine, foe, new FightConfig { Rounds = 2, Seed = career.Week * 29 + slots, RoundSeconds = 60f }, Mathf.Clamp01(0.2f + (lv - 30f) / 70f), career.Gender == Gender.Female, career.Gender == Gender.Female, career.Skin, career.Trunks);
-            state = State.Fight;
-        }
-
-        void FinishSparring()
-        {
-            sparring = false; careerFight = false; var e = fp.Engine; float acc = e.F[0].Thrown > 0 ? (float)e.F[0].Landed / e.F[0].Thrown : 0f;
-            float g1 = Training.Train(career, Attr.Technique, 0.8f + acc), g2 = Training.Train(career, Attr.Defense, 0.8f);
-            career.Fatigue += 6f; msg = "Sparring done. Technique +" + g1.ToString("0.00") + ", Defense +" + g2.ToString("0.00") + ". No record, no purse."; SaveCareer();
-        }
-
-        void StartCareerFight(bool title)
-        {
-            var d = world.Get(career.Gender, career.Class); titleFight = title; titleBody = null;
-            if (title) { titleBody = World.Bodies[new System.Random(career.Week).Next(3)]; careerOpp = d.Belts[titleBody]; }
-            else careerOpp = world.PickOpponent(d, me, career.Level < 5 ? 0 : 2);
-            if (careerOpp == me) careerOpp = d.Rankings.First(b => b != me);
-            var mine = new Fighter { Name = career.Name.ToUpper(), Stats = Shop.EffectiveStats(career, false) };
-            var foe = new Fighter { Name = careerOpp.Name.ToUpper(), Stats = FighterStats.Uniform(Mathf.Clamp(careerOpp.Rating, 30f, 95f), careerOpp.Style) };
-            int rounds = title ? 12 : career.Level < 5 ? 3 : 6;
-            careerFight = true;
-            fp.Begin(mine, foe, new FightConfig { Rounds = rounds, Seed = career.Week * 13 + 5, RoundSeconds = 75f }, CareerSkill(), career.Gender == Gender.Female, career.Gender == Gender.Female, career.Skin, career.Trunks);
-            state = State.Fight;
-        }
-
-        // Opponent rating sets most of the AI skill; the adaptive estimate of the player nudges it so careers stay fun at any ability.
-        float CareerSkill()
-        {
-            float b = Mathf.Clamp01(0.2f + (careerOpp.Rating - 30f) / 70f);
-            return FightPresenter.AutoLevel ? Mathf.Clamp01(b * 0.65f + FightPresenter.Adaptive.OpponentSkill() * 0.35f) : b;
-        }
-
-        void FinishCareerFight()
-        {
-            if (sparring) { FinishSparring(); return; }
-            var e = fp.Engine; var r = e.Result; bool won = r.Winner == 0; var d = world.Get(career.Gender, career.Class);
-            int oppLevel = Mathf.Clamp((int)((careerOpp.Rating - 30f) / 1.2f), 1, 50);
-            long purse = Purse.For(career, oppLevel, won); career.Money += purse;
-            Training.ApplyFightDamage(career, 100f - e.F[0].Health, e.F[0].KnockdownsFight);
-            if (won)
+            var p = game.P; float x = W / 2 - 320;
+            var kinds = p.Amateur
+                ? new[] { (FightKind.Amateur, "AMATEUR BOUT", "3 short rounds. Learn the craft."), (FightKind.Tournament, p.TournamentStage > 0 ? (p.TournamentStage == 1 ? "TOURNAMENT: QUARTER-FINAL" : p.TournamentStage == 2 ? "TOURNAMENT: SEMI-FINAL" : "TOURNAMENT: FINAL") : "AMATEUR TOURNAMENT", "Three wins in a row for a gold medal, $1,500 and 50 gems.") }
+                : new[] { (FightKind.Pro, "RANKED BOUT", "Climb the rankings and earn a purse."), (FightKind.Title, "TITLE SHOT", "12 rounds against a champion."), (FightKind.Defence, "DEFEND YOUR TITLE", "Defend at least every 9 months or be stripped.") };
+            float y = 146;
+            foreach (var (kind, label, hint) in kinds)
             {
-                career.Wins++; if (r.Method <= Method.TKO) career.Kos++; career.Fame += 10 + oppLevel / 2 + (titleFight ? 40 : 0);
-                world.Result(d, me, careerOpp);
-                if (titleFight) { d.Belts[titleBody] = me; career.Belts.Add(titleBody.Split(' ')[0]); }
-                msg = "WIN by " + r.Method + ". Purse $" + purse + ". Fame up.";
+                bool can = game.CanFight(kind, out var why);
+                if (Ui.Button(new Rect(x, y, 640, 68), label, 26, can, can)) pending = game.Start(kind);
+                Ui.Text(new Rect(x, y + 70, 640, 28), can ? hint : why, 16, can ? Ui.Dim : new Color(1f, 0.6f, 0.3f));
+                y += 112;
             }
-            else if (r.Winner == 1) { career.Losses++; world.Result(d, careerOpp, me); msg = "Defeat by " + r.Method + ". Purse $" + purse + ". Train and come back."; }
-            else msg = "Draw. Purse $" + purse + ".";
-            careerFight = false; titleFight = false; AdvanceWeek(); AdvanceWeek();
-            if (Training.ShouldRetire(career)) msg += "  Your body says it's time to retire.";
-            state = State.Hub;
+            if (p.Amateur)
+            {
+                if (Ui.Button(new Rect(x, y + 20, 640, 68), "TURN PROFESSIONAL", 26, game.CanTurnPro, game.CanTurnPro)) { game.TurnPro(); Save(); }
+                Ui.Text(new Rect(x, y + 90, 640, 28), game.CanTurnPro ? "Purses, rankings and belts await." : "Win 5 amateur bouts (or reach age 19).", 16, Ui.Dim);
+            }
         }
 
-        Vector2 shopScroll;
+        void DrawTape(float W)
+        {
+            var b = pending; var p = game.P;
+            string head = b.Kind == FightKind.Title ? World.Short(b.Body) + " TITLE FIGHT" : b.Kind == FightKind.Defence ? World.Short(b.Body) + " TITLE DEFENCE" : b.Kind == FightKind.Pro ? "RANKED BOUT" : b.Kind == FightKind.Sparring ? "SPARRING" : b.Kind == FightKind.Tournament ? "TOURNAMENT" : "AMATEUR BOUT";
+            Ui.Text(new Rect(0, 60, W, 60), head, 40, Ui.Gold, bold: true);
+            Ui.Text(new Rect(0, 130, W, 30), b.Config.Rounds + " rounds", 20, Ui.Dim);
+            float x = W / 2 - 440;
+            Side(x, b.Mine, game.Me != null && !p.Amateur ? "Rank #" + game.Rank : "");
+            Side(x + 500, b.Foe, b.Opponent != null ? "Record " + b.Opponent.Wins + "-" + b.Opponent.Losses : "");
+            Ui.Text(new Rect(W / 2 - 60, 300, 120, 60), "VS", 40, bold: true);
+            if (Ui.Button(new Rect(W / 2 - 180, 540, 360, 80), "TOUCH GLOVES", 30, true))
+            {
+                bout = b; pending = null;
+                int gloves = p.Owned.Contains("gl_gold") ? 3 : p.Owned.Contains("gl_elite") ? 2 : 0;
+                var mine = new Look(p.Gender == Gender.Female, p.Skin, p.Trunks, gloves);
+                var foe = Look.For(b.Foe.Name, mine.Female); if (foe.Trunks == mine.Trunks) foe.Trunks = (foe.Trunks + 3) % Palette.Trunks.Length;
+                BeginBout(b, mine, foe, false);
+            }
+            if (Ui.Button(new Rect(20, 650, 160, 52), "BACK")) pending = null;
+
+            static void Side(float sx, Fighter f, string sub)
+            {
+                Ui.Card(new Rect(sx, 180, 380, 330));
+                Ui.Text(new Rect(sx, 192, 380, 36), f.Name, 26, bold: true);
+                Ui.Text(new Rect(sx, 230, 380, 24), f.Stats.Style + (sub.Length > 0 ? "  •  " + sub : ""), 16, Ui.Dim);
+                for (int i = 0; i < 7; i++)
+                {
+                    float v = AttrUtil.Get(f.Stats, (Attr)i), y = 266 + i * 32;
+                    Ui.Text(new Rect(sx + 16, y, 120, 26), ((Attr)i).ToString(), 15, anchor: TextAnchor.MiddleLeft);
+                    Ui.Bar(new Rect(sx + 140, y + 5, 224, 16), v / 100f, Ui.Green);
+                }
+            }
+        }
+
+        void FinishCareerFight(int winner, Method method)
+        {
+            var e = fp.Engine; var f = e.F[0];
+            game.Finish(bout, winner, method, 100f - f.Health, f.KnockdownsFight, f.Landed, f.Thrown);
+            bout = null; Save(); state = State.Career;
+        }
+
         void DrawShop(float W)
         {
-            GUI.Label(new Rect(20, 90, 400, 30), "SHOP  (items unlock by career level; gear bonuses are capped by level)", new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = 16 });
-            int row = 0;
-            foreach (var it in Shop.Catalog)
+            var p = game.P; float x = Mathf.Max(20, W / 2 - 560), w = Mathf.Min(1120, W - 40);
+            const int per = 7; int pages = (Shop.Catalog.Count + per - 1) / per;
+            for (int i = 0; i < per && shopPage * per + i < Shop.Catalog.Count; i++)
             {
-                float y = 125 + row++ * 38; bool owned = career.Owned.Contains(it.Id) && !it.Repeatable; bool locked = career.Level < it.MinLevel;
-                GUI.Label(new Rect(20, y, 420, 34), it.Name + (it.Bonus.HasValue ? "  (+" + it.BonusAmount + " " + it.Bonus + ")" : ""), new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = 16, normal = { textColor = locked ? Color.gray : Color.white } });
-                GUI.Label(new Rect(440, y, 160, 34), locked ? "Level " + it.MinLevel : (it.Price + (it.Currency == Currency.Gems ? " gems" : " $")), new GUIStyle(small) { fontSize = 16 });
-                GUI.enabled = !owned && !locked;
-                if (B(new Rect(620, y, 110, 32), owned ? "OWNED" : "BUY", 15)) { var res = Shop.Buy(career, it); msg = res == BuyResult.Ok ? "Bought " + it.Name : res.ToString(); SaveCareer(); }
-                GUI.enabled = true;
+                var it = Shop.Catalog[shopPage * per + i]; float y = 138 + i * 62;
+                bool owned = p.Owned.Contains(it.Id) && !it.Repeatable, locked = p.Level < it.MinLevel;
+                Ui.Card(new Rect(x, y, w, 56));
+                Ui.Text(new Rect(x + 18, y, w - 460, 56), it.Name + (it.Bonus.HasValue ? "   +" + it.BonusAmount + " " + it.Bonus : ""), 20, locked ? Ui.Dim : Color.white, TextAnchor.MiddleLeft);
+                Ui.Text(new Rect(x + w - 450, y, 260, 56), locked ? "Unlocks at level " + it.MinLevel : it.Price == 0 ? "Free" : it.Currency == Currency.Gems ? it.Price + " gems" : "$" + it.Price.ToString("N0"), 18, locked ? Ui.Red : Ui.Gold);
+                if (Ui.Button(new Rect(x + w - 180, y + 6, 164, 44), owned ? "OWNED" : "BUY", 18, enabled: !owned && !locked)) { game.Buy(it); Save(); }
+            }
+            float by = 138 + per * 62 + 6;
+            shopPage = Ui.Choice(new Rect(x, by, 300, 40), shopPage, Enumerable.Range(1, pages).Select(n => "Page " + n).ToArray());
+            Ui.Text(new Rect(x + 320, by, w - 320, 40), "Gear bonuses are capped by your level. Gem packs arrive with the store release.", 15, Ui.Dim);
+        }
+
+        void DrawRank(float W)
+        {
+            var d = game.Division; var list = d.Rankings.ToList(); float x = W / 2 - 470;
+            Ui.Text(new Rect(0, 130, W, 26), string.Join("      ", d.Belts.Select(kv => World.Short(kv.Key) + " champion: " + kv.Value.Name)), 16, Ui.Gold);
+            int me = list.IndexOf(game.Me);
+            for (int row = 0; row < 14; row++)
+            {
+                int i = row; if (me >= 14 && row >= 11) i = me - 1 + (row - 11); if (i >= list.Count) break;
+                var b = list[i]; float y = 162 + row * 34;
+                Ui.Card(new Rect(x, y, 940, 31), b.IsPlayer ? new Color(0.35f, 0.27f, 0.08f) : Ui.Panel);
+                Ui.Text(new Rect(x + 14, y, 60, 31), "#" + (i + 1), 16, anchor: TextAnchor.MiddleLeft);
+                Ui.Text(new Rect(x + 80, y, 400, 31), b.Name + (d.Belts.ContainsValue(b) ? "   (champion)" : ""), 16, anchor: TextAnchor.MiddleLeft, bold: b.IsPlayer);
+                Ui.Text(new Rect(x + 500, y, 120, 31), b.Wins + "-" + b.Losses, 16);
+                Ui.Text(new Rect(x + 640, y, 140, 31), "rating " + Mathf.RoundToInt(b.Rating), 16, Ui.Dim);
+                Ui.Text(new Rect(x + 790, y, 130, 31), b.Points + " pts", 16);
             }
         }
 
-        void DrawRank(float W, Division d)
+        void DrawLife(float W)
         {
-            GUI.Label(new Rect(20, 90, W, 30), d.Class + " " + d.Gender + " • belt holders: " + string.Join("  |  ", d.Belts.Select(kv => kv.Key.Split(' ')[0] + ": " + kv.Value.Name)), new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = 15 });
-            int i = 1; foreach (var b in d.Rankings.Take(15))
-            { GUI.Label(new Rect(20, 125 + (i - 1) * 32, 600, 30), i + ".  " + b.Name + "   " + b.Points + " pts   " + b.Wins + "-" + b.Losses + (b.IsPlayer ? "   ← YOU" : ""), new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = 16, normal = { textColor = b.IsPlayer ? Color.yellow : Color.white } }); i++; }
+            var p = game.P; float x = W / 2 - 470;
+            Ui.Text(new Rect(x, 136, 460, 24), "Manager", 16, Ui.Dim);
+            for (int i = 0; i < 3; i++) if (Ui.Button(new Rect(x, 164 + i * 50, 460, 44), Manager.Names[i], 15, p.Manager == i)) { p.Manager = i; Save(); }
+            var sponsor = Sponsors.Name(p);
+            Ui.Text(new Rect(x, 318, 460, 28), sponsor == null ? "No sponsor yet (turn pro, reach level 5)" : "Sponsor: " + sponsor + "  $" + Sponsors.Monthly(p).ToString("N0") + " a month", 17, Ui.Gold);
+            var estate = Shop.Catalog.Where(i => p.Owned.Contains(i.Id) && (i.Category == Category.Car || i.Category == Category.House || i.Category == Category.Charity)).Select(i => i.Name).ToList();
+            Ui.Text(new Rect(x, 352, 460, 50), "Estate: " + (estate.Count > 0 ? string.Join(", ", estate) : "nothing yet") + "\nGym level " + p.GymLevel + "   Medals " + p.Medals + "   Wear " + Mathf.RoundToInt(p.Damage) + "/200", 16);
+            Ui.Text(new Rect(x, 414, 460, 24), "Weight class", 16, Ui.Dim);
+            if (Ui.Button(new Rect(x, 442, 226, 46), "MOVE DOWN", 16, enabled: game.CanMoveWeight(-1))) { game.MoveWeight(-1); Save(); }
+            if (Ui.Button(new Rect(x + 234, 442, 226, 46), "MOVE UP", 16, enabled: game.CanMoveWeight(1))) { game.MoveWeight(1); Save(); }
+            Ui.Text(new Rect(x, 490, 460, 26), "Pros at level 5+, once every 6 months. Titles are vacated.", 14, Ui.Dim);
+
+            float x2 = x + 480;
+            Ui.Text(new Rect(x2, 136, 460, 24), "Hall of fame", 16, Ui.Dim);
+            Ui.Text(new Rect(x2, 164, 460, 220), p.HallOfFame.Count == 0 ? "Retired fighters in your line are remembered here." : string.Join("\n", p.HallOfFame.Skip(Mathf.Max(0, p.HallOfFame.Count - 7))), 16, anchor: TextAnchor.UpperCenter);
+            bool can = Legacy.CanRetire(p) && p.TournamentStage == 0;
+            Ui.Text(new Rect(x2, 414, 460, 24), can ? (confirmRetire ? "Retiring is permanent. Choose who comes next:" : "Hang up the gloves") : "Retirement opens at 28, or after heavy wear or great fame", 15, Ui.Dim);
+            if (!confirmRetire) { if (Ui.Button(new Rect(x2, 442, 460, 46), "RETIRE", 18, enabled: can)) confirmRetire = true; return; }
+            if (Ui.Button(new Rect(x2, 442, 460, 46), "Pass on to a son", 16)) Retire(false, Gender.Male);
+            if (Ui.Button(new Rect(x2, 494, 460, 46), "Pass on to a daughter", 16)) Retire(false, Gender.Female);
+            if (Ui.Button(new Rect(x2, 546, 460, 46), "Become a coach (keep your wealth)", 16)) Retire(true, p.Gender);
+            if (Ui.Button(new Rect(x2, 598, 460, 40), "Cancel", 15)) confirmRetire = false;
         }
+
+        void Retire(bool coach, Gender g) { game.Retire(coach, g, System.Environment.TickCount); confirmRetire = false; tab = 0; Save(); }
     }
 }

@@ -57,9 +57,29 @@ namespace Pugnora.Sim
             flight = null; return false;
         }
 
-        public void SetGuard(int who, bool up) { F[who].GuardInput = up; }
+        public const float ParryWindow = 0.14f, ParryRearm = 0.35f;
 
-        public bool Act(int who, Intent intent, float power = 1f)
+        public void SetGuard(int who, bool up)
+        {
+            var f = F[who];
+            if (up && !f.GuardInput) f.GuardSince = Time - f.GuardDroppedAt >= ParryRearm ? Time : -99f;   // tapping guard cannot spam parries
+            if (!up && f.GuardInput) f.GuardDroppedAt = Time;
+            f.GuardInput = up;
+        }
+
+        /// One choice per break.
+        public bool CornerWork(int who, Corner c)
+        {
+            var f = F[who];
+            if (Phase != Phase.Break || f.CornerUsed) return false;
+            f.CornerUsed = true;
+            if (c == Corner.Water) f.Stamina = Math.Min(f.Wind, f.Stamina + 30f);
+            else if (c == Corner.Ice) f.Health = Math.Min(100f, f.Health + 8f);
+            else f.Cuts = Math.Max(0, f.Cuts - 1);
+            return true;
+        }
+
+        public bool Act(int who, Intent intent, float power = 1f, bool body = false)
         {
             if (!CanAct(who)) return false;
             var f = F[who];
@@ -70,8 +90,8 @@ namespace Pugnora.Sim
                 float w = Windup(intent) * f.SpeedFactor;
                 f.RecoverUntil = Time + w + Recover(intent) * f.SpeedFactor;
                 f.Thrown++; f.RoundThrown++;
-                Flights.Add(new Flight { Id = ++flightId, Who = who, Intent = intent, Power = power, Total = w, Remaining = w });
-                Emit(FightEventType.Thrown, who, intent, power);
+                Flights.Add(new Flight { Id = ++flightId, Who = who, Intent = intent, Power = power, Total = w, Remaining = w, Body = body });
+                Emit(FightEventType.Thrown, who, intent, power, false, body);
                 return true;
             }
             switch (intent)
@@ -87,23 +107,29 @@ namespace Pugnora.Sim
                     Distance = Math.Max(0f, Math.Min(1f, Distance + (intent == Intent.StepIn ? -0.22f : 0.22f)));
                     return true;
                 case Intent.Clinch:
-                    if (Distance > 0.45f) return false;
-                    Distance = 0.1f;
+                    if (Distance > 0.45f || Time < f.ClinchReadyAt) return false;
+                    f.ClinchReadyAt = Time + 9f; Distance = 0.1f;
                     F[0].ClinchUntil = F[1].ClinchUntil = Time + 1.2f;
                     Flights.Clear();
                     return true;
                 case Intent.Block:
-                    f.GuardInput = true; return true;
+                    SetGuard(who, true); return true;
             }
             return false;
         }
 
-        public void Mash(int who) { var f = F[who]; if (f.Down) f.GetUpAt = Math.Max(3.5f, f.GetUpAt - 0.12f); }
+        public const float MaxMash = 3.5f;
+        public void Mash(int who)
+        {
+            var f = F[who];
+            if (!f.Down || f.MashedCounts >= MaxMash) return;
+            f.MashedCounts += 0.12f; f.GetUpAt = Math.Max(3.5f, f.GetUpAt - 0.12f);
+        }
 
         public void DrainEvents(List<FightEvent> into) { into.AddRange(Events); Events.Clear(); }
 
-        void Emit(FightEventType t, int who, Intent i = Intent.None, float v = 0, bool flag = false) =>
-            Events.Add(new FightEvent { Type = t, Who = who, Intent = i, Value = v, Flag = flag });
+        void Emit(FightEventType t, int who, Intent i = Intent.None, float v = 0, bool flag = false, bool body = false) =>
+            Events.Add(new FightEvent { Type = t, Who = who, Intent = i, Value = v, Flag = flag, Body = body });
 
         // ---- main loop ----
         public void Update(float dt)
@@ -118,10 +144,10 @@ namespace Pugnora.Sim
             {
                 var f = F[i];
                 float regen = (4f + f.Stats.Stamina * 0.08f);
-                if (Time < f.ClinchUntil) regen *= 2.5f;
+                if (Time < f.ClinchUntil) regen *= 1.5f;
                 else if (GuardActive(i)) { regen *= 0.4f; f.Stamina = Math.Max(0, f.Stamina - 0.6f * dt); }
                 else if (Time < f.RecoverUntil) regen *= 0.6f;
-                f.Stamina = Math.Min(100f, f.Stamina + regen * 0.35f * dt);
+                f.Stamina = Math.Min(f.Wind, f.Stamina + regen * 0.35f * dt);
                 if (Time - f.LastHitAt > 1f) f.Daze = Math.Max(0, f.Daze - 3f * (0.6f + f.Stats.Heart / 100f) * dt);
             }
 
@@ -144,6 +170,7 @@ namespace Pugnora.Sim
             {
                 float p = Clamp(0.8f + (d.Stats.Defense - a.Stats.Technique) / 400f, 0.55f, 0.95f);
                 if (i == Intent.Uppercut) p *= 0.4f;
+                if (fl.Body) p *= 0.5f;
                 if (rng.NextDouble() < p)
                 {
                     d.CounterUntil = Time + 0.9f; a.RecoverUntil += 0.15f;
@@ -159,25 +186,36 @@ namespace Pugnora.Sim
             bool counter = Time < a.CounterUntil;
             if (counter) raw *= 1.5f;
 
+            if (GuardActive(1 - fl.Who) && !fl.Body && Time - d.GuardSince <= ParryWindow)
+            {
+                d.CounterUntil = Time + 0.9f; a.RecoverUntil += 0.35f; a.Stamina = Math.Max(0, a.Stamina - 3f);
+                Emit(FightEventType.Parried, fl.Who, i); return;
+            }
+
             if (GuardActive(1 - fl.Who))
             {
                 float mult = 0.12f + 0.3f * (1f - d.Stats.Defense / 100f);
                 if (IsHook(i)) mult *= 1.3f; else if (i == Intent.Uppercut) mult *= 1.6f;
+                if (fl.Body) { mult *= 1.6f; d.Wind = Math.Max(50f, d.Wind - raw * 0.04f); }
                 d.Stamina = Math.Max(0, d.Stamina - raw * 0.35f);
-                d.Health -= raw * mult * 0.55f; d.Daze += raw * mult;
+                d.Health -= raw * mult * 0.55f; if (!fl.Body) d.Daze += raw * mult;
                 d.LastHitAt = Time;
-                Emit(FightEventType.Blocked, fl.Who, i, raw * mult);
+                Emit(FightEventType.Blocked, fl.Who, i, raw * mult, false, fl.Body);
                 if (d.Health <= 0) End(fl.Who, Method.TKO);
                 return;
             }
 
-            float dmg = raw * 0.4f;
-            d.Health -= dmg;
-            d.Daze += raw * (2.7f - 0.01f * d.Stats.Chin) * (IsHook(i) || i == Intent.Uppercut ? 1.15f : 1f);
+            float dazeGain = raw * (3.15f - 0.01f * d.Stats.Chin) * (IsHook(i) || i == Intent.Uppercut ? 1.15f : 1f);
+            if (fl.Body)
+            {   // body work: less damage and daze, drains the tank
+                d.Health -= raw * 0.3f; d.Daze += dazeGain * 0.45f;
+                d.Stamina = Math.Max(0, d.Stamina - raw * 1.1f); d.Wind = Math.Max(50f, d.Wind - raw * 0.22f);
+            }
+            else { d.Health -= raw * 0.4f; d.Daze += dazeGain; }
             d.LastHitAt = Time;
             a.Landed++; a.RoundLanded++; a.RoundDamage += raw;
-            Emit(FightEventType.Hit, fl.Who, i, raw, counter);
-            if (raw > 9f && rng.NextDouble() < 0.06) { d.Cuts++; Emit(FightEventType.Cut, 1 - fl.Who); }
+            Emit(FightEventType.Hit, fl.Who, i, raw, counter, fl.Body);
+            if (!fl.Body && raw > 9f && rng.NextDouble() < 0.06) { d.Cuts++; Emit(FightEventType.Cut, 1 - fl.Who); }
 
             if (d.Daze >= 100f) { Knockdown(1 - fl.Who); return; }
             if (d.Health <= 0) End(fl.Who, Method.TKO);
@@ -191,7 +229,9 @@ namespace Pugnora.Sim
             f.DownCount = 0; downWho = who;
             Flights.Clear();
             float pUp = Clamp(0.3f + f.Stats.Heart / 200f + f.Health / 250f - 0.1f * (f.KnockdownsFight - 1), 0.05f, 0.95f);
-            f.GetUpAt = rng.NextDouble() < pUp ? 4f + (float)rng.NextDouble() * 4.5f : 99f;
+            // a failed roll lands just past 10, so frantic tapping can still beat the count
+            f.GetUpAt = rng.NextDouble() < pUp ? 4f + (float)rng.NextDouble() * 4.5f : 10.5f + (float)rng.NextDouble() * 5f;
+            f.MashedCounts = 0;
             Phase = Phase.Counting;
             Emit(FightEventType.Knockdown, who, Intent.None, f.KnockdownsFight);
             if (Config.ThreeKnockdownRule && f.KnockdownsRound >= 3) End(1 - who, Method.TKO);
@@ -203,7 +243,7 @@ namespace Pugnora.Sim
             int before = (int)f.DownCount;
             f.DownCount += dt / Config.SecondsPerCount;
             if ((int)f.DownCount != before) Emit(FightEventType.CountTick, downWho, Intent.None, (int)f.DownCount);
-            if (f.DownCount >= f.GetUpAt && f.GetUpAt < 10f)
+            if (f.DownCount >= f.GetUpAt && f.GetUpAt < 10f && f.DownCount < 10f)
             {
                 f.Down = false; f.Stamina = Math.Max(5f, f.Stamina - 10f);
                 f.RecoverUntil = Time + 0.6f; Phase = Phase.Fighting; Distance = 0.6f;
@@ -229,7 +269,7 @@ namespace Pugnora.Sim
             Phase = Phase.Break; BreakLeft = Config.BreakSeconds;
             foreach (var f in F)
             {
-                f.Stamina = Math.Min(100f, f.Stamina + 30f); f.Health = Math.Min(100f, f.Health + 5f);
+                f.Stamina = Math.Min(f.Wind, f.Stamina + 30f); f.Wind = Math.Min(100f, f.Wind + 8f); f.CornerUsed = false; f.Health = Math.Min(100f, f.Health + 5f);
                 f.Daze = Math.Max(0f, f.Daze - 40f);
             }
         }

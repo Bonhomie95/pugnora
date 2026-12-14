@@ -14,32 +14,34 @@ namespace Pugnora.Game
         public CamMode Cam = CamMode.ThirdPerson; public bool Active;
         public string Banner = ""; public float BannerUntil; public int CountShown = -1;
         static AdaptiveDifficulty adaptive; public static AdaptiveDifficulty Adaptive => adaptive ?? (adaptive = Load());
-        public static bool AutoLevel = true; float baseSkill, nextAdapt; bool recorded;
+        public static bool AutoLevel = true; float baseSkill, nextAdapt; bool recorded, learn;
         static AdaptiveDifficulty Load() => new AdaptiveDifficulty { Rating = PlayerPrefs.GetFloat("skillRating", 0.35f), Fights = PlayerPrefs.GetInt("skillFights", 0) };
         public bool UiBlocks, Paused; public static bool Haptics = true; float nextBuzz;
-        FighterView[] views; int skinIdx = -1, trunkIdx = -1; Camera cam; float shake, camBlend; float slowUntil, hitstopUntil;
+        FighterView[] views; Look meLook, foeLook; Camera cam; float shake, camBlend; float slowUntil, hitstopUntil;
         readonly List<FightEvent> ev = new List<FightEvent>();
         Vector3 camPos; Quaternion camRot; bool camInit;
 
-        public void Begin(Fighter player, Fighter foe, FightConfig cfg, float aiSkill, bool playerFemale = false, bool foeFemale = false, int skin = 1, int trunks = 0)
+        /// learnSkill: only evenly-matched exhibition-style bouts update the player's skill rating.
+        public void Begin(Fighter player, Fighter foe, FightConfig cfg, float aiSkill, Look me = default, Look them = default, bool learnSkill = false)
         {
             Engine = new FightEngine(player, foe, cfg);
-            Ai = new FighterAI(Engine, 1, aiSkill, cfg.Seed + 99); baseSkill = aiSkill; recorded = false; nextAdapt = 0;
-            if (views == null || views[0].Female != playerFemale || views[1].Female != foeFemale || skinIdx != skin || trunkIdx != trunks)
+            Ai = new FighterAI(Engine, 1, aiSkill, cfg.Seed + 99); baseSkill = aiSkill; recorded = false; nextAdapt = 0; learn = learnSkill;
+            if (views == null || !meLook.Equals(me) || !foeLook.Equals(them))
             {
                 if (views != null) { views[0].Dispose(); views[1].Dispose(); }
-                skinIdx = skin; trunkIdx = trunks;
-                views = new[] { new FighterView("Player", playerFemale, Palette.Skins[skin % Palette.Skins.Length], Palette.Trunks[trunks % Palette.Trunks.Length], true), new FighterView("Foe", foeFemale, Palette.Skins[(skin + 2) % Palette.Skins.Length], Palette.Trunks[(trunks + 4) % Palette.Trunks.Length], false) };
+                meLook = me; foeLook = them;
+                views = new[] { new FighterView("Player", me, true), new FighterView("Foe", them, false) };
             }
             views[0].Reset(); views[1].Reset();
-            cam = Camera.main; Active = true; Time.timeScale = 1f; camInit = false;
+            Input.AimBody = false; cam = Camera.main; Active = true; Paused = false; Time.timeScale = 1f; camInit = false; CountShown = -1;
             SetBanner("ROUND 1", 1.5f); Sfx.Play("bell");
         }
 
         void RecordResult()
         {
             var r = Engine.Result; var a = Engine.F[0]; var b = Engine.F[1];
-            Adaptive.Record(baseSkill, r.Winner == 0, r.Winner < 0, a.Landed, a.Thrown, 100f - a.Health, b.KnockdownsFight, a.KnockdownsFight);
+            float gap = (b.Stats.Overall - a.Stats.Overall) / 45f;
+            Adaptive.Record(Mathf.Clamp01(baseSkill + gap), r.Winner == 0, r.Winner < 0, a.Landed, a.Thrown, 100f - a.Health, b.KnockdownsFight, a.KnockdownsFight);
             PlayerPrefs.SetFloat("skillRating", Adaptive.Rating); PlayerPrefs.SetInt("skillFights", Adaptive.Fights); PlayerPrefs.Save();
         }
 
@@ -53,7 +55,7 @@ namespace Pugnora.Game
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             Input.Tick(Engine, UiBlocks);
             if (AutoLevel && Engine.Phase != Phase.Over && Time.unscaledTime >= nextAdapt) { nextAdapt = Time.unscaledTime + 1.5f; Ai.Skill = baseSkill + AdaptiveDifficulty.LiveOffset(Engine); }
-            if (Engine.Phase == Phase.Over && !recorded) { recorded = true; if (AutoLevel) RecordResult(); }
+            if (Engine.Phase == Phase.Over && !recorded) { recorded = true; if (learn) RecordResult(); }
             Ai.Update(dt);
             Engine.Update(dt);
             ev.Clear(); Engine.DrainEvents(ev);
@@ -76,7 +78,7 @@ namespace Pugnora.Game
                 case FightEventType.Hit:
                     {
                         int t = 1 - e.Who; var dir = (views[t].Root.position - views[e.Who].Root.position).normalized;
-                        views[t].HitReact(dir, e.Value, Random.value < 0.75f);
+                        views[t].HitReact(dir, e.Value, !e.Body);
                         Sfx.Play("thud", Mathf.Clamp01(0.5f + e.Value / 20f), Mathf.Lerp(1.2f, 0.8f, e.Value / 20f));
                         shake = Mathf.Max(shake, Mathf.Clamp(e.Value * 0.012f, 0.03f, 0.25f) * (t == 0 ? 1.6f : 1f));
                         if (e.Value > 11f) hitstopUntil = Time.unscaledTime + 0.06f;
@@ -85,6 +87,9 @@ namespace Pugnora.Game
                         Sfx.CrowdLevel(0.25f + Mathf.Min(0.5f, e.Value * 0.03f)); break;
                     }
                 case FightEventType.Blocked: views[1 - e.Who].BlockReact(); Sfx.Play("block", 0.7f); shake = Mathf.Max(shake, 0.04f); break;
+                case FightEventType.Parried:
+                    views[1 - e.Who].BlockReact(); Sfx.Play("block", 1f, 1.3f); hitstopUntil = Time.unscaledTime + 0.08f;
+                    if (e.Who == 1) SetBanner("PARRY!", 0.6f); break;
                 case FightEventType.Evaded: case FightEventType.Whiff: Sfx.Play("whoosh", 0.35f, 0.8f); break;
                 case FightEventType.Knockdown:
                     SetBanner(e.Who == 1 ? "KNOCKDOWN!" : "YOU'RE DOWN!", 1.6f); slowUntil = Time.unscaledTime + 0.7f; shake = 0.35f; Buzz(this); Sfx.Play("thud", 1f, 0.7f); CountShown = 0; views[e.Who].OnKnockdown(); break;

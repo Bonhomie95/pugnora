@@ -18,70 +18,102 @@ namespace Pugnora.Career
         }
     }
 
+    [Serializable]
     public sealed class CareerProfile
     {
         public string Name = "Rookie"; public Gender Gender; public WeightClass Class = WeightClass.Welterweight;
-        public float Age = 16f; public FighterStats Stats = FighterStats.Uniform(32f);
-        public long Money = 500; public int Gems; public int Fame; public int Wins, Losses, Kos;
-        public int Week, GymLevel = 1, InjuredWeeks; public float Fatigue, Damage;
-        public readonly int[] Idle = new int[7]; public readonly HashSet<string> Owned = new HashSet<string>();
-        public int Skin, Trunks = 0; public bool Retired; public readonly List<string> Belts = new List<string>();
-        public int Level => Math.Min(50, 1 + Fame / 50);
+        public float Age = 16f; public FighterStats Stats = FighterStats.Uniform(34f);
+        public long Money = 500; public int Gems; public int Fame; public int Wins, Losses, Draws, Kos;
+        public bool Amateur = true; public int AmateurWins, AmateurLosses, Medals;
+        public int Month, GymLevel = 1, InjuredMonths, Slots = 3; public float Fatigue, Damage;
+        public int Manager, LastDefence, LastTournament = -99, LastWeightMove = -99, TournamentStage, Generation = 1;
+        public int[] Idle = new int[7]; public List<string> Owned = new List<string>(); public List<string> Belts = new List<string>(); public List<string> HallOfFame = new List<string>();
+        public int Skin, Trunks;
+        public int Level => Math.Min(50, 1 + Fame / 25);
     }
 
     public static class Training
     {
-        /// Gains shrink as a stat nears the level ceiling: rising needs fights won (Fame), not only grinding.
-        public static float Ceiling(CareerProfile p) => 42f + 1.1f * p.Level;
+        public const int SlotsPerMonth = 3;
 
-        public static float Train(CareerProfile p, Attr a, float intensity)
+        /// Gains shrink as a stat nears the level ceiling: rising needs fights won (Fame), not only grinding.
+        public static float Ceiling(CareerProfile p) => 45f + 1.1f * p.Level;
+
+        public static float Train(CareerProfile p, Attr a, float intensity, bool tiring = true)
         {
-            if (p.InjuredWeeks > 0 || p.Retired) return 0f;
-            intensity = Math.Max(0.3f, Math.Min(1f, intensity));
+            if (p.InjuredMonths > 0) return 0f;
+            intensity = Math.Max(0.2f, Math.Min(1f, intensity));
             float cur = AttrUtil.Get(p.Stats, a);
             float ageF = p.Age < 24 ? 1.2f : p.Age < 30 ? 1f : p.Age < 34 ? 0.6f : 0.3f;
             float gym = 1f + 0.08f * (p.GymLevel - 1);
-            float wall = cur >= Ceiling(p) ? 0.15f : 1f;
-            float gain = 1.6f * (float)Math.Pow(1f - cur / 100f, 1.3) * ageF * gym * intensity * wall;
+            float wall = cur >= Ceiling(p) ? 0.1f : 1f;
+            float gain = 3f * (float)Math.Pow(Math.Max(0f, 1f - cur / 100f), 1.2) * ageF * gym * intensity * wall;
             AttrUtil.Set(p.Stats, a, cur + gain);
-            p.Idle[(int)a] = 0; p.Fatigue += intensity * 22f;
+            p.Idle[(int)a] = 0; if (tiring) p.Fatigue += intensity * 18f;
             return gain;
         }
 
-        public static void AdvanceWeek(CareerProfile p, Random rng)
+        /// A balanced camp: a smaller dose of everything, tiring once.
+        public static float Camp(CareerProfile p)
         {
-            if (p.Retired) return;
-            p.Week++; p.Age += 1f / 52f;
+            float total = 0f;
+            for (int i = 0; i < 7; i++) total += Train(p, (Attr)i, 0.35f, false);
+            if (p.InjuredMonths == 0) p.Fatigue += 18f;
+            return total;
+        }
+
+        public static void AdvanceMonth(CareerProfile p, Random rng)
+        {
+            p.Month++; p.Age += 1f / 12f; p.Slots = SlotsPerMonth;
             for (int i = 0; i < 7; i++)
             {
                 p.Idle[i]++;
                 var a = (Attr)i; float cur = AttrUtil.Get(p.Stats, a);
-                if (p.Idle[i] > 2) AttrUtil.Set(p.Stats, a, cur - (0.12f + 0.03f * Math.Min(p.Idle[i], 10)));
-                if (p.Age > 33f && (a == Attr.Speed || a == Attr.Stamina)) AttrUtil.Set(p.Stats, a, AttrUtil.Get(p.Stats, a) - 0.06f);
+                if (p.Idle[i] > 3) AttrUtil.Set(p.Stats, a, cur - (0.25f + 0.08f * Math.Min(p.Idle[i] - 3, 8)));
+                if (p.Age > 33f && (a == Attr.Speed || a == Attr.Stamina)) AttrUtil.Set(p.Stats, a, AttrUtil.Get(p.Stats, a) - 0.25f);
             }
-            float injuryChance = Math.Max(0f, p.Fatigue - 70f) / 300f;
-            if (p.InjuredWeeks == 0 && rng.NextDouble() < injuryChance) p.InjuredWeeks = 2 + rng.Next(4);
-            else if (p.InjuredWeeks > 0) p.InjuredWeeks--;
-            p.Fatigue = Math.Max(0f, p.Fatigue - 25f);
+            float injuryChance = Math.Max(0f, p.Fatigue - 70f) / 250f;
+            if (p.InjuredMonths > 0) p.InjuredMonths--;
+            else if (rng.NextDouble() < injuryChance) p.InjuredMonths = 1 + rng.Next(3);
+            p.Fatigue = Math.Max(0f, p.Fatigue - 35f); p.Damage = Math.Max(0f, p.Damage - 1f);
         }
 
         public static void ApplyFightDamage(CareerProfile p, float healthLost, int knockdowns)
         {
-            p.Damage += healthLost * 0.3f + knockdowns * 4f;
-            AttrUtil.Set(p.Stats, Attr.Chin, p.Stats.Chin - (healthLost * 0.004f + knockdowns * 0.4f));
+            p.Damage += healthLost * 0.06f + knockdowns * 1.5f; p.Fatigue += 10f;
+            AttrUtil.Set(p.Stats, Attr.Chin, p.Stats.Chin - (healthLost * 0.002f + knockdowns * 0.25f));
         }
 
-        public static bool ShouldRetire(CareerProfile p) => p.Age >= 38f || p.Damage > 160f;
+        public static bool ShouldRetire(CareerProfile p) => p.Age >= 38f || p.Damage > 200f;
     }
 
     public static class Purse
     {
-        public static long For(CareerProfile p, int opponentLevel, bool win, float managerCut = 0.15f)
+        /// Gross pro purse before the manager's share.
+        public static long For(int opponentLevel, int fame, bool win)
         {
-            double basePay = 300 * Math.Pow(1.33, Math.Max(0, opponentLevel - 1)) * (1 + p.Fame / 200.0);
-            if (win) basePay *= 1.5;
-            return (long)(basePay * (1 - managerCut));
+            double pay = 400 * Math.Pow(1.12, Math.Max(0, opponentLevel - 1)) * (1 + fame / 250.0);
+            return (long)(win ? pay * 1.5 : pay);
         }
+    }
+
+    public static class Manager
+    {
+        public static readonly string[] Names = { "Self-managed", "Honest Manager (+20% purses, 10% cut)", "Shark (+50% purses, 25% cut, may skim)" };
+        public static long Take(int manager, long gross, Random rng, out bool skimmed)
+        {
+            skimmed = false;
+            if (manager == 1) return (long)(gross * 1.2 * 0.9);
+            if (manager == 2) { skimmed = rng.NextDouble() < 0.12; return (long)(gross * 1.5 * (skimmed ? 0.45 : 0.75)); }
+            return gross;
+        }
+    }
+
+    public static class Sponsors
+    {
+        static readonly (int level, string name)[] Tiers = { (35, "Aurum Watches"), (22, "Volta Motors"), (12, "Ferro Energy"), (5, "Corner Store Sports") };
+        public static string Name(CareerProfile p) { if (p.Amateur) return null; foreach (var t in Tiers) if (p.Level >= t.level) return t.name; return null; }
+        public static long Monthly(CareerProfile p) => Name(p) == null ? 0 : (long)p.Level * p.Level * 8;
     }
 
     public enum Currency { Coins, Gems }
@@ -114,15 +146,18 @@ namespace Pugnora.Career
             new Item{Id="charity_youth",Name="Youth Boxing Charity",Category=Category.Charity,MinLevel=6,Price=20000,Currency=Currency.Coins,Repeatable=true},
         };
 
+        public static Item Find(string id) => Catalog.Find(i => i.Id == id);
+
         public static BuyResult Buy(CareerProfile p, Item it)
         {
             if (!it.Repeatable && p.Owned.Contains(it.Id)) return BuyResult.AlreadyOwned;
             if (p.Level < it.MinLevel) return BuyResult.LevelTooLow;   // skill gate: cannot be bypassed by paying
             if (it.Currency == Currency.Coins) { if (p.Money < it.Price) return BuyResult.NotEnough; p.Money -= it.Price; }
             else { if (p.Gems < it.Price) return BuyResult.NotEnough; p.Gems -= (int)it.Price; }
-            p.Owned.Add(it.Id);
+            if (!p.Owned.Contains(it.Id)) p.Owned.Add(it.Id);
             if (it.Category == Category.GymUpgrade) p.GymLevel++;
             if (it.Category == Category.Charity) p.Fame += 15;
+            // repeatables are recorded once
             return BuyResult.Ok;
         }
 
@@ -150,13 +185,22 @@ namespace Pugnora.Career
 
     public static class Legacy
     {
-        public sealed class Heir { public FighterStats Stats; public long Money; public int GymLevel; public Gender Gender; }
-        /// Retirement: pass half the wealth and a talent bump to an heir; or stay on as a coach (gym bonus).
-        public static Heir Pass(CareerProfile p, Gender heirGender)
+        public static bool CanRetire(CareerProfile p) => p.Age >= 28f || p.Damage > 100f || p.Fame >= 800;
+        public static int CoachGymBonus(CareerProfile p) => 1 + p.Wins / 15;
+        public static string Record(CareerProfile p) => p.Name + "  " + p.Wins + "-" + p.Losses + "-" + p.Draws + " (" + p.Kos + " KO), " + p.Belts.Count + " belt(s), age " + (int)p.Age;
+
+        /// Retirement: pass half the wealth and a talent bump to an heir, or stay on as coach of a new prospect with a better gym.
+        public static CareerProfile Retire(CareerProfile p, bool coach, Gender gender)
         {
-            float avg = p.Stats.Overall;
-            return new Heir { Stats = FighterStats.Uniform(30f + 0.2f * avg), Money = p.Money / 2, GymLevel = p.GymLevel, Gender = heirGender };
+            var n = new CareerProfile
+            {
+                Name = coach ? "Prospect of " + p.Name.Split(' ')[0] : p.Name.Replace(" Jr.", "") + " Jr.", Gender = gender, Class = p.Class, Skin = p.Skin, Trunks = p.Trunks,
+                Money = coach ? p.Money : p.Money / 2, Gems = p.Gems, GymLevel = p.GymLevel + (coach ? CoachGymBonus(p) : 0),
+                Stats = FighterStats.Uniform(30f + (coach ? 0.1f : 0.18f) * p.Stats.Overall), Generation = p.Generation + 1
+            };
+            n.Stats.Style = p.Stats.Style; n.HallOfFame.AddRange(p.HallOfFame); n.HallOfFame.Add(Record(p));
+            foreach (var id in p.Owned) { var it = Shop.Find(id); if (it != null && (it.Category == Category.Car || it.Category == Category.House)) n.Owned.Add(id); }
+            return n;
         }
-        public static int CoachGymBonus(CareerProfile p) => 1 + p.Wins / 10;
     }
 }

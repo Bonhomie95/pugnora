@@ -144,3 +144,64 @@ public class AdaptiveTests
         e.F[1].Health = 100; e.F[0].Health = 20; Assert.Less(AdaptiveDifficulty.LiveOffset(e), 0f);
     }
 }
+
+public class AiSkillTests
+{
+    public static float WinRate(float s0, float s1, int fights = 200, int rounds = 6)
+    {
+        int w = 0, l = 0;
+        for (int i = 0; i < fights; i++)
+        {
+            var e = new FightEngine(new Fighter { Name = "a", Stats = FighterStats.Uniform(55) }, new Fighter { Name = "b", Stats = FighterStats.Uniform(55) }, new FightConfig { Rounds = rounds, Seed = 3000 + i });
+            var a = new FighterAI(e, 0, s0, i * 7 + 1); var b = new FighterAI(e, 1, s1, i * 7 + 2);
+            for (int t = 0; t < 200000 && e.Phase != Phase.Over; t++) { a.Update(0.02f); b.Update(0.02f); e.Update(0.02f); }
+            if (e.Result.Winner == 0) w++; else if (e.Result.Winner == 1) l++;
+        }
+        return w / (float)(w + l);
+    }
+
+    [Test] public void SkillBeatsNoSkill()
+    {
+        float r = WinRate(0.9f, 0.1f); TestContext.WriteLine("SKILLRATE " + r + " even " + WinRate(0.5f, 0.5f));
+        Assert.Greater(r, 0.72f);
+    }
+}
+
+public class MechanicTests
+{
+    static FightEngine New(FightConfig c = null) => new FightEngine(new Fighter { Name = "a", Stats = FighterStats.Uniform(55) }, new Fighter { Name = "b", Stats = FighterStats.Uniform(55) }, c ?? new FightConfig { Seed = 5 });
+    static void Run(FightEngine e, float secs) { for (float t = 0; t < secs; t += 0.01f) e.Update(0.01f); }
+
+    [Test] public void LateGuardParries()
+    {
+        var e = New(); Run(e, 0.5f);
+        e.Act(0, Intent.Cross); Run(e, 0.15f); e.SetGuard(1, true); Run(e, 0.2f);
+        Assert.AreEqual(100f, e.F[1].Health); Assert.IsTrue(e.Events.Exists(x => x.Type == FightEventType.Parried));
+    }
+
+    [Test] public void GuardSpamDoesNotParry()
+    {
+        var e = New(); Run(e, 0.5f); e.SetGuard(1, true); Run(e, 0.05f);
+        e.Act(0, Intent.Cross); Run(e, 0.15f); e.SetGuard(1, false); e.SetGuard(1, true); Run(e, 0.2f);
+        Assert.IsFalse(e.Events.Exists(x => x.Type == FightEventType.Parried));
+    }
+
+    [Test] public void BodyShotsLowerTheTank()
+    {
+        var e = New(); Run(e, 0.5f);
+        for (int i = 0; i < 12; i++) { e.Distance = 0.3f; e.Act(0, Intent.HookLeft, 1f, true); Run(e, 1f); }
+        Assert.Less(e.F[1].Wind, 95f);
+    }
+
+    [Test] public void ClinchHasCooldown()
+    {
+        var e = New(); e.Distance = 0.3f; Assert.IsTrue(e.Act(0, Intent.Clinch)); Run(e, 2f); e.Distance = 0.3f;
+        Assert.IsFalse(e.Act(0, Intent.Clinch));
+    }
+
+    [Test] public void CornerWorksOncePerBreak()
+    {
+        var e = New(new FightConfig { Seed = 5, RoundSeconds = 1f }); Run(e, 1.1f); e.F[0].Health = 50;
+        Assert.IsTrue(e.CornerWork(0, Corner.Ice)); Assert.IsFalse(e.CornerWork(0, Corner.Ice)); Assert.Greater(e.F[0].Health, 50f);
+    }
+}

@@ -11,6 +11,14 @@ namespace Pugnora.Game
     public sealed class PlayerInput
     {
         public Scheme Scheme = Scheme.Swipe;
+        public bool AimBody;
+        /// HEAD/BODY toggle, shared by every scheme (screen coords).
+        public static Rect AimRect()
+        {
+            var a = Screen.safeArea; float s = Screen.height * 0.17f, m = Screen.height * 0.03f;
+            return new Rect(a.xMax - m - s * 1.3f, Screen.height * 0.6f, s * 1.3f, s * 0.6f);
+        }
+        void Punch(FightEngine e, Intent i, float power) => e.Act(0, i, power, AimBody || Input.GetKey(KeyCode.LeftShift));
         struct Track { public Vector2 start, cur; public float t0; public bool left, fired; }
         readonly Dictionary<int, Track> tracks = new Dictionary<int, Track>();
         bool guardHeld; int tacticalCombo;
@@ -23,6 +31,8 @@ namespace Pugnora.Game
             r[5] = new Rect(w - m - s * 2.4f, m, s, s); r[6] = new Rect(w - m - s * 1.3f, m, s, s);
             r[7] = new Rect(w - m - s * 2.4f, m * 2 + s, s, s); r[8] = new Rect(w - m - s * 1.3f, m * 2 + s, s, s);
             r[9] = new Rect(w - m - s * 1.85f, m * 3 + s * 2, s, s);
+            var safe = Screen.safeArea;
+            for (int i = 0; i < r.Length; i++) r[i].x += i < 5 ? safe.x : -(w - safe.xMax);
             return r;
         }
 
@@ -42,7 +52,8 @@ namespace Pugnora.Game
             {
                 if (ph == 0)
                 {
-                    if (pos.y > H * 0.85f && pos.x > W * 0.3f && pos.x < W * 0.7f) continue; // HUD strip
+                    if (pos.y > H * 0.82f) continue; // HUD strip
+                    if (AimRect().Contains(pos)) { AimBody = !AimBody; continue; }
                     tracks[id] = new Track { start = pos, cur = pos, t0 = Time.time, left = pos.x < W * 0.5f };
                     if (Scheme == Scheme.Buttons) ButtonPress(e, rects, pos);
                     if (Scheme == Scheme.Tactical) { if (pos.x < W * 0.5f) e.Act(0, Random.value < 0.5f ? Intent.SlipLeft : Intent.SlipRight); else TacticalPunch(e); }
@@ -65,8 +76,8 @@ namespace Pugnora.Game
                     else if (!tr.fired && (ph == 2 || age > 0.28f))
                     {
                         var a = SwipeClassifier.Classify(d.x, d.y);
-                        if (a.Intent != Intent.None) { e.Act(0, a.Intent, a.Power); tr.fired = true; }
-                        else if (ph == 2 && age < 0.2f) { e.Act(0, Intent.Jab, 0.6f); tr.fired = true; } // tap = quick jab
+                        if (a.Intent != Intent.None) { Punch(e, a.Intent, a.Power); tr.fired = true; }
+                        else if (ph == 2 && age < 0.2f) { Punch(e, Intent.Jab, 0.6f); tr.fired = true; } // tap = quick jab
                     }
                 }
                 else if (Scheme == Scheme.Buttons && ph != 2 && rects[0].Contains(pos)) leftHeld = true;
@@ -82,16 +93,16 @@ namespace Pugnora.Game
         {
             if (r[1].Contains(p)) e.Act(0, Intent.SlipLeft); else if (r[2].Contains(p)) e.Act(0, Intent.SlipRight);
             else if (r[3].Contains(p)) e.Act(0, Intent.StepIn); else if (r[4].Contains(p)) e.Act(0, Intent.StepOut);
-            else if (r[5].Contains(p)) e.Act(0, Intent.Jab, 0.7f); else if (r[6].Contains(p)) e.Act(0, Intent.Cross, 0.9f);
-            else if (r[7].Contains(p)) e.Act(0, Intent.HookLeft, 0.9f); else if (r[8].Contains(p)) e.Act(0, Intent.HookRight, 0.9f);
-            else if (r[9].Contains(p)) e.Act(0, Intent.Uppercut, 0.9f);
+            else if (r[5].Contains(p)) Punch(e, Intent.Jab, 0.7f); else if (r[6].Contains(p)) Punch(e, Intent.Cross, 0.9f);
+            else if (r[7].Contains(p)) Punch(e, Intent.HookLeft, 0.9f); else if (r[8].Contains(p)) Punch(e, Intent.HookRight, 0.9f);
+            else if (r[9].Contains(p)) Punch(e, Intent.Uppercut, 0.9f);
         }
 
         void TacticalPunch(FightEngine e)
         {
             float d = e.Distance; Intent i;
             if (d > 0.55f) i = Intent.Jab; else if (d > 0.42f) i = Intent.Cross; else i = (tacticalCombo++ % 3) == 0 ? Intent.Uppercut : ((tacticalCombo % 2) == 0 ? Intent.HookLeft : Intent.HookRight);
-            e.Act(0, i, 0.9f);
+            Punch(e, i, 0.9f);
         }
 
         static bool AnyTapDown() => Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began);
@@ -101,11 +112,11 @@ namespace Pugnora.Game
             try
             {
                 guardHeld = Input.GetKey(KeyCode.Space);
-                if (Input.GetKeyDown(KeyCode.J)) e.Act(0, Intent.Jab, 0.8f);
-                if (Input.GetKeyDown(KeyCode.K)) e.Act(0, Intent.Cross, 1f);
-                if (Input.GetKeyDown(KeyCode.H)) e.Act(0, Intent.HookLeft, 1f);
-                if (Input.GetKeyDown(KeyCode.L)) e.Act(0, Intent.HookRight, 1f);
-                if (Input.GetKeyDown(KeyCode.I)) e.Act(0, Intent.Uppercut, 1f);
+                if (Input.GetKeyDown(KeyCode.J)) Punch(e, Intent.Jab, 0.8f);
+                if (Input.GetKeyDown(KeyCode.K)) Punch(e, Intent.Cross, 1f);
+                if (Input.GetKeyDown(KeyCode.H)) Punch(e, Intent.HookLeft, 1f);
+                if (Input.GetKeyDown(KeyCode.L)) Punch(e, Intent.HookRight, 1f);
+                if (Input.GetKeyDown(KeyCode.I)) Punch(e, Intent.Uppercut, 1f);
                 if (Input.GetKeyDown(KeyCode.A)) e.Act(0, Intent.SlipLeft);
                 if (Input.GetKeyDown(KeyCode.D)) e.Act(0, Intent.SlipRight);
                 if (Input.GetKeyDown(KeyCode.W)) e.Act(0, Intent.StepIn);

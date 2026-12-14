@@ -5,6 +5,7 @@ using Pugnora.Sim;
 
 namespace Pugnora.Career
 {
+    [Serializable]
     public sealed class Boxer { public string Name; public float Rating; public int Points, Wins, Losses; public bool IsPlayer; public Style Style; }
 
     public sealed class Division
@@ -14,39 +15,61 @@ namespace Pugnora.Career
         public IEnumerable<Boxer> Rankings => Roster.OrderByDescending(b => b.Points);
     }
 
+    [Serializable] public sealed class DivisionData { public List<Boxer> roster; public int[] belts; }
+
     /// Fictional sanctioning bodies; names deliberately unlike real ones.
     public sealed class World
     {
         public static readonly string[] Bodies = { "Atlas Boxing Authority", "Meridian Boxing Union", "Corona Boxing Federation" };
+        public static string Short(string body) => body.Split(' ')[0];
         public readonly List<Division> Divisions = new List<Division>();
-        public readonly Random Rng; public readonly int Seed; public int Weeks;
+        public readonly Random Rng;
         static readonly string[] A = { "Da", "Ko", "Ma", "Il", "So", "Ra", "Jo", "Le", "Ti", "Ni", "Ve", "Ba", "Mi", "Zu", "Ar" };
         static readonly string[] B = { "nte", "fi", "teo", "ya", "ra", "fa", "nas", "on", "mur", "ko", "lan", "rek", "dro", "wen", "sul" };
         static readonly string[] C = { "Voss", "Adara", "Rin", "Brandt", "Tanabe", "Dellmar", "Okoye", "Marchetti", "Halvorsen", "Quiroga", "Nakamura", "Ferreira", "Stroud", "Mbeki" };
 
         public World(int seed, int perDivision = 24)
         {
-            Rng = new Random(seed); Seed = seed;
+            Rng = new Random(seed);
             foreach (Gender g in Enum.GetValues(typeof(Gender)))
                 foreach (WeightClass c in Enum.GetValues(typeof(WeightClass)))
                 {
                     var d = new Division { Gender = g, Class = c };
                     for (int i = 0; i < perDivision; i++)
-                        d.Roster.Add(new Boxer { Name = Name(), Rating = 35f + (float)Rng.NextDouble() * 45f, Points = Rng.Next(0, 300), Style = (Style)Rng.Next(4) });
-                    foreach (var body in Bodies) d.Belts[body] = d.Rankings.Skip(Array.IndexOf(Bodies, body)).First();
+                    {   // standing follows ability, so the bottom of the table is where newcomers belong
+                        float rating = 40f + 42f * i / (perDivision - 1f) + (float)Rng.NextDouble() * 4f - 2f;
+                        d.Roster.Add(new Boxer { Name = Name(), Rating = rating, Points = 10 + (int)((rating - 38f) * 6f) + Rng.Next(20), Style = (Style)Rng.Next(4) });
+                    }
+                    var top = d.Rankings.ToList();
+                    for (int i = 0; i < Bodies.Length; i++) d.Belts[Bodies[i]] = top[i];
                     Divisions.Add(d);
                 }
         }
 
-        string Name() => A[Rng.Next(A.Length)] + B[Rng.Next(B.Length)] + " " + C[Rng.Next(C.Length)];
+        public World(List<DivisionData> data, int seed)
+        {
+            Rng = new Random(seed); int n = 0;
+            foreach (Gender g in Enum.GetValues(typeof(Gender)))
+                foreach (WeightClass c in Enum.GetValues(typeof(WeightClass)))
+                {
+                    var d = new Division { Gender = g, Class = c }; var s = data[n++];
+                    d.Roster.AddRange(s.roster);
+                    for (int i = 0; i < Bodies.Length; i++) d.Belts[Bodies[i]] = d.Roster[s.belts[i]];
+                    Divisions.Add(d);
+                }
+        }
+
+        public List<DivisionData> Export() => Divisions.Select(d => new DivisionData { roster = d.Roster, belts = Bodies.Select(b => d.Roster.IndexOf(d.Belts[b])).ToArray() }).ToList();
+
+        public string Name() => NameFor(Rng);
+        public static string NameFor(Random r) => A[r.Next(A.Length)] + B[r.Next(B.Length)] + " " + C[r.Next(C.Length)];
         public Division Get(Gender g, WeightClass c) => Divisions.First(d => d.Gender == g && d.Class == c);
 
         public static double WinProb(float ra, float rb) => 1.0 / (1.0 + Math.Exp(-(ra - rb) / 8.0));
 
-        /// One simulated week: every division stages a few fights between near-ranked boxers; belts follow results.
-        public void Week()
+        /// One simulated month: every division stages a few fights between near-ranked boxers; belts follow results.
+        public void Month()
         {
-            Weeks++;
             foreach (var d in Divisions)
             {
                 var ranked = d.Rankings.ToList();
@@ -59,38 +82,39 @@ namespace Pugnora.Career
                     Result(d, w, l);
                 }
                 foreach (var body in Bodies)
-                {   // champion defends against the top non-champion
-                    var champ = d.Belts[body]; if (champ.IsPlayer) continue;
-                    if (Rng.NextDouble() < 0.08)
-                    {
-                        var challenger = d.Rankings.First(x => x != champ && !d.Belts.ContainsValue(x) || x != champ && Rng.NextDouble() < 0.1);
-                        if (challenger.IsPlayer) continue;
-                        var w = Rng.NextDouble() < WinProb(champ.Rating, challenger.Rating) ? champ : challenger; var l = w == champ ? challenger : champ;
-                        Result(d, w, l); d.Belts[body] = w;
-                    }
+                {   // champion defends against the best contender
+                    var champ = d.Belts[body];
+                    if (champ.IsPlayer || Rng.NextDouble() >= 0.1) continue;
+                    var challenger = d.Rankings.FirstOrDefault(x => x != champ && !x.IsPlayer && !d.Belts.ContainsValue(x));
+                    if (challenger == null) continue;
+                    var w = Rng.NextDouble() < WinProb(champ.Rating, challenger.Rating) ? champ : challenger;
+                    Result(d, w, w == champ ? challenger : champ); d.Belts[body] = w;
                 }
             }
         }
 
         public void Result(Division d, Boxer w, Boxer l)
         {
-            w.Wins++; l.Losses++; w.Points += 12 + (int)Math.Max(0, (l.Points - w.Points) / 20); l.Points = Math.Max(0, l.Points - 8);
+            w.Wins++; l.Losses++;
+            w.Points += 14 + Math.Max(0, (l.Points - w.Points) / 3); l.Points = Math.Max(0, l.Points - 8);
         }
 
-        public Boxer AddPlayer(CareerProfile p)
+        /// Hand a belt the player gave up to the best contender.
+        public void Vacate(Division d, string body) => d.Belts[body] = d.Rankings.First(x => !x.IsPlayer && !d.Belts.ContainsValue(x));
+
+        public Boxer AddPlayer(CareerProfile p, int points = 0)
         {
-            var d = Get(p.Gender, p.Class);
-            var b = new Boxer { Name = p.Name, Rating = p.Stats.Overall, IsPlayer = true, Points = 0 };
-            d.Roster.Add(b); return b;
+            var b = new Boxer { Name = p.Name, Rating = p.Stats.Overall, IsPlayer = true, Points = points };
+            Get(p.Gender, p.Class).Roster.Add(b); return b;
         }
 
-        /// Opponents near the player's rank, scaled to their rating.
-        public Boxer PickOpponent(Division d, Boxer player, int rankOffset)
+        /// A boxer a few places above the player whose level is closest to theirs (slightly better).
+        public Boxer PickOpponent(Division d, Boxer player)
         {
             var r = d.Rankings.ToList(); int idx = r.IndexOf(player);
-            int k = Math.Max(0, Math.Min(r.Count - 1, idx - rankOffset));
-            if (r[k] == player) k = Math.Min(r.Count - 1, k + 1);
-            return r[k];
+            var above = r.Take(idx).Reverse().Where(b => !d.Belts.ContainsValue(b)).Take(6).ToList();
+            if (above.Count == 0) above = r.Where(b => b != player && !d.Belts.ContainsValue(b)).Take(3).ToList();
+            return above.OrderBy(b => Math.Abs(b.Rating - (player.Rating - 1f))).First();
         }
     }
 }

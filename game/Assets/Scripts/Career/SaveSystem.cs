@@ -1,59 +1,50 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
-using Pugnora.Sim;
 
 namespace Pugnora.Career
 {
     [Serializable]
     public sealed class SaveData
     {
-        public int version = 1;
-        public string name, owned, belts; public int gender, cls, style;
-        public float age, fatigue, damage; public float[] stats; public int[] idle;
-        public long money; public int gems, fame, wins, losses, kos, week, gym, injured;
-        public int worldSeed, worldWeeks, playerPoints, skin, trunks;
+        public const int Current = 2;
+        public int version = Current;
+        public CareerProfile profile; public List<DivisionData> world; public string message;
 
-        public static SaveData From(CareerProfile p, World w, Boxer me)
-        {
-            var d = new SaveData
-            {
-                name = p.Name, gender = (int)p.Gender, cls = (int)p.Class, style = (int)p.Stats.Style, age = p.Age, fatigue = p.Fatigue, damage = p.Damage,
-                stats = new float[7], idle = (int[])p.Idle.Clone(), money = p.Money, gems = p.Gems, fame = p.Fame, wins = p.Wins, losses = p.Losses, kos = p.Kos,
-                week = p.Week, gym = p.GymLevel, injured = p.InjuredWeeks, owned = string.Join(",", p.Owned), belts = string.Join(",", p.Belts),
-                worldSeed = w.Seed, worldWeeks = w.Weeks, playerPoints = me.Points, skin = p.Skin, trunks = p.Trunks
-            };
-            for (int i = 0; i < 7; i++) d.stats[i] = AttrUtil.Get(p.Stats, (Attr)i);
-            return d;
-        }
+        public static SaveData From(CareerGame g) => new SaveData { profile = g.P, world = g.World.Export(), message = g.Message };
 
-        /// World is rebuilt from its seed (approximate: AI results before the player joined replay, player bouts do not).
-        public CareerProfile ToProfile(out World world, out Boxer me)
+        public CareerGame ToGame()
         {
-            var p = new CareerProfile
-            {
-                Name = name, Gender = (Gender)gender, Class = (WeightClass)cls, Age = age, Fatigue = fatigue, Damage = damage, Money = money, Gems = gems, Fame = fame,
-                Wins = wins, Losses = losses, Kos = kos, Week = week, GymLevel = gym, InjuredWeeks = injured, Skin = skin, Trunks = trunks
-            };
-            p.Stats = new FighterStats { Style = (Style)style };
-            for (int i = 0; i < 7; i++) AttrUtil.Set(p.Stats, (Attr)i, stats[i]);
-            Array.Copy(idle, p.Idle, Math.Min(idle.Length, 7));
-            if (!string.IsNullOrEmpty(owned)) foreach (var s in owned.Split(',')) p.Owned.Add(s);
-            if (!string.IsNullOrEmpty(belts)) foreach (var s in belts.Split(',')) p.Belts.Add(s);
-            world = new World(worldSeed); for (int i = 0; i < worldWeeks; i++) world.Week();
-            me = world.AddPlayer(p); me.Points = playerPoints; return p;
+            var w = new World(world, profile.Month * 131 + profile.Wins);
+            var me = w.Get(profile.Gender, profile.Class).Roster.Find(b => b.IsPlayer);
+            return new CareerGame { P = profile, World = w, Me = me, Message = message };
         }
     }
 
     public static class SaveSystem
     {
-        public static string PathFor(string dir) => System.IO.Path.Combine(dir, "career.json");
-        public static void Save(string dir, SaveData d) { Directory.CreateDirectory(dir); File.WriteAllText(PathFor(dir), JsonUtility.ToJson(d)); }
-        public static SaveData Load(string dir)
+        public static string PathFor(string dir) => Path.Combine(dir, "career.json");
+
+        /// Write to a temp file first so a kill mid-write cannot destroy the career.
+        public static void Save(string dir, CareerGame g)
+        {
+            Directory.CreateDirectory(dir); var f = PathFor(dir); var tmp = f + ".tmp";
+            File.WriteAllText(tmp, JsonUtility.ToJson(SaveData.From(g)));
+            if (File.Exists(f)) File.Replace(tmp, f, null); else File.Move(tmp, f);
+        }
+
+        public static CareerGame Load(string dir)
         {
             var f = PathFor(dir); if (!File.Exists(f)) return null;
-            try { return JsonUtility.FromJson<SaveData>(File.ReadAllText(f)); } catch { return null; }
+            try
+            {
+                var d = JsonUtility.FromJson<SaveData>(File.ReadAllText(f));
+                return d != null && d.version == SaveData.Current ? d.ToGame() : null;
+            }
+            catch (Exception e) { Debug.LogWarning("Save unreadable: " + e.Message); return null; }
         }
+
         public static void Delete(string dir) { var f = PathFor(dir); if (File.Exists(f)) File.Delete(f); }
     }
 }

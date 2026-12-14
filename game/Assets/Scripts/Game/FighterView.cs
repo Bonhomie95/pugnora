@@ -8,14 +8,16 @@ namespace Pugnora.Game
     public sealed class FighterView
     {
         public readonly Transform Root;
-        public bool Down, FirstPerson; public readonly bool IsPlayer, Female;
+        public bool Down, FirstPerson; public readonly bool IsPlayer;
         readonly BoxerRig rig;
         Vector3 kick; float flash, oneShotUntil, lastDist = 0.6f; bool slipping, victory; string baseName = "";
 
-        public FighterView(string name, bool female, Color skin, Color trunks, bool player)
+        public FighterView(string name, Look look, bool player)
         {
-            IsPlayer = player; Female = female;
-            rig = new BoxerRig(female ? "Boxer_F" : "Boxer_M", name, skin, trunks, Color.Lerp(trunks, Color.black, 0.15f), new Color(0.07f, 0.05f, 0.04f));
+            IsPlayer = player;
+            var trunks = Palette.Trunks[look.Trunks % Palette.Trunks.Length];
+            var gloves = look.Gloves == 2 ? new Color(0.06f, 0.06f, 0.07f) : look.Gloves == 3 ? new Color(0.95f, 0.72f, 0.15f) : Color.Lerp(trunks, Color.black, 0.15f);
+            rig = new BoxerRig(look.Female ? "Boxer_F" : "Boxer_M", name, Palette.Skins[look.Skin % Palette.Skins.Length], trunks, gloves, new Color(0.07f, 0.05f, 0.04f));
             Root = rig.Holder.transform;
         }
 
