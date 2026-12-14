@@ -10,15 +10,15 @@ namespace Pugnora.Game
         const float Edge = 3.1f, Watch = 1.75f, Speed = 2.7f;   // how near the ropes; metres from the boxers' midpoint; top speed
         public readonly Transform Root;
         readonly BoxerRig rig; readonly Gait gait = new Gait();
-        readonly Transform hips, spine;
-        public Vector3 ChestPoint => spine.position + Vector3.up * rig.ChestUp;
+        readonly Transform hips, spine, head;
+        public Vector3 HeadPoint => head.position;
         Vector3 away = Vector3.back, offset, lastPos, velocity;
         float reach, boxT, waveT, bend; bool placed; Phase was;
 
         public Referee()
         {
             rig = new BoxerRig(new Look { Skin = 1, Hair = 2, HairColor = 7 }, "Referee", "REF");
-            Root = rig.Holder.transform; hips = rig.Joint("Hips"); spine = rig.Joint("Spine");
+            Root = rig.Holder.transform; hips = rig.Joint("Hips"); spine = rig.Joint("Spine"); head = rig.Joint("Head");
         }
 
         public void Dispose() => rig.Dispose();

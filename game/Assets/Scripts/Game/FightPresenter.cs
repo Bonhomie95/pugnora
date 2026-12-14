@@ -156,7 +156,7 @@ namespace Pugnora.Game
             var away = fpPos - views[1].HeadPoint; away.y = 0;
             if (!Engine.F[1].Down && away.magnitude < 0.7f) fpPos += away.normalized * Mathf.Min(0.7f - away.magnitude, 0.12f);   // ease off their gloves, but never back behind your own neck, where you would see into it
             fpLook.y = Mathf.Min(fpLook.y, fpPos.y + 0.05f * Vector2.Distance(new Vector2(fpPos.x, fpPos.z), new Vector2(fpLook.x, fpLook.z)));   // ducking, you watch their body: barely any upward tilt, or you stare up under their elbows
-            if (Engine.F[0].Down) { fpPos = views[0].HeadPoint + Vector3.up * 0.1f; fpLook = referee.ChestPoint; tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // on the canvas, your eyes follow the man counting, wherever the other one has gone
+            if (Engine.F[0].Down) { fpPos = views[0].HeadPoint + Vector3.up * 0.1f; fpLook = referee.HeadPoint - Vector3.up * 0.15f; tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // on the canvas, your eyes follow the man counting, wherever the other one has gone
             // the count is theirs: come in side-on to whoever is on the canvas and stay with them until they stand
             int down = Engine.F[0].Down ? 0 : Engine.F[1].Down ? 1 : -1;
             bool counting = down >= 0 && (Engine.Phase == Phase.Counting || Engine.Phase == Phase.Over && down == 0);
@@ -179,7 +179,10 @@ namespace Pugnora.Game
             pos += jolt * (1f - camBlend); look += jolt * camBlend;   // at your own eyes it is your sight that jars: the lens stays in your head
             if (!camInit) { camPos = pos; camLook = look; camInit = true; }
             float k = Mathf.Lerp(counting ? 3.5f : 10f, 30f, camBlend);   // an easy swing in for a knockdown
-            camPos = camBlend >= 1f ? pos : Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k); camLook = Vector3.Lerp(camLook, look, Time.unscaledDeltaTime * (Engine.F[0].Down ? Mathf.Min(k, 6f) : k));
+            bool rising = Engine.F[0].Rising && camBlend >= 1f; var gaze = camLook - camPos;
+            camPos = camBlend >= 1f ? pos : Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k);
+            camLook = rising ? camPos + Vector3.Slerp(gaze, look - camPos, Time.unscaledDeltaTime * 6f)   // the gaze rides up with your head, or it lags behind and tips over him
+                : Vector3.Lerp(camLook, look, Time.unscaledDeltaTime * (Engine.F[0].Down ? Mathf.Min(k, 6f) : k));
             cam.transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(camLook - camPos, Vector3.up));   // aimed from where the lens is, so a swing keeps its subject
             referee.Tick(Engine, views[0], views[1], camPos, Time.deltaTime);   // after the lens has moved: he must know which side not to stand on
             cam.nearClipPlane = 0.05f; cam.fieldOfView = Mathf.Lerp(48f, 68f, camBlend);

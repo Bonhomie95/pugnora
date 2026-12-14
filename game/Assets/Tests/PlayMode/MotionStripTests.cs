@@ -89,6 +89,13 @@ public class MotionStripTests
         Assert.Greater(lensRoom, 0.17f, "their glove went through the lens");
         yield return Floor(1); e.F[1].GetUpAt = 4.5f;
         yield return Strip("fp_down", 16, 0.4f, null, null);
+        // your own get-up: he steps round in close to look you over, and his face stays in your picture, under the health bars
+        Begin(); fight.Cam = CamMode.FirstPerson; yield return Run(0.8f);
+        e.F[0].X = e.F[0].Z = -0.3f; e.F[1].X = e.F[1].Z = 0.3f; yield return Run(1f);
+        yield return Floor(0); e.F[0].GetUpAt = 6f;
+        seen = unseen = 0; Camera.main.aspect = 2.17f;
+        yield return Strip("fp_rise", 24, 0.4f, t => { if (t >= 0.7f) LookForHim(); }, null);
+        SawHim("getting up");
         fight.Cam = CamMode.ThirdPerson;
         Debug.Log($"EYES standing in first person the lens got {eyeFar:0.00} m from the head, sideways");
         Assert.Less(eyeFar, 0.2f, "the lens left your head, where your own neck is open to it");
@@ -146,16 +153,11 @@ public class MotionStripTests
             if (mine) { e.F[0].X = e.F[0].Z = -0.3f; e.F[1].X = e.F[1].Z = 0.3f; yield return Run(1f); }   // their neutral corner is now square off to one side
             yield return Floor(victim);
             e.F[victim].GetUpAt = 20f;
-            int framed = 0, lost = 0;
+            seen = unseen = 0;
             if (mine) Camera.main.aspect = 2.17f;
-            yield return Strip("ref_count_" + tag, 8, 0.45f, t =>
-            {
-                if (!mine || t < 0.7f) return;   // your eyes take a moment to find him
-                var head = Camera.main.WorldToViewportPoint(RefHead());
-                if (head.z > 0 && head.x > 0.15f && head.x < 0.85f && head.y > 0.2f && head.y < 0.82f) framed++; else lost++;
-            }, null);
-            if (mine) { Camera.main.ResetAspect(); Debug.Log($"COUNT from the canvas: his head in the picture for {framed} frames, out of it for {lost}"); Assert.AreEqual(0, lost, "you lost sight of the man counting over you"); }
-            while (e.Phase == Phase.Counting && e.F[victim].DownCount < 8.6f) yield return Run(0.1f);
+            yield return Strip("ref_count_" + tag, 8, 0.45f, t => { if (mine && t >= 0.7f) LookForHim(); }, null);
+            while (e.Phase == Phase.Counting && e.F[victim].DownCount < 8.6f) { yield return Run(0.1f); if (mine) LookForHim(); }
+            if (mine) SawHim("counted out");
             yield return Strip("ref_ko_" + tag, 8, 0.45f, null, null);
             Assert.AreEqual(Phase.Over, e.Phase, "counted out");
         }
@@ -192,6 +194,21 @@ public class MotionStripTests
 
     Transform Ref() => GameObject.Find("Referee").transform;
     Vector3 RefHead() { foreach (var tr in Ref().GetComponentsInChildren<Transform>()) if (tr.name == "Head") return tr.position + Vector3.up * 0.1f; return default; }
+
+    int seen, unseen;
+    void LookForHim()
+    {
+        if (!e.F[0].Down) return;
+        var face = Camera.main.WorldToViewportPoint(RefHead()); var crown = Camera.main.WorldToViewportPoint(RefHead() + Vector3.up * 0.1f);
+        if (face.z > 0 && face.x > 0.15f && face.x < 0.85f && face.y > 0.2f && crown.y < 0.87f) seen++; else unseen++;   // the health bars hang down to 0.87
+    }
+    void SawHim(string when)
+    {
+        Camera.main.ResetAspect();
+        Debug.Log($"COUNT from the canvas, {when}: his head clear in the picture for {seen} frames, hidden for {unseen}");
+        Assert.Greater(seen, 30, when + ": the count was never watched");
+        Assert.AreEqual(0, unseen, when + ": you lost sight of the man counting over you");
+    }
 
     void WatchReferee()
     {
