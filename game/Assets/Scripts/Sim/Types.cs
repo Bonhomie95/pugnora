@@ -6,7 +6,7 @@ namespace Pugnora.Sim
 {
     public enum Style { Boxer, Swarmer, Puncher, Counter }
     public enum Phase { Fighting, Counting, Break, Over }
-    public enum FightEventType { RoundStart, Thrown, Hit, Blocked, Evaded, Parried, Whiff, Knockdown, CountTick, GotUp, Cut, RoundEnd, FightEnd, Rising }
+    public enum FightEventType { RoundStart, Thrown, Hit, Blocked, Evaded, Parried, Whiff, Knockdown, CountTick, GotUp, Cut, RoundEnd, FightEnd, Rising, ClinchStart, ClinchBreak }
     public enum Corner { Water, Ice, Cutman }
     public enum Method { None, KO, TKO, UD, SD, MD, Draw }
 

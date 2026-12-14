@@ -12,8 +12,8 @@ namespace Pugnora.Game
         bool quitConfirm; Look hudMe, hudFoe;
         public static bool Warnings = true;
 
-        static readonly string[] PadNames = { "GUARD", "DODGE", "DODGE", "DUCK", "JAB", "CROSS", "L HOOK", "R HOOK", "UPPER" };
-        static readonly Icon[] PadIcons = { Icon.Shield, Icon.Left, Icon.Right, Icon.Down, Icon.Glove, Icon.Glove, Icon.Glove, Icon.Glove, Icon.Glove };
+        static readonly string[] PadNames = { "GUARD", "DODGE", "DODGE", "DUCK", "JAB", "CROSS", "L HOOK", "R HOOK", "UPPER", "CLINCH" };
+        static readonly Icon[] PadIcons = { Icon.Shield, Icon.Left, Icon.Right, Icon.Down, Icon.Glove, Icon.Glove, Icon.Glove, Icon.Glove, Icon.Glove, Icon.Clinch };
 
         void TrackBars()
         {
@@ -85,7 +85,8 @@ namespace Pugnora.Game
             if (PlayerPrefs.GetInt("tutorial", 0) != 0 || e.Phase != Phase.Fighting || e.Round != 1) return;
             string tip = e.RoundTime < 9f ? "Left thumb: drag to move.   Right side: TAP where you want to punch, head or body."
                 : e.RoundTime < 18f ? "Swipe sideways to hook, up to uppercut, down to duck.   HOLD the shield to guard."
-                : e.RoundTime < 27f ? "A red ring means a punch is coming: dodge, duck or block before it closes." : null;
+                : e.RoundTime < 27f ? "A red ring means a punch is coming: dodge, duck or block before it closes."
+                : e.RoundTime < 36f ? "Chest to chest, CLINCH appears: hold on when you're hurt or out of breath." : null;
             if (tip == null) { PlayerPrefs.SetInt("tutorial", 1); return; }
             var box = new Rect(268, 652, Mathf.Max(320, W - 268 - 448), 52);   // between the stick and the pads
             Ui.Card(box, new Color(0.03f, 0.04f, 0.09f, 0.7f));
@@ -168,9 +169,11 @@ namespace Pugnora.Game
             Ui.Disc(knob, R * 0.4f, new Color(1f, 0.79f, 0.3f, input.StickActive ? 0.95f : 0.5f));
             if (!input.StickActive) Ui.Text(new Rect(origin.x - 60, origin.y - 12, 120, 24), "MOVE", 16, Ui.Ink, bold: true);
 
-            var pads = PlayerInput.Pads(); int n = input.Scheme == Scheme.Buttons ? pads.Length : 4;
-            for (int i = 0; i < n; i++)
+            var pads = PlayerInput.Pads(); int n = input.Scheme == Scheme.Buttons ? 9 : 4;
+            bool close = e.CanClinch(0);   // the clinch button only shows when it can be used
+            for (int i = 0; i < pads.Length; i++)
             {
+                if (i >= n && !(i == 9 && close)) continue;
                 var g = ToGui(pads[i]); var c = g.center; float r = g.width / 2;
                 bool held = i == 0 && input.GuardHeld, hot = Time.unscaledTime - input.PadHit[i] < 0.16f;
                 bool ready = i < 1 || i > 3 || e.CanDodge(0);

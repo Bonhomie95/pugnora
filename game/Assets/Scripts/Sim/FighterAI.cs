@@ -8,7 +8,7 @@ namespace Pugnora.Sim
     {
         readonly FightEngine e; readonly int me; readonly Random rng;
         float skill; public float Skill { get => skill; set => skill = Math.Max(0f, Math.Min(1f, value)); }
-        float thinkIn, comboGap, guardIn, moveIn; int footwork, side = 1; int comboIdx, lastSeen = -1, corneredRound; Intent[] combo; bool comboBody, willReact, willParry;
+        float thinkIn, comboGap, guardIn, moveIn, holdIn; bool hold; int footwork, side = 1; int comboIdx, lastSeen = -1, corneredRound; Intent[] combo; bool comboBody, willReact, willParry;
 
         public FighterAI(FightEngine engine, int who, float skill, int seed)
         {
@@ -29,7 +29,13 @@ namespace Pugnora.Sim
             var style = f.Stats.Style;
             bool versusHuman = e.F[1 - me].Human;
             if (versusHuman) { f.Tell = 0.42f - 0.22f * skill; f.Sting = Math.Min(1f, 0.5f + skill); }   // a human has to see it coming, and survive learning
+            // hurt or out of breath: now and then decide to grab hold, and stop throwing until it is done
+            holdIn -= dt;
+            if (f.Daze <= 45f && f.Stamina >= 4f) hold = false;
+            else if (holdIn <= 0) { holdIn = 0.8f; hold = R() < 0.1 + 0.4 * skill; }
+            bool holding = hold && e.Time >= f.ClinchReadyAt && e.Gap < 1.6f;
             Footwork(dt, f, style);
+            if (holding) { combo = null; if (e.CanClinch(me)) { e.Act(me, Intent.Clinch); hold = false; return; } }
 
             // guard discipline: weak fighters leave it down for long stretches
             guardIn -= dt;
@@ -59,7 +65,7 @@ namespace Pugnora.Sim
             }
 
             thinkIn -= dt; comboGap -= dt;
-            if (!e.CanAct(me)) return;
+            if (holding || !e.CanAct(me)) return;
             if (versusHuman && e.Round == 1 && e.RoundTime < 8f * (1f - skill)) return;   // let them find the controls first
 
             if (e.Time < f.CounterUntil && R() < dt * (3f + 22f * skill))
@@ -78,7 +84,7 @@ namespace Pugnora.Sim
             if (versusHuman) thinkIn *= 1f + Math.Max(0f, 0.55f - skill);
 
             if (f.Stamina < 8f + 22f * skill && R() < 0.3 + 0.6 * skill)   // skilled fighters manage the tank
-            { if (!(e.Distance < 0.45f && R() < 0.3 && e.Act(me, Intent.Clinch))) { footwork = 2; moveIn = 1.2f; } return; }
+            { footwork = 2; moveIn = 1.2f; return; }
 
             bool misjudge = R() > 0.45 + 0.55 * skill;                        // unskilled fighters punch from too far
             if (e.Gap > FightEngine.ReachMetres(Intent.Jab) + (misjudge ? 0.35f : 0f)) { footwork = 1; moveIn = 0.4f; return; }
@@ -116,6 +122,7 @@ namespace Pugnora.Sim
             var own = Intent.None; foreach (var fl in e.Flights) if (fl.Who == me) own = fl.Intent;   // don't step away from your own punch
             var next = combo != null && comboIdx < combo.Length ? combo[comboIdx] : own;
             if (next != Intent.None) { adv = gap > FightEngine.ReachMetres(next) - 0.1f ? 1f : 0f; str = side * 0.4f; }   // feet follow the hands
+            else if (hold && e.Time >= f.ClinchReadyAt && gap < 1.6f) { adv = 1f; str = 0; }   // walking in to hold
             else if (f.Daze > 55f) { adv = -0.7f; str = side; }
             else if (gap > want + 0.45f) { adv = 1f; str = side * 0.35f; }
             else if (footwork == 0) { str = side; adv = gap > want ? 0.4f : gap < want - 0.2f ? -0.4f : 0f; }

@@ -23,7 +23,7 @@ namespace Pugnora.Sim
 
         readonly Random rng;
         int flightId;
-        int downWho = -1;
+        int downWho = -1, holder = -1;   // who started the clinch now running
 
         public FightEngine(Fighter a, Fighter b, FightConfig cfg)
         {
@@ -126,6 +126,9 @@ namespace Pugnora.Sim
         public static float ReachMetres(Intent i) => MinGap + Reach(i) * Span;
         static float Lunge(Intent i) => i == Intent.Jab ? .55f : i == Intent.Cross ? .5f : IsHook(i) ? .4f : .3f;
 
+        public const float ClinchRange = 0.5f, ClinchSeconds = 2.4f;   // range in reach units
+        public bool CanClinch(int who) => CanAct(who) && holder < 0 && !F[1 - who].Down && Time >= F[who].ClinchReadyAt && Distance <= ClinchRange;
+
         public bool CanAct(int who)
         {
             var f = F[who];
@@ -213,10 +216,11 @@ namespace Pugnora.Sim
                     f.Dash = intent == Intent.StepIn ? 0.4f : -0.4f; f.DashRate = 3f;
                     return true;
                 case Intent.Clinch:
-                    if (Distance > 0.45f || Time < f.ClinchReadyAt) return false;
-                    f.ClinchReadyAt = Time + 9f; Distance = 0.1f;
-                    F[0].ClinchUntil = F[1].ClinchUntil = Time + 1.2f;
-                    Flights.Clear();
+                    if (!CanClinch(who)) return false;
+                    holder = who; f.ClinchReadyAt = Time + (f.Human ? 10f : 18f); Distance = 0f;
+                    F[0].ClinchUntil = F[1].ClinchUntil = Time + ClinchSeconds;
+                    foreach (var x in F) { x.Dash = 0; x.GuardDroppedAt = Time; }
+                    Flights.Clear(); Emit(FightEventType.ClinchStart, who);
                     return true;
                 case Intent.Block:
                     SetGuard(who, true); return true;
@@ -250,7 +254,7 @@ namespace Pugnora.Sim
             {
                 var f = F[i];
                 float regen = (4f + f.Stats.Stamina * 0.08f);
-                if (Time < f.ClinchUntil) regen *= 1.5f;
+                if (Time < f.ClinchUntil) { }   // tied up: breath comes back as usual
                 else if (GuardActive(i)) { regen *= 0.4f; f.Stamina = Math.Max(0, f.Stamina - 0.6f * dt); }
                 else if (Time < f.RecoverUntil) regen *= 0.6f;
                 f.Stamina = Math.Min(f.Wind, f.Stamina + regen * 0.35f * dt);
@@ -258,6 +262,7 @@ namespace Pugnora.Sim
                 Move(i, dt);
             }
             Separate();
+            if (holder >= 0) Hold(dt);
 
             for (int k = Flights.Count - 1; k >= 0; k--)
             {
@@ -266,6 +271,16 @@ namespace Pugnora.Sim
                 if (fl.Remaining <= 0) { Flights.RemoveAt(k); Resolve(fl); if (Phase != Phase.Fighting) break; }
             }
             if (Phase == Phase.Fighting && RoundTime >= Config.RoundSeconds) EndRound();
+        }
+
+        /// Holding on clears the head of whoever grabbed; then the referee pulls them apart, both stepping back.
+        void Hold(float dt)
+        {
+            var h = F[holder];
+            h.Daze = Math.Max(0, h.Daze - 3f * dt);
+            if (Time < h.ClinchUntil) return;
+            foreach (var f in F) { f.Dash = -0.8f * Span * 0.5f; f.DashRate = 1.1f; f.RecoverUntil = Math.Max(f.RecoverUntil, Time + 0.35f); }
+            Emit(FightEventType.ClinchBreak, holder); holder = -1;
         }
 
         void Resolve(Flight fl)
@@ -385,7 +400,7 @@ namespace Pugnora.Sim
 
         void StartRound()
         {
-            Round++; RoundTime = 0; Phase = Phase.Fighting; Flights.Clear(); PlaceCentre();
+            Round++; RoundTime = 0; Phase = Phase.Fighting; Flights.Clear(); PlaceCentre(); holder = -1; F[0].ClinchUntil = F[1].ClinchUntil = 0;
             foreach (var f in F) { f.RoundLanded = f.RoundThrown = 0; f.RoundDamage = 0; f.KnockdownsRound = 0; f.Down = f.Rising = false; }
             Emit(FightEventType.RoundStart, 0, Intent.None, Round);
         }

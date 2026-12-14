@@ -223,6 +223,25 @@ public class MechanicTests
         Assert.IsFalse(e.Act(0, Intent.Clinch));
     }
 
+    [Test] public void ClinchHoldsThenBreaksApart()
+    {
+        var e = New(); e.Distance = 0.3f; e.F[0].Daze = 70; e.F[0].LastHitAt = e.Time;
+        Assert.IsTrue(e.Act(0, Intent.Clinch));
+        Assert.IsFalse(e.Act(0, Intent.Jab)); Assert.IsFalse(e.Act(1, Intent.Cross)); Assert.IsFalse(e.Act(1, Intent.Clinch));
+        var apart = New(); apart.F[0].Daze = 70; apart.F[0].LastHitAt = apart.Time; Run(apart, 2f);
+        Run(e, 2f); Assert.Less(e.Gap, 0.8f); Assert.Less(e.F[0].Daze, apart.F[0].Daze - 4f, "holding on clears the head faster than standing off");
+        Run(e, 1f);
+        Assert.IsTrue(e.Events.Exists(x => x.Type == FightEventType.ClinchStart) && e.Events.Exists(x => x.Type == FightEventType.ClinchBreak));
+        Assert.Greater(e.Gap, 1.3f, "pulled apart"); Assert.IsTrue(e.CanAct(0));
+    }
+
+    [Test] public void AHurtComputerGrabsHold()
+    {
+        var e = New(); e.Distance = 0.3f; var ai = new FighterAI(e, 1, 0.8f, 3); bool held = false;
+        for (int i = 0; i < 300 && !held; i++) { e.F[1].Daze = 80; e.Distance = 0.3f; ai.Update(0.02f); e.Update(0.02f); held = e.Events.Exists(x => x.Type == FightEventType.ClinchStart && x.Who == 1); }
+        Assert.IsTrue(held);
+    }
+
     [Test] public void CornerWorksOncePerBreak()
     {
         var e = New(new FightConfig { Seed = 5, RoundSeconds = 1f }); Run(e, 1.1f); e.F[0].Health = 50;

@@ -99,7 +99,7 @@ namespace Pugnora.Game
             else if (mode == Mode.Floor) Root.position = fallSpot + fallShift * Ease(fallT / 0.7f);   // a downed fighter does not drift or turn
             else
             {
-                var goal = enginePos + kick + facing * (0.14f * hold);
+                var goal = enginePos + kick + facing * (0.07f * hold);   // chest to chest without passing through each other
                 var gap = goal - Root.position;
                 Root.position = gap.magnitude > 0.7f ? Root.position + gap.normalized * Mathf.Min(gap.magnitude, 2.2f * dt) : Vector3.Lerp(Root.position, goal, dt * 14f);   // walk, don't teleport
                 var look = mode == Mode.Walk && velocity.sqrMagnitude > 0.2f ? new Vector3(velocity.x, 0, velocity.z) : facing;
@@ -246,7 +246,7 @@ namespace Pugnora.Game
             rig.ResetPose();
             hips.position = Root.TransformPoint(hipLocal);
             rig.Turn("Hips", down * 8f, yaw * 0.6f, -slip * 7f);
-            rig.Turn("Spine", Mathf.Lerp(11f + down * 30f + fold * 26f + heave * 2.5f + strike * (swing.body && swing.on ? 22f : 6f), 25f + struggle * 3f, hold), yaw, Mathf.Lerp(-slip * 24f + (hurt ? Mathf.Sin(t * 2.3f) * 8f : 0f), -9f + struggle * 2f, hold));
+            rig.Turn("Spine", Mathf.Lerp(11f + down * 30f + fold * 26f + heave * 2.5f + strike * (swing.body && swing.on ? 22f : 6f), 21f + struggle * 3f, hold), yaw, Mathf.Lerp(-slip * 24f + (hurt ? Mathf.Sin(t * 2.3f) * 8f : 0f), -9f + struggle * 2f, hold));
             rig.Turn("Head", 6f + snap.x + down * 4f + fold * 8f + strike * 6f + (hurt ? -8f : 0f) - hold * 2f, yaw * 0.15f - hold * 14f, -slip * 12f + snap.y);
 
             // ---- legs ----
@@ -296,9 +296,9 @@ namespace Pugnora.Game
                     }
                 }
                 if (hold > 0.01f)
-                {   // wrapped round the other fighter's back and arms
-                    var wrap = foe.ChestPoint + right * side * 0.2f + fwd * 0.1f + up * (s == 0 ? 0.03f : -0.09f) + right * struggle * 0.02f;
-                    goal = Vector3.Lerp(goal, wrap, hold); pole = Vector3.Lerp(pole, new Vector3(side, 0.05f, 0), hold);
+                {   // wrapped round the other fighter: one arm over theirs, one under, gloves at their back, elbows out and bent
+                    var wrap = foe.ChestPoint + right * side * 0.15f + fwd * 0.04f + up * (s == 0 ? 0.08f : -0.17f) + right * struggle * 0.02f;
+                    goal = Vector3.Lerp(goal, wrap, hold); pole = Vector3.Lerp(pole, new Vector3(side, s == 0 ? 0.15f : -0.45f, -0.25f), hold);
                 }
                 rig.Arm(s, goal, pole);
             }

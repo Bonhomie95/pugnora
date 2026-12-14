@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Pugnora.Game
 {
-    public enum Icon { Shield, Left, Right, Down, Glove, Pause, Eye, Burst }
+    public enum Icon { Shield, Left, Right, Down, Glove, Pause, Eye, Burst, Clinch }
 
     /// The theme for IMGUI: gradient glass and gold, soft shadows, slanted bars. Laid out on a 720-high canvas inside the safe area.
     /// Shapes are drawn once at device resolution and cached.
@@ -218,6 +218,7 @@ namespace Pugnora.Game
             { Icon.Glove, new[] { P(.3f,.08f, .62f,.06f, .82f,.18f, .88f,.42f, .78f,.66f, .32f,.68f, .26f,.56f, .12f,.5f, .12f,.34f, .24f,.3f, .22f,.2f), P(.33f,.74f, .76f,.74f, .76f,.94f, .33f,.94f) } },
             { Icon.Pause, new[] { P(.22f,.12f, .42f,.12f, .42f,.88f, .22f,.88f), P(.58f,.12f, .78f,.12f, .78f,.88f, .58f,.88f) } },
             { Icon.Eye, new[] { P(.04f,.5f, .26f,.28f, .5f,.2f, .74f,.28f, .96f,.5f, .74f,.72f, .5f,.8f, .26f,.72f), P(.5f,.36f, .64f,.5f, .5f,.64f, .36f,.5f) } },
+            { Icon.Clinch, new[] { P(.06f,.2f, .7f,.2f, .86f,.36f, .86f,.55f, .72f,.55f, .72f,.42f, .64f,.34f, .06f,.34f), P(.94f,.8f, .3f,.8f, .14f,.64f, .14f,.45f, .28f,.45f, .28f,.58f, .36f,.66f, .94f,.66f) } },
             { Icon.Burst, new[] { P(.5f,0, .6f,.3f, .9f,.14f, .74f,.42f, 1,.55f, .7f,.62f, .8f,.95f, .55f,.74f, .36f,1, .34f,.7f, .04f,.76f, .24f,.52f, 0,.3f, .34f,.34f, .24f,.04f) } },
         };
         static Vector2[] P(params float[] v) { var r = new Vector2[v.Length / 2]; for (int i = 0; i < r.Length; i++) r[i] = new Vector2(v[i * 2], v[i * 2 + 1]); return r; }

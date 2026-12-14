@@ -23,7 +23,7 @@ namespace Pugnora.Game
         public bool GuardHeld;
         public Vector2 AimOffset;                               // -1..1 from the middle of the targeted zone
         public Vector2 TapAt; public float TapTime = -9f; public bool TapBody;
-        public readonly float[] PadHit = new float[9];          // last press time per pad, for the flash
+        public readonly float[] PadHit = new float[10];         // last press time per pad, for the flash
 
         enum Role { Stick, Guard, Pad, Strike }
         struct Track { public Role role; public Vector2 start; public float t0; public int pad; public bool fired; }
@@ -37,7 +37,7 @@ namespace Pugnora.Game
         public static float StickRadius => Screen.height * 0.13f;
         public static Vector2 StickHome { get { var a = Screen.safeArea; float h = Screen.height; return new Vector2(a.x + h * 0.22f, a.y + h * 0.23f); } }
 
-        /// 0 guard, 1 dodge left, 2 dodge right, 3 duck; then (Buttons scheme) 4 jab, 5 cross, 6 left hook, 7 right hook, 8 uppercut.
+        /// 0 guard, 1 dodge left, 2 dodge right, 3 duck; then (Buttons scheme) 4 jab, 5 cross, 6 left hook, 7 right hook, 8 uppercut; 9 clinch, offered in close.
         public static Rect[] Pads()
         {
             var a = Screen.safeArea; float h = Screen.height, m = h * 0.035f, R = h * 0.11f, r = h * 0.078f, p = h * 0.072f;
@@ -48,8 +48,10 @@ namespace Pugnora.Game
             float colA = a.xMax - m - p, colB = colA - p * 2f - m * 0.5f;
             return new[] { Circle(guard, R), Circle(slipL, r), Circle(slipR, r), Circle(duck, r),
                 Circle(new Vector2(colA, a.y + h * 0.30f), p), Circle(new Vector2(colA, a.y + h * 0.465f), p),
-                Circle(new Vector2(colB, a.y + h * 0.545f), p), Circle(new Vector2(colA, a.y + h * 0.63f), p), Circle(new Vector2(colB, a.y + h * 0.71f), p) };
+                Circle(new Vector2(colB, a.y + h * 0.545f), p), Circle(new Vector2(colA, a.y + h * 0.63f), p), Circle(new Vector2(colB, a.y + h * 0.71f), p),
+                Circle(new Vector2(slipL.x, duck.y), r) };
         }
+        static bool Near(Rect pad, Vector2 pos) => (pos - pad.center).sqrMagnitude <= pad.width * pad.width * 0.3f;   // a slightly generous circle
         static Rect Circle(Vector2 c, float radius) => new Rect(c.x - radius, c.y - radius, radius * 2, radius * 2);
 
         public void Reset() { tracks.Clear(); StickActive = false; StickValue = Vector2.zero; GuardHeld = false; TapTime = -9f; queued = Intent.None; }
@@ -108,10 +110,11 @@ namespace Pugnora.Game
         {
             foreach (var r in HudRects) if (r.Contains(pos)) return;
             var tr = new Track { start = pos, t0 = Time.unscaledTime, pad = -1, role = Role.Strike };
-            int count = Scheme == Scheme.Buttons ? pads.Length : 4;
+            if (e.CanClinch(0) && Near(pads[9], pos)) { PadHit[9] = Time.unscaledTime; e.Act(0, Intent.Clinch); return; }
+            int count = Scheme == Scheme.Buttons ? 9 : 4;
             for (int i = 0; i < count; i++)
             {
-                if (((pos - pads[i].center).sqrMagnitude) > pads[i].width * pads[i].width * 0.3f) continue;   // a slightly generous circle
+                if (!Near(pads[i], pos)) continue;
                 tr.pad = i; PadHit[i] = Time.unscaledTime;
                 if (i == 0) tr.role = Role.Guard;
                 else if (i < 4) { Do(e, i == 1 ? Intent.SlipLeft : i == 2 ? Intent.SlipRight : Intent.Duck); return; }

@@ -42,6 +42,12 @@ public class MotionStripTests
             yield return Run(0.6f); e.Distance = 0.55f; yield return Run(0.3f);
         }
 
+        // holding on, then pulled apart
+        e.Distance = 0.3f; yield return Run(0.4f);
+        Assert.IsTrue(e.Act(0, Intent.Clinch), "clinch");
+        yield return Strip("clinch", 12, 0.25f, null, Quarter);
+        Report("clinch");
+
         // knocked down, counted, up again: the foe goes down first, watched wide, then the player, watched close
         foreach (int victim in new[] { 1, 0 })
         {
@@ -86,6 +92,7 @@ public class MotionStripTests
 
     Vector3 Across() { var line = GameObject.Find("Foe").transform.position - GameObject.Find("Player").transform.position; line.y = 0; return Vector3.Cross(Vector3.up, line.normalized); }
     void Side() { var mid = Mid(); cam.fieldOfView = 36; cam.transform.position = mid + Across() * 3.3f + Vector3.up * 1.45f; cam.transform.LookAt(mid + Vector3.up * 0.9f); }
+    void Quarter() { var mid = Mid(); var along = Vector3.Cross(Across(), Vector3.up); cam.fieldOfView = 36; cam.transform.position = mid + (Across() + along * 0.75f).normalized * 2.5f + Vector3.up * 2.35f; cam.transform.LookAt(mid + Vector3.up * 1.15f); }
     void Wide() { cam.fieldOfView = 46; cam.transform.position = new Vector3(0, 2.7f, -5.4f); cam.transform.LookAt(new Vector3(0, 0.6f, 0)); }
     void Close(int who, Vector3 across) { var h = View(who, "Hips").position; h.y = 0; cam.fieldOfView = 40; cam.transform.position = h + across * 2.7f + Vector3.up * 1.6f; cam.transform.LookAt(h + Vector3.up * 0.55f); }
     Vector3 Mid() => (GameObject.Find("Player").transform.position + GameObject.Find("Foe").transform.position) * 0.5f;

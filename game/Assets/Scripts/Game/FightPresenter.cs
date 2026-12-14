@@ -121,6 +121,8 @@ namespace Pugnora.Game
                 case FightEventType.Rising: views[e.Who].OnRise(e.Value); break;
                 case FightEventType.GotUp: CountShown = -1; SetBanner("BOX!", 0.8f); break;
                 case FightEventType.RoundStart: CountShown = -1; views[0].Snap(); views[1].Snap(); if (e.Value > 1) { SetBanner("ROUND " + (int)e.Value, 1.5f); Sfx.Play("bell"); } break;
+                case FightEventType.ClinchStart: SetBanner("CLINCH", 0.8f); Sfx.Play("block", 0.8f, 0.7f); break;
+                case FightEventType.ClinchBreak: SetBanner("BREAK!", 0.8f); break;
                 case FightEventType.RoundEnd: Sfx.Play("bell"); SetBanner("END OF ROUND", 1.5f); break;
                 case FightEventType.FightEnd: if (e.Who >= 0) views[e.Who].Victory(); Sfx.Play("bell"); Sfx.CrowdLevel(0.7f); CountShown = -1; break;
             }
