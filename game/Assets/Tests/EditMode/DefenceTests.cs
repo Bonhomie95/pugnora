@@ -55,6 +55,18 @@ public class DefenceTests
         Assert.Less(hit / (float)thrown, 0.15f);
     }
 
+    [Test] public void AFighterWhoOnlyShellsUpLosesOnPoints()
+    {
+        for (int s = 0; s < 20; s++)
+        {
+            var e = new FightEngine(new Fighter { Name = "you", Stats = FighterStats.Uniform(55), Human = true },
+                                    new Fighter { Name = "cpu", Stats = FighterStats.Uniform(60) }, new FightConfig { Rounds = 1, RoundSeconds = 60f, Seed = s });
+            var ai = new FighterAI(e, 1, 0.3f, s + 3);
+            for (int i = 0; i < 4000 && e.Phase != Phase.Over; i++) { ai.Update(0.02f); e.SetGuard(0, true); e.Update(0.02f); }
+            Assert.AreEqual(1, e.Result.Winner, "seed " + s);
+        }
+    }
+
     [Test] public void HoldingGuardStopsMostDamage()
     {
         var idle = Many(false, false); var g = Many(false, true);

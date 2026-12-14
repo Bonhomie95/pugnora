@@ -402,14 +402,15 @@ namespace Pugnora.Sim
         void ScoreRound()
         {
             var card = new int[6];
-            float m0 = F[0].RoundDamage + 0.5f * F[0].RoundLanded, m1 = F[1].RoundDamage + 0.5f * F[1].RoundLanded;
+            // clean punches decide a round; when neither lands, the fighter doing the work takes it, so shelling up never wins
+            float m0 = F[0].RoundDamage + 0.5f * F[0].RoundLanded + 0.02f * F[0].RoundThrown, m1 = F[1].RoundDamage + 0.5f * F[1].RoundLanded + 0.02f * F[1].RoundThrown;
             for (int j = 0; j < 3; j++)
             {
                 float d = (m0 - m1) / Math.Max(m0 + m1, 1f) + ((float)rng.NextDouble() - 0.5f) * 0.3f;
                 int s0 = 10, s1 = 10;
                 if (Math.Abs(d) >= 0.04f || F[0].KnockdownsRound + F[1].KnockdownsRound > 0 || rng.NextDouble() < 0.5)
                 {
-                    int loser = Math.Abs(d) > 0.6f ? 8 : 9;
+                    int loser = Math.Abs(d) > 0.6f && Math.Abs(F[0].RoundDamage - F[1].RoundDamage) > 25f ? 8 : 9;   // 10-8 needs real punishment
                     if (d >= 0) s1 = loser; else s0 = loser;
                 }
                 s0 -= F[0].KnockdownsRound; s1 -= F[1].KnockdownsRound;
