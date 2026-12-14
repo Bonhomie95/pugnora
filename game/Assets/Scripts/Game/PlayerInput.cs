@@ -8,122 +8,189 @@ namespace Pugnora.Game
     public enum Scheme { Swipe, Buttons, Tactical }
 
     /// Turns touches/mouse/keyboard into engine actions. Screen coords are bottom-left origin.
+    /// Left side: a move stick. Bottom right: guard, dodge, duck. Everywhere else on the right: punch where you touch.
     public sealed class PlayerInput
     {
         public Scheme Scheme = Scheme.Swipe;
-        public bool AimBody;
-        /// HEAD/BODY toggle, shared by every scheme (screen coords).
-        public static Rect AimRect()
-        {
-            var a = Screen.safeArea; float s = Screen.height * 0.17f, m = Screen.height * 0.03f;
-            return new Rect(a.xMax - m - s * 1.3f, Screen.height * 0.6f, s * 1.3f, s * 0.6f);
-        }
-        void Punch(FightEngine e, Intent i, float power) => e.Act(0, i, power, AimBody || Input.GetKey(KeyCode.LeftShift));
-        struct Track { public Vector2 start, cur; public float t0; public bool left, fired; }
-        readonly Dictionary<int, Track> tracks = new Dictionary<int, Track>();
-        bool guardHeld; int tacticalCombo;
 
-        public static Rect[] ButtonRects(float w, float h)
-        {   // 0 guard,1 slipL,2 slipR,3 stepIn,4 stepOut | 5 jab,6 cross,7 hookL,8 hookR,9 uppercut (bottom-left origin)
-            float s = h * 0.17f, m = h * 0.03f; var r = new Rect[10];
-            r[0] = new Rect(m, m, s * 1.3f, s); r[1] = new Rect(m, m * 2 + s, s * 0.62f, s * 0.8f); r[2] = new Rect(m + s * 0.68f, m * 2 + s, s * 0.62f, s * 0.8f);
-            r[3] = new Rect(m + s * 1.4f, m, s * 0.9f, s * 0.9f); r[4] = new Rect(m + s * 1.4f, m * 2 + s, s * 0.9f, s * 0.8f);
-            r[5] = new Rect(w - m - s * 2.4f, m, s, s); r[6] = new Rect(w - m - s * 1.3f, m, s, s);
-            r[7] = new Rect(w - m - s * 2.4f, m * 2 + s, s, s); r[8] = new Rect(w - m - s * 1.3f, m * 2 + s, s, s);
-            r[9] = new Rect(w - m - s * 1.85f, m * 3 + s * 2, s, s);
-            var safe = Screen.safeArea;
-            for (int i = 0; i < r.Length; i++) r[i].x += i < 5 ? safe.x : -(w - safe.xMax);
-            return r;
+        // fed by the presenter / HUD
+        public Vector2 FoeHead, FoeChest;                       // where the opponent is on screen
+        public Vector2 UpAxis = Vector2.up, RightAxis = Vector2.right;   // stick directions as (strafe, advance), from the camera
+        public readonly List<Rect> HudRects = new List<Rect>(); // touches here belong to HUD buttons
+
+        // read by the HUD and the presenter
+        public bool StickActive; public Vector2 StickOrigin, StickValue;
+        public bool GuardHeld;
+        public Vector2 AimOffset;                               // -1..1 from the middle of the targeted zone
+        public Vector2 TapAt; public float TapTime = -9f; public bool TapBody;
+        public readonly float[] PadHit = new float[9];          // last press time per pad, for the flash
+
+        enum Role { Stick, Guard, Pad, Strike }
+        struct Track { public Role role; public Vector2 start; public float t0; public int pad; public bool fired; }
+        readonly Dictionary<int, Track> tracks = new Dictionary<int, Track>();
+        readonly List<(int id, Vector2 pos, int ph)> ptrs = new List<(int, Vector2, int)>();
+        readonly HashSet<int> seen = new HashSet<int>(); readonly List<int> gone = new List<int>();
+        int combo;
+        Intent queued; float queuedPower, queuedAt; bool queuedBody;   // a press that arrived while you were still recovering
+        const float BufferSeconds = 0.4f;
+
+        public static float StickRadius => Screen.height * 0.13f;
+        public static Vector2 StickHome { get { var a = Screen.safeArea; float h = Screen.height; return new Vector2(a.x + h * 0.22f, a.y + h * 0.23f); } }
+
+        /// 0 guard, 1 dodge left, 2 dodge right, 3 duck; then (Buttons scheme) 4 jab, 5 cross, 6 left hook, 7 right hook, 8 uppercut.
+        public static Rect[] Pads()
+        {
+            var a = Screen.safeArea; float h = Screen.height, m = h * 0.035f, R = h * 0.11f, r = h * 0.078f, p = h * 0.072f;
+            var slipR = new Vector2(a.xMax - m - r, a.y + m + r);
+            var guard = new Vector2(slipR.x - r - m * 0.5f - R, a.y + m + R);
+            var slipL = new Vector2(guard.x - R - m * 0.5f - r, a.y + m + r);
+            var duck = new Vector2(guard.x, guard.y + R + m * 0.5f + r);
+            float colA = a.xMax - m - p, colB = colA - p * 2f - m * 0.5f;
+            return new[] { Circle(guard, R), Circle(slipL, r), Circle(slipR, r), Circle(duck, r),
+                Circle(new Vector2(colA, a.y + h * 0.30f), p), Circle(new Vector2(colA, a.y + h * 0.465f), p),
+                Circle(new Vector2(colB, a.y + h * 0.545f), p), Circle(new Vector2(colA, a.y + h * 0.63f), p), Circle(new Vector2(colB, a.y + h * 0.71f), p) };
         }
+        static Rect Circle(Vector2 c, float radius) => new Rect(c.x - radius, c.y - radius, radius * 2, radius * 2);
+
+        public void Reset() { tracks.Clear(); StickActive = false; StickValue = Vector2.zero; GuardHeld = false; TapTime = -9f; queued = Intent.None; }
 
         public void Tick(FightEngine e, bool uiBlocksInput)
         {
-            if (e.Phase == Phase.Counting && e.F[0].Down) { if (AnyTapDown()) e.Mash(0); return; }
-            if (e.Phase != Phase.Fighting) { e.SetGuard(0, false); return; }
-            KeyboardTick(e);
+            var me = e.F[0];
+            if (e.Phase == Phase.Counting && me.Down) { if (AnyTapDown()) e.Mash(0); Reset(); me.Advance = me.Strafe = 0; return; }
+            if (e.Phase != Phase.Fighting) { e.SetGuard(0, false); Reset(); me.Advance = me.Strafe = 0; return; }
+            bool keyGuard = false; Vector2 keys = Vector2.zero;
+            KeyboardTick(e, ref keys, ref keyGuard);
+            if (queued != Intent.None && (Time.unscaledTime - queuedAt > BufferSeconds || e.Act(0, queued, queuedPower, queuedBody))) queued = Intent.None;
             if (uiBlocksInput) return;
-            float W = Screen.width, H = Screen.height; bool g = guardHeld;
-            var ptrs = new List<(int id, Vector2 pos, int ph)>();
+
+            ptrs.Clear();
             if (Input.touchCount > 0) foreach (var t in Input.touches) ptrs.Add((t.fingerId, t.position, t.phase == TouchPhase.Began ? 0 : (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) ? 2 : 1));
             else { Vector2 p = Input.mousePosition; if (Input.GetMouseButtonDown(0)) ptrs.Add((-1, p, 0)); else if (Input.GetMouseButtonUp(0)) ptrs.Add((-1, p, 2)); else if (Input.GetMouseButton(0)) ptrs.Add((-1, p, 1)); }
 
-            bool leftHeld = false; var rects = ButtonRects(W, H);
+            float H = Screen.height; var pads = Pads(); bool guard = false; seen.Clear(); Vector2 stick = Vector2.zero; bool stickOn = false;
             foreach (var (id, pos, ph) in ptrs)
             {
-                if (ph == 0)
-                {
-                    if (pos.y > H * 0.82f) continue; // HUD strip
-                    if (AimRect().Contains(pos)) { AimBody = !AimBody; continue; }
-                    tracks[id] = new Track { start = pos, cur = pos, t0 = Time.time, left = pos.x < W * 0.5f };
-                    if (Scheme == Scheme.Buttons) ButtonPress(e, rects, pos);
-                    if (Scheme == Scheme.Tactical) { if (pos.x < W * 0.5f) e.Act(0, Random.value < 0.5f ? Intent.SlipLeft : Intent.SlipRight); else TacticalPunch(e); }
-                }
+                seen.Add(id);
+                if (ph == 0) Began(e, id, pos, pads);
                 if (!tracks.TryGetValue(id, out var tr)) continue;
-                tr.cur = pos;
-                if (Scheme == Scheme.Swipe)
+                var d = (pos - tr.start) / H;
+                switch (tr.role)
                 {
-                    var d = (pos - tr.start) / H; float age = Time.time - tr.t0;
-                    if (tr.left)
-                    {
-                        if (!tr.fired && d.magnitude > 0.05f)
-                        {
-                            tr.fired = true;
-                            if (Mathf.Abs(d.x) > Mathf.Abs(d.y)) e.Act(0, d.x < 0 ? Intent.SlipLeft : Intent.SlipRight);
-                            else e.Act(0, d.y > 0 ? Intent.StepIn : Intent.StepOut);
-                        }
-                        if (ph != 2 && !tr.fired) leftHeld = true;
-                    }
-                    else if (!tr.fired && (ph == 2 || age > 0.28f))
-                    {
-                        var a = SwipeClassifier.Classify(d.x, d.y);
-                        if (a.Intent != Intent.None) { Punch(e, a.Intent, a.Power); tr.fired = true; }
-                        else if (ph == 2 && age < 0.2f) { Punch(e, Intent.Jab, 0.6f); tr.fired = true; } // tap = quick jab
-                    }
+                    case Role.Stick:
+                        stickOn = true; var v = (pos - tr.start) / StickRadius; stick = v.magnitude > 1f ? v.normalized : v.magnitude < 0.18f ? Vector2.zero : v;
+                        break;
+                    case Role.Guard: guard = ph != 2; break;
+                    case Role.Pad:   // punch buttons fire on release; drag down first to go to the body
+                        if (!tr.fired && (d.y < -0.05f || ph == 2)) { PadPunch(e, tr.pad, d.y < -0.05f); tr.fired = true; }
+                        break;
+                    case Role.Strike:
+                        if (!tr.fired && d.magnitude > 0.06f) { Swipe(e, tr.start, d); tr.fired = true; }
+                        else if (!tr.fired && ph == 2 && Time.unscaledTime - tr.t0 < 0.6f) { Tap(e, tr.start); tr.fired = true; }
+                        break;
                 }
-                else if (Scheme == Scheme.Buttons && ph != 2 && rects[0].Contains(pos)) leftHeld = true;
-                else if (Scheme == Scheme.Tactical) leftHeld = true;
                 if (ph == 2) tracks.Remove(id); else tracks[id] = tr;
             }
-            if (ptrs.Count == 0) tracks.Clear();
-            if (Scheme == Scheme.Tactical) leftHeld = true;
-            e.SetGuard(0, leftHeld || guardHeld);
+            // a finger that vanished without an Ended event must not stay held
+            gone.Clear(); foreach (var k in tracks.Keys) if (!seen.Contains(k)) gone.Add(k);
+            foreach (var k in gone) tracks.Remove(k);
+
+            StickActive = stickOn; StickValue = stickOn ? stick : keys;
+            foreach (var t in tracks.Values) if (t.role == Role.Stick) StickOrigin = t.start;
+            var move = Vector2.ClampMagnitude(RightAxis * StickValue.x + UpAxis * StickValue.y, 1f);
+            me.Strafe = move.x; me.Advance = move.y;
+            GuardHeld = guard || keyGuard;
+            bool auto = Scheme == Scheme.Tactical && !e.TryGetIncoming(1, out _);   // Tactical keeps the hands up between punches
+            e.SetGuard(0, GuardHeld || auto);
         }
 
-        void ButtonPress(FightEngine e, Rect[] r, Vector2 p)
+        void Began(FightEngine e, int id, Vector2 pos, Rect[] pads)
         {
-            if (r[1].Contains(p)) e.Act(0, Intent.SlipLeft); else if (r[2].Contains(p)) e.Act(0, Intent.SlipRight);
-            else if (r[3].Contains(p)) e.Act(0, Intent.StepIn); else if (r[4].Contains(p)) e.Act(0, Intent.StepOut);
-            else if (r[5].Contains(p)) Punch(e, Intent.Jab, 0.7f); else if (r[6].Contains(p)) Punch(e, Intent.Cross, 0.9f);
-            else if (r[7].Contains(p)) Punch(e, Intent.HookLeft, 0.9f); else if (r[8].Contains(p)) Punch(e, Intent.HookRight, 0.9f);
-            else if (r[9].Contains(p)) Punch(e, Intent.Uppercut, 0.9f);
+            foreach (var r in HudRects) if (r.Contains(pos)) return;
+            var tr = new Track { start = pos, t0 = Time.unscaledTime, pad = -1, role = Role.Strike };
+            int count = Scheme == Scheme.Buttons ? pads.Length : 4;
+            for (int i = 0; i < count; i++)
+            {
+                if (((pos - pads[i].center).sqrMagnitude) > pads[i].width * pads[i].width * 0.3f) continue;   // a slightly generous circle
+                tr.pad = i; PadHit[i] = Time.unscaledTime;
+                if (i == 0) tr.role = Role.Guard;
+                else if (i < 4) { Do(e, i == 1 ? Intent.SlipLeft : i == 2 ? Intent.SlipRight : Intent.Duck); return; }
+                else tr.role = Role.Pad;
+                break;
+            }
+            if (tr.pad < 0)
+            {
+                var a = Screen.safeArea;
+                if (pos.x < a.x + a.width * 0.42f) { if (pos.y > Screen.height * 0.8f) return; foreach (var t in tracks.Values) if (t.role == Role.Stick) return; tr.role = Role.Stick; StickOrigin = pos; }
+            }
+            tracks[id] = tr;
         }
 
-        void TacticalPunch(FightEngine e)
+        /// Above the line between the opponent's head and chest is a head shot; below it goes to the body.
+        public bool IsBody(Vector2 p) => p.y < (FoeHead.y + FoeChest.y) * 0.5f;
+
+        void Aim(Vector2 p, bool body)
         {
-            float d = e.Distance; Intent i;
-            if (d > 0.55f) i = Intent.Jab; else if (d > 0.42f) i = Intent.Cross; else i = (tacticalCombo++ % 3) == 0 ? Intent.Uppercut : ((tacticalCombo % 2) == 0 ? Intent.HookLeft : Intent.HookRight);
-            Punch(e, i, 0.9f);
+            var target = body ? FoeChest : FoeHead; float unit = Mathf.Max(20f, Mathf.Abs(FoeHead.y - FoeChest.y));
+            AimOffset = new Vector2(Mathf.Clamp((p.x - target.x) / unit, -1f, 1f), Mathf.Clamp((p.y - target.y) / unit, -1f, 1f));
+            TapAt = p; TapTime = Time.unscaledTime; TapBody = body;
+        }
+
+        /// Act now, or remember it for a moment so a quick follow-up or a dodge is never swallowed.
+        void Do(FightEngine e, Intent i, float power = 1f, bool body = false)
+        {
+            if (e.Act(0, i, power, body)) { queued = Intent.None; return; }
+            queued = i; queuedPower = power; queuedBody = body; queuedAt = Time.unscaledTime;
+        }
+
+        void Tap(FightEngine e, Vector2 p)
+        {
+            bool body = IsBody(p); Aim(p, body);
+            if (Scheme == Scheme.Tactical) { Smart(e, body); return; }
+            Do(e, p.x <= FoeHead.x ? Intent.Jab : Intent.Cross, p.x <= FoeHead.x ? 0.7f : 0.9f, body);   // lead hand on their left side, rear hand on their right
+        }
+
+        void Swipe(FightEngine e, Vector2 from, Vector2 d)
+        {
+            var a = SwipeClassifier.Classify(d.x, d.y);
+            if (a.Intent == Intent.Duck) { Do(e, Intent.Duck); PadHit[3] = Time.unscaledTime; return; }
+            if (a.Intent == Intent.None) return;
+            bool body = IsBody(from); Aim(from, body);
+            if (Scheme == Scheme.Tactical) Smart(e, body); else Do(e, a.Intent, a.Power, body);
+        }
+
+        /// Tactical scheme: the best punch for the range.
+        void Smart(FightEngine e, bool body)
+        {
+            float g = e.Gap;
+            var i = g > FightEngine.ReachMetres(Intent.Cross) ? Intent.Jab : g > FightEngine.ReachMetres(Intent.HookLeft) ? Intent.Cross
+                  : (combo++ % 3) == 0 ? Intent.Uppercut : (combo % 2) == 0 ? Intent.HookLeft : Intent.HookRight;
+            Do(e, i, 0.9f, body);
+        }
+
+        void PadPunch(FightEngine e, int pad, bool body)
+        {
+            var i = pad == 4 ? Intent.Jab : pad == 5 ? Intent.Cross : pad == 6 ? Intent.HookLeft : pad == 7 ? Intent.HookRight : Intent.Uppercut;
+            Aim(body ? FoeChest : FoeHead, body); Do(e, i, pad == 4 ? 0.7f : 0.9f, body);
         }
 
         static bool AnyTapDown() => Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began);
 
-        void KeyboardTick(FightEngine e)
+        void KeyboardTick(FightEngine e, ref Vector2 move, ref bool guard)
         {
             try
             {
-                guardHeld = Input.GetKey(KeyCode.Space);
-                if (Input.GetKeyDown(KeyCode.J)) Punch(e, Intent.Jab, 0.8f);
-                if (Input.GetKeyDown(KeyCode.K)) Punch(e, Intent.Cross, 1f);
-                if (Input.GetKeyDown(KeyCode.H)) Punch(e, Intent.HookLeft, 1f);
-                if (Input.GetKeyDown(KeyCode.L)) Punch(e, Intent.HookRight, 1f);
-                if (Input.GetKeyDown(KeyCode.I)) Punch(e, Intent.Uppercut, 1f);
-                if (Input.GetKeyDown(KeyCode.A)) e.Act(0, Intent.SlipLeft);
-                if (Input.GetKeyDown(KeyCode.D)) e.Act(0, Intent.SlipRight);
-                if (Input.GetKeyDown(KeyCode.W)) e.Act(0, Intent.StepIn);
-                if (Input.GetKeyDown(KeyCode.S)) e.Act(0, Intent.StepOut);
-                if (Input.GetKeyDown(KeyCode.C)) e.Act(0, Intent.Clinch);
+                guard = Input.GetKey(KeyCode.Space);
+                bool body = Input.GetKey(KeyCode.LeftShift);
+                void Key(KeyCode k, Intent i, float power) { if (Input.GetKeyDown(k)) { Aim(body ? FoeChest : FoeHead, body); Do(e, i, power, body); } }
+                Key(KeyCode.J, Intent.Jab, 0.8f); Key(KeyCode.K, Intent.Cross, 1f); Key(KeyCode.H, Intent.HookLeft, 1f); Key(KeyCode.L, Intent.HookRight, 1f); Key(KeyCode.I, Intent.Uppercut, 1f);
+                if (Input.GetKeyDown(KeyCode.Q)) Do(e, Intent.SlipLeft);
+                if (Input.GetKeyDown(KeyCode.E)) Do(e, Intent.SlipRight);
+                if (Input.GetKeyDown(KeyCode.C)) Do(e, Intent.Duck);
+                if (Input.GetKeyDown(KeyCode.F)) e.Act(0, Intent.Clinch);
+                move = new Vector2((Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0), (Input.GetKey(KeyCode.W) ? 1 : 0) - (Input.GetKey(KeyCode.S) ? 1 : 0));
             }
-            catch (System.InvalidOperationException) { guardHeld = false; } // new Input System only: keyboard unavailable
+            catch (System.InvalidOperationException) { guard = false; } // new Input System only: keyboard unavailable
         }
     }
 }

@@ -27,7 +27,8 @@ namespace Pugnora.Sim
             }
             if (e.Phase != Phase.Fighting) { combo = null; return; }
             var style = f.Stats.Style;
-            if (e.F[1 - me].Human) f.Tell = 0.42f - 0.22f * skill;   // a human has to be able to see it coming
+            bool versusHuman = e.F[1 - me].Human;
+            if (versusHuman) { f.Tell = 0.42f - 0.22f * skill; f.Sting = Math.Min(1f, 0.5f + skill); }   // a human has to see it coming, and survive learning
             Footwork(dt, f, style);
 
             // guard discipline: weak fighters leave it down for long stretches
@@ -59,6 +60,7 @@ namespace Pugnora.Sim
 
             thinkIn -= dt; comboGap -= dt;
             if (!e.CanAct(me)) return;
+            if (versusHuman && e.Round == 1 && e.RoundTime < 8f * (1f - skill)) return;   // let them find the controls first
 
             if (e.Time < f.CounterUntil && R() < dt * (3f + 22f * skill))
             { e.Act(me, R() < 0.6 ? Intent.Cross : Intent.HookLeft, 0.6f + 0.4f * skill); f.CounterUntil = 0; return; }
@@ -68,11 +70,12 @@ namespace Pugnora.Sim
                 if (comboGap > 0) return;
                 e.Act(me, combo[comboIdx++], 0.4f + 0.4f * skill + 0.2f * (float)R(), comboBody);
                 comboGap = (1f - skill) * 0.3f;
-                if (comboIdx >= combo.Length) combo = null;
+                if (comboIdx >= combo.Length) { combo = null; if (style != Style.Swarmer && R() < 0.2) { footwork = 2; moveIn = 0.4f; } }   // now and then, hit and move
                 return;
             }
             if (thinkIn > 0) return;
             thinkIn = (1.05f - 0.7f * skill + 1.6f * Math.Max(0f, 0.3f - skill)) * (0.8f + 0.4f * (float)R());   // beginners get breathing room
+            if (versusHuman) thinkIn *= 1f + Math.Max(0f, 0.55f - skill);
 
             if (f.Stamina < 8f + 22f * skill && R() < 0.3 + 0.6 * skill)   // skilled fighters manage the tank
             { if (!(e.Distance < 0.45f && R() < 0.3 && e.Act(me, Intent.Clinch))) { footwork = 2; moveIn = 1.2f; } return; }
@@ -105,24 +108,26 @@ namespace Pugnora.Sim
             moveIn -= dt;
             if (moveIn <= 0)
             {
-                moveIn = 0.5f + (float)R() * (1.4f - 0.6f * skill);
-                double r = R(); footwork = r < 0.4 ? 0 : r < 0.65 ? 1 : r < 0.8 ? 2 : 3;
-                side = R() < 0.5 ? -1 : 1;
+                moveIn = 0.6f + (float)R() * (1.2f - 0.5f * skill);
+                double r = R(); footwork = r < 0.55 ? 0 : r < 0.75 ? 1 : r < 0.85 ? 2 : 3;
+                if (R() < 0.3) side = -side;   // mostly keep circling the same way, sometimes switch
             }
             float gap = e.Gap, adv = 0, str = 0;
-            if (combo != null && comboIdx < combo.Length) adv = gap > FightEngine.ReachMetres(combo[comboIdx]) - 0.1f ? 1f : 0f;   // feet follow the hands
+            var own = Intent.None; foreach (var fl in e.Flights) if (fl.Who == me) own = fl.Intent;   // don't step away from your own punch
+            var next = combo != null && comboIdx < combo.Length ? combo[comboIdx] : own;
+            if (next != Intent.None) { adv = gap > FightEngine.ReachMetres(next) - 0.1f ? 1f : 0f; str = side * 0.4f; }   // feet follow the hands
             else if (f.Daze > 55f) { adv = -0.7f; str = side; }
-            else if (gap > want + 0.45f) adv = 1f;
-            else if (footwork == 0) { str = side * 0.75f; adv = gap > want ? 0.4f : gap < want - 0.2f ? -0.4f : 0f; }
-            else if (footwork == 1) adv = gap > want - 0.08f ? 0.8f : 0f;
-            else if (footwork == 2) { adv = gap < want + 0.3f ? -0.6f : 0f; str = side * 0.35f; }
-            else { adv = (float)Math.Sin(e.Time * 6f) * 0.4f; str = side * 0.2f; }
+            else if (gap > want + 0.45f) { adv = 1f; str = side * 0.35f; }
+            else if (footwork == 0) { str = side; adv = gap > want ? 0.4f : gap < want - 0.2f ? -0.4f : 0f; }
+            else if (footwork == 1) { adv = gap > want - 0.08f ? 0.8f : 0f; str = side * 0.35f; }
+            else if (footwork == 2) { adv = gap < want + 0.35f ? -0.8f : 0f; str = side * 0.5f; }
+            else { adv = (float)Math.Sin(e.Time * 5f) * 0.8f; str = side * 0.6f; }   // in and out
             if (Math.Abs(f.X) > 2.2f || Math.Abs(f.Z) > 2.2f)
             {   // circle off the ropes towards the middle of the ring
                 var (fx, fz) = e.Facing(me);
                 side = fz * -f.X - fx * -f.Z >= 0 ? 1 : -1; str = side;
             }
-            float vigour = 0.55f + 0.45f * skill;
+            float vigour = 0.7f + 0.2f * skill;
             f.Advance = adv * vigour; f.Strafe = str * vigour;
         }
     }

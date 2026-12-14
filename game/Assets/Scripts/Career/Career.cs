@@ -29,6 +29,7 @@ namespace Pugnora.Career
         public int Manager, LastDefence, LastTournament = -99, LastWeightMove = -99, TournamentStage, Generation = 1;
         public int[] Idle = new int[7]; public List<string> Owned = new List<string>(); public List<string> Belts = new List<string>(); public List<string> HallOfFame = new List<string>();
         public int Skin, Trunks;
+        public int Hair = 2, HairColor, Beard, Face, Eyes;   // appearance (indexes into the game's palettes)
         public int Level => Math.Min(50, 1 + Fame / 25);
     }
 
@@ -195,6 +196,7 @@ namespace Pugnora.Career
             var n = new CareerProfile
             {
                 Name = coach ? "Prospect of " + p.Name.Split(' ')[0] : p.Name.Replace(" Jr.", "") + " Jr.", Gender = gender, Class = p.Class, Skin = p.Skin, Trunks = p.Trunks,
+                HairColor = p.HairColor, Face = p.Face, Eyes = p.Eyes, Hair = gender == Gender.Female ? 9 : 2,
                 Money = coach ? p.Money : p.Money / 2, Gems = p.Gems, GymLevel = p.GymLevel + (coach ? CoachGymBonus(p) : 0),
                 Stats = FighterStats.Uniform(30f + (coach ? 0.1f : 0.18f) * p.Stats.Overall), Generation = p.Generation + 1
             };

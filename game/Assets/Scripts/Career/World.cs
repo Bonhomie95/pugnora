@@ -39,7 +39,10 @@ namespace Pugnora.Career
                     for (int i = 0; i < perDivision; i++)
                     {   // standing follows ability, so the bottom of the table is where newcomers belong
                         float rating = 40f + 42f * i / (perDivision - 1f) + (float)Rng.NextDouble() * 4f - 2f;
-                        d.Roster.Add(new Boxer { Name = Name(g), Rating = rating, Points = 10 + (int)((rating - 38f) * 6f) + Rng.Next(20), Style = (Style)Rng.Next(4) });
+                        var boxer = new Boxer { Name = Name(g), Rating = rating, Points = 10 + (int)((rating - 38f) * 6f) + Rng.Next(20), Style = (Style)Rng.Next(4) };
+                        int h = 0; foreach (var ch in boxer.Name) h = (h * 31 + ch) & 0x7fffffff;   // a career so far, without disturbing the random sequence
+                        boxer.Wins = Math.Max(1, (int)((rating - 36f) * 0.55f) + h % 5); boxer.Losses = Math.Max(0, (int)((84f - rating) * 0.16f) + h / 7 % 3);
+                        d.Roster.Add(boxer);
                     }
                     var top = d.Rankings.ToList();
                     for (int i = 0; i < Bodies.Length; i++) d.Belts[Bodies[i]] = top[i];

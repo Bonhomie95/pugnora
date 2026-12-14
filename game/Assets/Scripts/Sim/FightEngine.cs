@@ -68,7 +68,7 @@ namespace Pugnora.Sim
             var f = F[who];
             float v = (1.2f + 1.1f * f.Stats.Speed / 100f) * (0.65f + 0.35f * f.Stamina / 100f);
             if (GuardActive(who)) v *= 0.7f;
-            if (Time < f.RecoverUntil) v *= 0.45f;
+            if (Time < f.RecoverUntil) v *= 0.7f;   // feet keep working while the hands do
             if (Time < f.DuckUntil) v *= 0.35f;
             if (f.Daze > 65f) v *= 0.6f;
             return v;
@@ -124,7 +124,7 @@ namespace Pugnora.Sim
         static float Cost(Intent i) => i == Intent.Jab ? 2f : i == Intent.Cross ? 5f : IsHook(i) ? 6f : 7f;
         static float Reach(Intent i) => i == Intent.Jab ? .7f : i == Intent.Cross ? .62f : IsHook(i) ? .52f : .42f;
         public static float ReachMetres(Intent i) => MinGap + Reach(i) * Span;
-        static float Lunge(Intent i) => i == Intent.Jab ? .4f : i == Intent.Cross ? .35f : IsHook(i) ? .25f : .2f;
+        static float Lunge(Intent i) => i == Intent.Jab ? .55f : i == Intent.Cross ? .5f : IsHook(i) ? .4f : .3f;
 
         public bool CanAct(int who)
         {
@@ -182,8 +182,11 @@ namespace Pugnora.Sim
             {
                 if (!CanDodge(who)) return false;
                 f.Stamina -= 3; f.RecoverUntil = Math.Max(f.RecoverUntil, Time + 0.15f);
-                if (intent == Intent.Duck) { f.DuckUntil = Time + 0.5f; f.DodgeReadyAt = Time + 0.7f; }
-                else { f.SlipSide = intent == Intent.SlipLeft ? -1 : 1; f.SlipUntil = Time + 0.45f; f.DodgeReadyAt = Time + 0.65f; }
+                float hold = intent == Intent.Duck ? 0.5f : 0.45f;
+                // a human who answers a punch they can see is covered until it arrives, however early they press
+                if (f.Human && TryGetIncoming(who, out var inc)) hold = Math.Max(hold, inc.Remaining + 0.08f);
+                if (intent == Intent.Duck) { f.DuckUntil = Time + hold; f.DodgeReadyAt = Time + Math.Max(0.7f, hold); }
+                else { f.SlipSide = intent == Intent.SlipLeft ? -1 : 1; f.SlipUntil = Time + hold; f.DodgeReadyAt = Time + Math.Max(0.65f, hold); }
                 return true;
             }
             if (!CanAct(who)) return false;
@@ -195,7 +198,8 @@ namespace Pugnora.Sim
                 f.RecoverUntil = Time + w + Recover(intent) * f.SpeedFactor;
                 f.Thrown++; f.RoundThrown++;
                 float excess = Gap - ReachMetres(intent);
-                if (f.Human && excess > 0 && excess <= Lunge(intent)) { f.Dash = excess + 0.02f; f.DashRate = f.Dash / Math.Max(0.06f, w * 0.7f); }   // step in with it
+                // step in with it, a little past just-in-range, so a small back-step does not make a tapped punch fall short
+                if (f.Human && excess > -0.15f && excess <= Lunge(intent)) { f.Dash = excess + 0.17f; f.DashRate = f.Dash / Math.Max(0.06f, w * 0.7f); }
                 Flights.Add(new Flight { Id = ++flightId, Who = who, Intent = intent, Power = power, Total = w, Remaining = w, Body = body });
                 Emit(FightEventType.Thrown, who, intent, power, false, body);
                 return true;
@@ -296,7 +300,7 @@ namespace Pugnora.Sim
             }
 
             float stamF = 0.55f + 0.45f * a.Stamina / 100f;
-            float raw = Base(i) * (0.4f + 0.6f * fl.Power) * (0.6f + 0.009f * a.Stats.Power) * stamF;
+            float raw = Base(i) * (0.4f + 0.6f * fl.Power) * (0.6f + 0.009f * a.Stats.Power) * stamF * a.Sting;
             bool counter = Time < a.CounterUntil;
             if (counter) raw *= 1.5f;
 
@@ -319,7 +323,7 @@ namespace Pugnora.Sim
                 return;
             }
 
-            float dazeGain = raw * (3.75f - 0.01f * d.Stats.Chin) * (IsHook(i) || i == Intent.Uppercut ? 1.15f : 1f);
+            float dazeGain = raw * (3.75f - 0.01f * d.Stats.Chin) * (IsHook(i) || i == Intent.Uppercut ? 1.15f : 1f) * a.Sting;   // beginners' opponents daze less too
             if (fl.Body)
             {   // body work: less damage and daze, drains the tank
                 d.Health -= raw * 0.3f; d.Daze += dazeGain * 0.45f;

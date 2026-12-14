@@ -22,7 +22,9 @@ public static class BuildScript
         const string path = "Assets/Resources/Base.mat";
         var m = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(path);
         if (m == null) { m = new UnityEngine.Material(UnityEngine.Shader.Find("Standard")); AssetDatabase.CreateAsset(m, path); }
-        m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", UnityEngine.Color.black);   // keeps the hit-flash shader variant in the build
+        // keeps the glow variant (hit flash, punch warning) in the build; Unity drops the keyword if the colour is pure black
+        m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", new UnityEngine.Color(0.004f, 0.004f, 0.004f));
+        m.globalIlluminationFlags = UnityEngine.MaterialGlobalIlluminationFlags.RealtimeEmissive;
         EditorUtility.SetDirty(m); AssetDatabase.SaveAssets();
     }
 

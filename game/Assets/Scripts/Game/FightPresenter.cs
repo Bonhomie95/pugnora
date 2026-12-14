@@ -7,23 +7,27 @@ namespace Pugnora.Game
 {
     public enum CamMode { ThirdPerson, FirstPerson }
 
+    public struct Popup { public Vector3 At; public string Text; public Color Color; public float T0; public int Size; public bool Burst; }
+
     /// Owns one fight: engine + AI + views + camera + feedback.
     public sealed class FightPresenter : MonoBehaviour
     {
         public FightEngine Engine; public FighterAI Ai; public PlayerInput Input = new PlayerInput();
         public CamMode Cam = CamMode.ThirdPerson; public bool Active;
         public string Banner = ""; public float BannerUntil; public int CountShown = -1;
+        public readonly List<Popup> Popups = new List<Popup>();
         static AdaptiveDifficulty adaptive; public static AdaptiveDifficulty Adaptive => adaptive ?? (adaptive = Load());
         public static bool AutoLevel = true; float baseSkill, nextAdapt; bool recorded, learn;
         static AdaptiveDifficulty Load() => new AdaptiveDifficulty { Rating = PlayerPrefs.GetFloat("skillRating", 0.25f), Fights = PlayerPrefs.GetInt("skillFights", 0) };
         public bool UiBlocks, Paused; public static bool Haptics = true; float nextBuzz;
         FighterView[] views; Look meLook, foeLook; Camera cam; float shake, camBlend; float slowUntil, hitstopUntil;
         readonly List<FightEvent> ev = new List<FightEvent>();
-        Vector3 camPos; Quaternion camRot; bool camInit;
+        Vector3 camPos, camDir = Vector3.right; Quaternion camRot; bool camInit;
 
         /// learnSkill: only evenly-matched exhibition-style bouts update the player's skill rating.
         public void Begin(Fighter player, Fighter foe, FightConfig cfg, float aiSkill, Look me = default, Look them = default, bool learnSkill = false)
         {
+            player.Human = true; cfg.StartDistance = 1.7f;   // start apart and walk in
             Engine = new FightEngine(player, foe, cfg);
             Ai = new FighterAI(Engine, 1, aiSkill, cfg.Seed + 99); baseSkill = aiSkill; recorded = false; nextAdapt = 0; learn = learnSkill;
             if (views == null || !meLook.Equals(me) || !foeLook.Equals(them))
@@ -32,9 +36,10 @@ namespace Pugnora.Game
                 meLook = me; foeLook = them;
                 views = new[] { new FighterView("Player", me, true), new FighterView("Foe", them, false) };
             }
-            views[0].Reset(); views[1].Reset();
-            Input.AimBody = false; cam = Camera.main; Active = true; Paused = false; Time.timeScale = 1f; camInit = false; CountShown = -1;
+            views[0].Reset(); views[1].Reset(); Popups.Clear(); Input.Reset();
+            cam = Camera.main; Active = true; Paused = false; Time.timeScale = 1f; camInit = false; CountShown = -1;
             SetBanner("ROUND 1", 1.5f); Sfx.Play("bell");
+            Layout();
         }
 
         void RecordResult()
@@ -46,12 +51,16 @@ namespace Pugnora.Game
         }
 
         public void SetBanner(string s, float secs) { Banner = s; BannerUntil = Time.unscaledTime + secs; }
+        void Pop(Vector3 at, string text, Color color, int size = 26, bool burst = false) { Popups.Add(new Popup { At = at, Text = text, Color = color, T0 = Time.unscaledTime, Size = size, Burst = burst }); if (Popups.Count > 8) Popups.RemoveAt(0); }
+
+        /// World point of a fighter's glove, for the incoming-punch ring.
+        public Vector3 GloveWorld(int who, Intent i) => views[who].GlovePoint(i);
 
         void Update()
         {
             if (!Active || Engine == null || Paused) return;
             if (UnityEngine.Input.GetKeyDown(KeyCode.V)) Cam = Cam == CamMode.ThirdPerson ? CamMode.FirstPerson : CamMode.ThirdPerson;
-            Time.timeScale = Time.unscaledTime < slowUntil ? 0.3f : (Time.unscaledTime < hitstopUntil ? 0.05f : 1f);
+            Time.timeScale = Time.unscaledTime < hitstopUntil ? 0.05f : Time.unscaledTime < slowUntil ? 0.35f : 1f;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             Input.Tick(Engine, UiBlocks);
             if (AutoLevel && Engine.Phase != Phase.Over && Time.unscaledTime >= nextAdapt) { nextAdapt = Time.unscaledTime + 1.5f; Ai.Skill = baseSkill + AdaptiveDifficulty.LiveOffset(Engine); }
@@ -61,36 +70,48 @@ namespace Pugnora.Game
             ev.Clear(); Engine.DrainEvents(ev);
             foreach (var e in ev) Handle(e);
             Layout();
+            Popups.RemoveAll(p => Time.unscaledTime - p.T0 > 0.9f);
         }
-
-        float WorldDist => 0.9f + Engine.Distance * 1.5f;
 
         void Handle(FightEvent e)
         {
+            var mine = e.Who == 0;
             switch (e.Type)
             {
                 case FightEventType.Thrown:
                     {
-                        var f = Engine.F[e.Who]; float w = 0.2f * f.SpeedFactor; float tot = w + 0.4f * f.SpeedFactor;
-                        views[e.Who].StartPunch(e.Intent, w, tot, Mathf.Clamp(WorldDist - 0.5f, 0.3f, 1.45f));
+                        Flight fl = null; foreach (var x in Engine.Flights) if (x.Who == e.Who) fl = x;
+                        if (fl == null) break;
+                        float recover = Engine.F[e.Who].RecoverUntil - Engine.Time - fl.Remaining;
+                        var aim = mine ? Input.AimOffset : new Vector2(Random.Range(-0.5f, 0.5f), Random.Range(-0.4f, 0.4f));
+                        views[e.Who].StartPunch(e.Intent, fl.Total, recover, e.Body, aim, views[1 - e.Who]);
                         Sfx.Play("whoosh", 0.6f, Random.Range(0.9f, 1.2f)); break;
                     }
                 case FightEventType.Hit:
                     {
                         int t = 1 - e.Who; var dir = (views[t].Root.position - views[e.Who].Root.position).normalized;
-                        views[t].HitReact(dir, e.Value, !e.Body);
+                        views[t].HitReact(dir, e.Value, !e.Body, e.Intent);
                         Sfx.Play("thud", Mathf.Clamp01(0.5f + e.Value / 20f), Mathf.Lerp(1.2f, 0.8f, e.Value / 20f));
-                        shake = Mathf.Max(shake, Mathf.Clamp(e.Value * 0.012f, 0.03f, 0.25f) * (t == 0 ? 1.6f : 1f));
-                        if (e.Value > 11f) hitstopUntil = Time.unscaledTime + 0.06f;
-                        if (t == 0 && e.Value > 8f) Buzz(this);
-                        if (e.Flag) SetBanner("COUNTER!", 0.6f);
+                        shake = Mathf.Max(shake, Mathf.Clamp(e.Value * 0.01f, 0.02f, 0.2f) * (t == 0 ? 1.6f : 1f));
+                        if (e.Value > 9f) hitstopUntil = Time.unscaledTime + 0.06f;
+                        if (t == 0 && e.Value > 6f) Buzz(this);
+                        var at = (e.Body ? views[t].ChestPoint : views[t].HeadPoint) - dir * 0.15f;
+                        Pop(at, e.Flag ? "COUNTER " + Mathf.CeilToInt(e.Value) : Mathf.CeilToInt(e.Value).ToString(), mine ? Ui.Gold : Ui.Red, e.Value > 9f || e.Flag ? 34 : 24, true);
                         Sfx.CrowdLevel(0.25f + Mathf.Min(0.5f, e.Value * 0.03f)); break;
                     }
-                case FightEventType.Blocked: views[1 - e.Who].BlockReact(); Sfx.Play("block", 0.7f); shake = Mathf.Max(shake, 0.04f); break;
+                case FightEventType.Blocked:
+                    views[1 - e.Who].BlockReact(); Sfx.Play("block", 0.7f); shake = Mathf.Max(shake, 0.03f);
+                    Pop(views[1 - e.Who].HeadPoint, "BLOCKED", new Color(0.55f, 0.8f, 1f), mine ? 18 : 26); if (!mine) Buzz(this); break;
                 case FightEventType.Parried:
                     views[1 - e.Who].BlockReact(); Sfx.Play("block", 1f, 1.3f); hitstopUntil = Time.unscaledTime + 0.08f;
-                    if (e.Who == 1) SetBanner("PARRY!", 0.6f); break;
-                case FightEventType.Evaded: case FightEventType.Whiff: Sfx.Play("whoosh", 0.35f, 0.8f); break;
+                    if (!mine) SetBanner("PARRY!", 0.7f); else Pop(views[1].HeadPoint, "PARRIED", Color.white, 20); break;
+                case FightEventType.Evaded:
+                    Sfx.Play("whoosh", 0.35f, 0.8f);
+                    if (!mine && e.Flag) { SetBanner("DODGED!", 0.6f); slowUntil = Time.unscaledTime + 0.35f; }
+                    else { if (mine && !e.Flag) views[1].Flinch(e.Intent); Pop(views[1 - e.Who].HeadPoint, mine ? "SLIPPED" : "MISSED", Color.white, 20); }
+                    break;
+                case FightEventType.Whiff:
+                    Sfx.Play("whoosh", 0.35f, 0.8f); if (mine) Pop(views[1].HeadPoint, "OUT OF RANGE", new Color(0.8f, 0.8f, 0.85f), 18); break;
                 case FightEventType.Knockdown:
                     SetBanner(e.Who == 1 ? "KNOCKDOWN!" : "YOU'RE DOWN!", 1.6f); slowUntil = Time.unscaledTime + 0.7f; shake = 0.35f; Buzz(this); Sfx.Play("thud", 1f, 0.7f); CountShown = 0; views[e.Who].OnKnockdown(); break;
                 case FightEventType.CountTick: CountShown = (int)e.Value; Sfx.Play("tick"); break;
@@ -101,28 +122,46 @@ namespace Pugnora.Game
             }
         }
 
+        static Vector3 Pos(Fighter f) => new Vector3(f.X, 0, f.Z);
+
         void Layout()
         {
-            float d = WorldDist;
-            if (Engine.Phase == Phase.Break) d = 4.4f;   // back to their corners
-            var p0 = new Vector3(-d * 0.5f, 0, 0); var p1 = new Vector3(d * 0.5f, 0, 0);
-            views[0].Tick(Engine, 0, p0, Vector3.right); views[1].Tick(Engine, 1, p1, Vector3.left);
+            for (int i = 0; i < 2; i++)
+            {
+                var (fx, fz) = Engine.Facing(i);
+                views[i].Tick(Engine, i, views[1 - i], Pos(Engine.F[i]), new Vector3(fx, 0, fz));
+            }
             if (cam == null) return;
             shake = Mathf.MoveTowards(shake, 0, Time.unscaledDeltaTime * 0.8f);
             camBlend = Mathf.MoveTowards(camBlend, Cam == CamMode.FirstPerson ? 1f : 0f, Time.unscaledDeltaTime * 3f);
             var h0 = views[0].Root.position; var h1 = views[1].Root.position;
-            Vector3 tpPos = h0 + new Vector3(-3.0f, 2.2f, -1.7f), tpLook = Vector3.Lerp(h0, h1, 0.6f) + Vector3.up * 1.4f;
-            Vector3 fpPos = h0 + new Vector3(-0.08f, 1.74f, 0f), fpLook = h1 + Vector3.up * 1.5f;
-            if (Engine.F[0].Down) { fpPos = h0 + new Vector3(-0.3f, 0.3f, 0f); fpLook = h1 + Vector3.up * 1.6f; }   // flat on the canvas, looking up
+            var line = h1 - h0; line.y = 0; float gap = line.magnitude;
+            if (gap > 0.05f) camDir = camInit ? Vector3.Slerp(camDir, line / gap, Time.unscaledDeltaTime * 5f) : line / gap;   // the view swings round as you circle
+            var right = Vector3.Cross(Vector3.up, camDir);
+
+            // three-quarter view from behind your shoulder: you left of centre, the opponent clear on the punching side
+            var mid = (h0 + h1) * 0.5f; float back = 2.75f + Mathf.Max(0, gap - 0.9f) * 0.55f;
+            var tpPos = mid + (right * 0.68f - camDir * 0.74f) * back + Vector3.up * 2.05f;
+            var tpLook = mid - camDir * 0.2f + Vector3.up * 1.2f;   // headroom for the health bars
+            var fpPos = views[0].HeadPoint + camDir * 0.04f + Vector3.up * 0.03f; var fpLook = views[1].HeadPoint - Vector3.up * 0.18f;
+            var away = fpPos - views[1].HeadPoint; away.y = 0;
+            if (away.magnitude < 0.9f) fpPos += away.normalized * (0.9f - away.magnitude);   // never put the lens inside their gloves
+            if (Engine.F[0].Down) { fpPos = h0 - camDir * 0.3f + Vector3.up * 0.3f; fpLook = h1 + Vector3.up * 1.6f; tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // flat on the canvas, looking up
             var pos = Vector3.Lerp(tpPos, fpPos, camBlend); var look = Vector3.Lerp(tpLook, fpLook, camBlend);
-            if (Engine.F[0].Down && camBlend < 0.5f) { pos += new Vector3(-0.5f, 0.6f, 0); }
             pos += Random.insideUnitSphere * shake;
             var rot = Quaternion.LookRotation(look - pos, Vector3.up);
             if (!camInit) { camPos = pos; camRot = rot; camInit = true; }
-            camPos = Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * 14f); camRot = Quaternion.Slerp(camRot, rot, Time.unscaledDeltaTime * 14f);
+            float k = Mathf.Lerp(10f, 30f, camBlend);
+            camPos = Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k); camRot = Quaternion.Slerp(camRot, rot, Time.unscaledDeltaTime * k);
             cam.transform.SetPositionAndRotation(camPos, camRot);
-            cam.nearClipPlane = 0.05f; cam.fieldOfView = Mathf.Lerp(50f, 72f, camBlend);
+            cam.nearClipPlane = 0.05f; cam.fieldOfView = Mathf.Lerp(48f, 68f, camBlend);
             views[0].SetFirstPerson(camBlend > 0.7f);
+            Input.FoeHead = cam.WorldToScreenPoint(views[1].HeadPoint); Input.FoeChest = cam.WorldToScreenPoint(views[1].ChestPoint);
+            // the stick is screen-relative: express "screen up" and "screen right" as (strafe, advance) for the engine
+            var forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized; var across = Vector3.Cross(Vector3.up, forward);
+            var (tx, tz) = Engine.Facing(0); var toFoe = new Vector3(tx, 0, tz); var foeRight = Vector3.Cross(Vector3.up, toFoe);
+            Input.UpAxis = new Vector2(Vector3.Dot(forward, foeRight), Vector3.Dot(forward, toFoe));
+            Input.RightAxis = new Vector2(Vector3.Dot(across, foeRight), Vector3.Dot(across, toFoe));
         }
 
         void OnApplicationPause(bool p) { if (p && Active) Paused = true; }

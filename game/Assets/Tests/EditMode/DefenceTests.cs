@@ -8,11 +8,11 @@ public class DefenceTests
 {
     const float React = 0.25f;
 
-    static (int thrown, int hit, float damage) Run(bool dodge, bool guard, int seed)
+    static (int thrown, int hit, float damage) Run(bool dodge, bool guard, int seed, float react = React, float skill = 0.5f)
     {
         var e = new FightEngine(new Fighter { Name = "you", Stats = FighterStats.Uniform(55), Human = true },
                                 new Fighter { Name = "cpu", Stats = FighterStats.Uniform(60) }, new FightConfig { Rounds = 1, RoundSeconds = 60f, Seed = seed });
-        var ai = new FighterAI(e, 1, 0.5f, seed + 3);
+        var ai = new FighterAI(e, 1, skill, seed + 3);
         var ev = new List<FightEvent>(); var due = new List<(float at, Intent punch)>(); int thrown = 0, hit = 0; float damage = 0;
         for (int i = 0; i < 4000 && e.Phase != Phase.Over; i++)
         {
@@ -25,7 +25,7 @@ public class DefenceTests
             foreach (var x in ev)
             {
                 if (x.Who != 1) continue;
-                if (x.Type == FightEventType.Thrown) { thrown++; if (dodge) due.Add((e.Time + React, x.Intent)); }
+                if (x.Type == FightEventType.Thrown) { thrown++; if (dodge) due.Add((e.Time + react, x.Intent)); }
                 if (x.Type == FightEventType.Hit) hit++;
             }
         }
@@ -45,6 +45,14 @@ public class DefenceTests
         TestContext.WriteLine($"SIM dodge: idle hit rate {idle.hitRate:0.00} per punch {idle.damage:0.00}, dodging hit rate {bot.hitRate:0.00} per punch {bot.damage:0.00}, punches {bot.thrown}");
         Assert.Greater(idle.hitRate, 0.5f, "standing still must be punished");
         Assert.Less(bot.hitRate, 0.15f, "a dodge made in time must work");
+    }
+
+    [Test] public void DodgingTheMomentTheRingAppearsStillCounts()
+    {   // beginners' punches wind up for longest: an instant press must not run out before they land
+        int thrown = 0, hit = 0;
+        for (int s = 0; s < 20; s++) { var r = Run(true, false, 100 + s, 0.02f, 0.2f); thrown += r.thrown; hit += r.hit; }
+        TestContext.WriteLine($"SIM early dodge: hit rate {hit / (float)thrown:0.00}, punches {thrown}");
+        Assert.Less(hit / (float)thrown, 0.15f);
     }
 
     [Test] public void HoldingGuardStopsMostDamage()

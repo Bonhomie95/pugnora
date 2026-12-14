@@ -9,3 +9,4 @@ game/UserSettings/
 .DS_Store
 Builds/
 .utmp/
+*.blend1

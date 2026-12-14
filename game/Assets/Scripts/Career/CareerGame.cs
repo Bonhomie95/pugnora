@@ -124,7 +124,7 @@ namespace Pugnora.Career
                     rating = b.Opponent.Rating; name = b.Opponent.Name; style = b.Opponent.Style; break;
             }
             rating = Math.Max(28f, Math.Min(96f, rating));
-            b.Foe = new Fighter { Name = name.ToUpper(), Stats = FighterStats.Uniform(rating, style) };
+            b.Foe = new Fighter { Name = name.ToUpper(), Stats = FighterStats.Styled(rating, style) };
             b.OpponentLevel = Math.Max(1, (int)((rating - 38f) / 1.3f) + 1);
             float skill = Math.Max(0.05f, Math.Min(0.9f, (rating - 34f) / 68f));
             b.AiSkill = adaptive < 0 ? skill : skill * 0.65f + adaptive * 0.35f;

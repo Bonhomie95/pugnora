@@ -12,7 +12,7 @@ namespace Pugnora.Game
             Application.targetFrameRate = 60; Screen.orientation = ScreenOrientation.LandscapeLeft;
             BuildArena();
             var go = new GameObject("Pugnora"); Sfx.Init(go);
-            go.AddComponent<FightPresenter>(); go.AddComponent<Hud>();
+            go.AddComponent<FightPresenter>(); go.AddComponent<Portraits>(); go.AddComponent<Hud>();
         }
 
         /// Copies a material kept in Resources so its shader survives the player build.
@@ -35,8 +35,8 @@ namespace Pugnora.Game
             var root = new GameObject("Crowd"); var rnd = new System.Random(3);
             var shirts = new[] { new Color(0.15f, 0.15f, 0.2f), new Color(0.25f, 0.1f, 0.1f), new Color(0.1f, 0.18f, 0.25f), new Color(0.2f, 0.2f, 0.12f), new Color(0.3f, 0.3f, 0.32f), new Color(0.12f, 0.12f, 0.12f) };
             var skins = new[] { new Color(0.45f, 0.3f, 0.22f), new Color(0.7f, 0.5f, 0.4f), new Color(0.3f, 0.2f, 0.15f), new Color(0.85f, 0.65f, 0.5f) };
-            var sm = new Material[shirts.Length]; for (int i = 0; i < sm.Length; i++) sm[i] = M(shirts[i]);
-            var km = new Material[skins.Length]; for (int i = 0; i < km.Length; i++) km[i] = M(skins[i]);
+            var sm = new Material[shirts.Length]; for (int i = 0; i < sm.Length; i++) sm[i] = M(shirts[i] * 0.6f);   // the crowd sits back in the dark
+            var km = new Material[skins.Length]; for (int i = 0; i < km.Length; i++) km[i] = M(skins[i] * 0.55f);
             for (int side = 0; side < 4; side++)
                 for (int row = 0; row < 4; row++)
                     for (int i = -7; i <= 7; i++)
@@ -59,7 +59,7 @@ namespace Pugnora.Game
             if (cam == null) { var c = new GameObject("Main Camera"); cam = c.AddComponent<Camera>(); c.tag = "MainCamera"; c.AddComponent<AudioListener>(); }
             cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.03f, 0.03f, 0.06f);
             Box("Floor", new Vector3(0, -0.75f, 0), new Vector3(60, 1, 60), new Color(0.05f, 0.05f, 0.07f));
-            Box("Canvas", new Vector3(0, -0.05f, 0), new Vector3(7.2f, 0.1f, 7.2f), new Color(0.26f, 0.33f, 0.45f));
+            Box("Canvas", new Vector3(0, -0.05f, 0), new Vector3(7.2f, 0.1f, 7.2f), new Color(0.17f, 0.25f, 0.4f));
             Box("Apron", new Vector3(0, -0.12f, 0), new Vector3(8.4f, 0.1f, 8.4f), new Color(0.6f, 0.1f, 0.1f));
             var dark = new Color(0.15f, 0.15f, 0.2f);
             foreach (var (x, z, pad) in new[] { (-3.4f, -3.4f, new Color(0.8f, 0.1f, 0.1f)), (3.4f, -3.4f, dark), (-3.4f, 3.4f, dark), (3.4f, 3.4f, new Color(0.1f, 0.25f, 0.8f)) })
@@ -68,7 +68,7 @@ namespace Pugnora.Game
                 Box("Pad", new Vector3(x * 0.985f, 0.85f, z * 0.985f), new Vector3(0.24f, 0.42f, 0.24f), pad, PrimitiveType.Capsule);
             }
             Box("Logo", new Vector3(0, 0.001f, 0), new Vector3(2.2f, 0.002f, 2.2f), new Color(0.75f, 0.55f, 0.15f), PrimitiveType.Cylinder);
-            Box("LogoCore", new Vector3(0, 0.003f, 0), new Vector3(1.9f, 0.002f, 1.9f), new Color(0.28f, 0.34f, 0.46f), PrimitiveType.Cylinder);
+            Box("LogoCore", new Vector3(0, 0.003f, 0), new Vector3(1.9f, 0.002f, 1.9f), new Color(0.19f, 0.27f, 0.42f), PrimitiveType.Cylinder);
             for (int i = 0; i < 3; i++)
             {
                 float y = 0.5f + i * 0.35f; var col = i == 1 ? Color.white : new Color(0.85f, 0.1f, 0.1f);
@@ -79,11 +79,11 @@ namespace Pugnora.Game
             }
             Crowd();
             QualitySettings.pixelLightCount = 4; QualitySettings.antiAliasing = 4;
-            var spot = new GameObject("RingSpot").AddComponent<Light>(); spot.type = LightType.Spot; spot.range = 22; spot.spotAngle = 75; spot.intensity = 1.5f;
+            var spot = new GameObject("RingSpot").AddComponent<Light>(); spot.type = LightType.Spot; spot.range = 22; spot.spotAngle = 75; spot.intensity = 0.85f;
             spot.color = new Color(1f, 0.96f, 0.9f); spot.transform.position = new Vector3(0, 7, 0); spot.transform.rotation = Quaternion.Euler(90, 0, 0);
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat; RenderSettings.ambientLight = new Color(0.3f, 0.3f, 0.38f);
-            Sun("Key", new Color(1f, 0.93f, 0.85f), 0.55f, 40, -25);
-            Sun("Rim", new Color(0.55f, 0.65f, 1f), 0.55f, 25, 150);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat; RenderSettings.ambientLight = new Color(0.27f, 0.27f, 0.34f);
+            Sun("Key", new Color(1f, 0.93f, 0.85f), 0.42f, 40, -25);
+            Sun("Rim", new Color(0.55f, 0.65f, 1f), 0.45f, 25, 150);
         }
     }
 }

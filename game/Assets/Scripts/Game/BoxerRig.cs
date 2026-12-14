@@ -60,10 +60,15 @@ namespace Pugnora.Game
             return sb.Append("]").ToString();
         }
 
-        public BoxerRig(string modelName, string name, Color skin, Color trunks, Color gloves, Color hair)
+        // model-space rest pose, for posing joints directly (holder at identity when captured)
+        Quaternion[] modelRest; Vector3 rootRest, hipsRest;
+        public readonly Vector3[] GloveCentre = new Vector3[2];   // glove middle in glove-joint space: 0 left, 1 right
+        readonly Renderer[][] gloveRends = new Renderer[2][];
+
+        public BoxerRig(Look look, string name)
         {
             Load();
-            var prefab = Resources.Load<GameObject>("Boxers/" + modelName);
+            var prefab = Resources.Load<GameObject>("Boxers/" + (look.Female ? "Boxer_F" : "Boxer_M"));
             Go = Object.Instantiate(prefab); Go.name = name;
             foreach (var a in Go.GetComponentsInChildren<Animator>()) Object.Destroy(a);
             Holder = new GameObject(name); Go.transform.SetParent(Holder.transform, false);
@@ -72,18 +77,88 @@ namespace Pugnora.Game
             Go.transform.localScale = Vector3.one;
             rest = new Quaternion[jointNames.Length];
             for (int i = 0; i < jointNames.Length; i++) rest[i] = joints[jointNames[i]].localRotation;
-                        foreach (var r in Go.GetComponentsInChildren<Renderer>())
+
+            var skin = Palette.Skins[look.Skin % Palette.Skins.Length]; var trunks = Palette.Trunks[look.Trunks % Palette.Trunks.Length];
+            var hair = Palette.HairColors[look.HairColor % Palette.HairColors.Length];
+            var natural = look.HairColor == 4 ? Palette.HairColors[2] : look.HairColor == 5 ? Palette.HairColors[4] : look.HairColor == 6 ? Palette.HairColors[1] : hair;   // brows and beards aren't dyed
+            string style = "Hair_" + Look.HairNames[look.Hair % Look.HairNames.Length];
+            string[] beard = look.Beard == 1 ? new[] { "Beard_Stubble" } : look.Beard == 2 ? new[] { "Beard_Goatee", "Beard_Mustache" } : look.Beard == 3 ? new[] { "Beard_Full", "Beard_Mustache" } : look.Beard == 4 ? new[] { "Beard_Mustache" } : new string[0];
+            foreach (var r in Go.GetComponentsInChildren<Renderer>())
             {
+                if ((r.name.StartsWith("Hair_") && r.name != style) || (r.name.StartsWith("Beard_") && System.Array.IndexOf(beard, r.name) < 0)) { r.enabled = false; Object.Destroy(r.gameObject); continue; }
                 var src = r.sharedMaterial != null ? r.sharedMaterial.name : "";
-                Color c = src.Contains("Skin") ? skin : src.Contains("Trunks") ? trunks : src.Contains("Gloves") ? gloves : src.Contains("Dark") ? hair : Color.white;
-                var m = Bootstrap.M(c); if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : 0.25f);
+                Color c = src.Contains("Skin") ? skin : src.Contains("Trunks") ? trunks : src.Contains("Gloves") ? look.GloveColor
+                        : src.Contains("Hair") ? (r.name == "Hair_Buzz" ? Color.Lerp(hair, skin, 0.3f) : r.name.StartsWith("Hair_") ? hair : natural) : src.Contains("Stubble") ? Color.Lerp(skin, natural, 0.45f)
+                        : src.Contains("Lips") ? Color.Lerp(skin, new Color(0.62f, 0.2f, 0.24f), 0.45f) : src.Contains("EyeW") ? new Color(0.76f, 0.73f, 0.71f)
+                        : src.Contains("Iris") ? Palette.Eyes[look.Eyes % Palette.Eyes.Length] : src.Contains("Dark") ? new Color(0.055f, 0.04f, 0.035f) : Color.white;
+                var m = Bootstrap.M(c); if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : src.Contains("Eye") || src.Contains("Iris") ? 0.7f : 0.22f);
                 r.sharedMaterial = m; rends.Add(r);
             }
+            var headJoint = joints["Head"]; headJoint.localScale = Look.Faces[look.Face % Look.Faces.Length];
             snapRot = new Quaternion[jointNames.Length]; snapLoc = new Vector3[2];
+            modelRest = new Quaternion[jointNames.Length];
+            for (int i = 0; i < jointNames.Length; i++) modelRest[i] = joints[jointNames[i]].rotation;
+            rootRest = Joint("Root").localPosition; hipsRest = Joint("Hips").localPosition;
+            for (int side = 0; side < 2; side++)
+            {
+                string n = side == 0 ? "GloveMeshL" : "GloveMeshR";
+                var mesh = rends.Find(r => r.name == n);
+                GloveCentre[side] = Joint(side == 0 ? "GloveL" : "GloveR").InverseTransformPoint(mesh != null ? mesh.bounds.center : Joint(side == 0 ? "GloveL" : "GloveR").position);
+                gloveRends[side] = rends.FindAll(r => r.name.StartsWith("GloveMesh") && r.name.EndsWith(side == 0 ? "L" : "R")).ToArray();
+            }
             Play("Guard", 1f, 0f);
         }
 
+        public Quaternion ModelRest(string joint) => modelRest[System.Array.IndexOf(jointNames, joint)];
+
+        public void ResetPose()
+        {
+            for (int i = 0; i < jointNames.Length; i++) { var j = Joint(jointNames[i]); if (j != null) j.localRotation = rest[i]; }
+            Joint("Root").localPosition = rootRest; Joint("Hips").localPosition = hipsRest;
+        }
+
+        /// Remember the pose on screen so the next one can ease in from it.
+        public void Capture()
+        {
+            for (int i = 0; i < jointNames.Length; i++) { var j = Joint(jointNames[i]); if (j != null) snapRot[i] = j.localRotation; }
+            snapLoc[0] = Joint("Root").localPosition; snapLoc[1] = Joint("Hips").localPosition;
+        }
+
+        public void BlendFromCapture(float w)
+        {
+            if (w >= 1f) return;
+            for (int i = 0; i < jointNames.Length; i++) { var j = Joint(jointNames[i]); if (j != null) j.localRotation = Quaternion.Slerp(snapRot[i], j.localRotation, w); }
+            var r = Joint("Root"); var h = Joint("Hips");
+            r.localPosition = Vector3.Lerp(snapLoc[0], r.localPosition, w); h.localPosition = Vector3.Lerp(snapLoc[1], h.localPosition, w);
+        }
+
+        /// Two-bone IK: bend upper and mid so that the point endLocal (in mid's space) lands on target, elbow or knee towards pole.
+        public static void Reach(Transform upper, Transform mid, Vector3 endLocal, Vector3 target, Vector3 pole)
+        {
+            Vector3 s = upper.position, e = mid.position, h = mid.TransformPoint(endLocal);
+            float a = (e - s).magnitude, b = (h - e).magnitude;
+            var st = target - s; float d = Mathf.Clamp(st.magnitude, Mathf.Abs(a - b) + 0.01f, a + b - 0.002f);
+            var dir = st.normalized;
+            float cos = Mathf.Clamp((a * a + d * d - b * b) / (2f * a * d), -1f, 1f), sin = Mathf.Sqrt(1f - cos * cos);
+            var perp = Vector3.ProjectOnPlane(pole, dir).normalized;
+            var elbow = s + (dir * cos + perp * sin) * a;
+            upper.rotation = Quaternion.FromToRotation(e - s, elbow - s) * upper.rotation;
+            e = mid.position; h = mid.TransformPoint(endLocal);
+            mid.rotation = Quaternion.FromToRotation(h - e, s + dir * d - e) * mid.rotation;
+        }
+
+        public void TintGlove(int side, Color c, float amt)
+        {
+            foreach (var r in gloveRends[side]) { var m = r.sharedMaterial; if (m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", c * amt); } }
+        }
+
         public Transform Joint(string n) => joints.TryGetValue(n, out var t) ? t : null;
+
+        public void Dispose()
+        {
+            foreach (var r in rends) if (r != null) Object.Destroy(r.sharedMaterial);
+            if (Holder != null) { Holder.SetActive(false); Object.Destroy(Holder); }
+        }
 
         public void SetFirstPerson(bool fp)
         {

@@ -6,16 +6,23 @@
 - **Editor:** Unity Hub > Add > `pugnora/game` (6000.4.11f1), press Play.
 - **Rebuild:** menu `Pugnora > Build Android APK` or `Build iOS Xcode project`.
 
+## How to fight
+- **Move:** drag your left thumb anywhere on the left side.
+- **Punch:** tap the opponent where you want to hit (head or body). Swipe sideways = hook, up = uppercut, down = duck.
+- **Defend:** hold GUARD, or tap DODGE / DUCK. A ring closing on the red glove means a punch is coming and says what to do.
+- Pause and camera buttons are top right. Settings has two other control schemes and punch warnings on/off.
+
 ## Desktop keys
-J jab, K cross, H left hook, L right hook, I uppercut, Space guard (hold), A/D slip, W/S step in/out, C clinch, V camera. Mouse also works with the on-screen schemes.
+WASD move, J jab, K cross, H left hook, L right hook, I uppercut (hold Shift for body), Space guard (hold), Q/E dodge, C duck, F clinch, V camera.
 
 ## What to check (tell me what feels wrong)
-- **Controls** (Settings): Swipe (default), Buttons, Tactical. Which feels best?
-- **Fight feel:** can you defend by timing? Try a late guard (parry), slips, BODY aim, the corner between rounds, mashing to get up. Too easy, too hard?
+- **Movement:** can you get in, out and around? Does the opponent move enough?
+- **Punching:** do punches land where you tapped? Any that should have landed say OUT OF RANGE?
+- **Defence:** can you block and dodge by reading the ring? Too easy, too hard?
+- **Screens:** fighter select (faces, ratings, stats), bars, buttons.
 - **Adaptive opponent:** lose a few and win a few in Exhibition; does the level follow you?
-- **Cameras:** 3rd and 1st person, including when you are knocked down.
 - **Career:** create a fighter (men and women), camp, amateur bouts, turn pro, climb to a title shot, shop (level locks), rankings, manager, move weight class, retire (from 28) to an heir or coach. Close and reopen: it autosaves.
-- **Performance:** frame rate, heat, sound on a real phone (only checked on an emulator so far).
+- **Performance:** frame rate, heat and sound on a real phone (not yet tried on any physical phone).
 
 ## Not in this build yet
 Real-money gem packs and rewarded ads (need store products, an AdMob account and a receipt-checking server); online play; recorded sound and motion-captured animation.

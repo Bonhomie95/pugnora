@@ -18,6 +18,16 @@ namespace Pugnora.Sim
         public float Overall => (Power + Speed + Stamina + Chin + Defense + Technique + Heart) / 7f;
         public static FighterStats Uniform(float v, Style s = Style.Boxer) =>
             new FighterStats { Power = v, Speed = v, Stamina = v, Chin = v, Defense = v, Technique = v, Heart = v, Style = s };
+
+        /// The same overall as the rating, spread the way the style fights.
+        public static FighterStats Styled(float v, Style s)
+        {
+            // power, speed, stamina, chin, defence, technique, heart: each row sums to zero
+            float[] o = s == Style.Boxer ? new[] { -6f, 5, 1, -3, 2, 5, -4 } : s == Style.Swarmer ? new[] { -2f, 2, 7, 3, -6, -5, 1 }
+                      : s == Style.Puncher ? new[] { 9f, -4, -6, 4, -3, -2, 2 } : new[] { -2f, 3, -4, -3, 7, 3, -4 };
+            float C(int i) => Math.Max(15f, Math.Min(100f, v + o[i]));
+            return new FighterStats { Power = C(0), Speed = C(1), Stamina = C(2), Chin = C(3), Defense = C(4), Technique = C(5), Heart = C(6), Style = s };
+        }
     }
 
     public struct FightEvent
@@ -72,6 +82,7 @@ namespace Pugnora.Sim
         public float Dash, DashRate;        // quick step or lunge still to travel
         public float DuckUntil, DodgeReadyAt;
         public float Tell;                  // extra wind-up so a human can read the punch coming
+        public float Sting = 1f;            // how hard the computer's shots land on a human: softer at the lower levels
         public float SpeedFactor => 1.25f - Stats.Speed / 200f;
     }
 

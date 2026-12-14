@@ -17,11 +17,11 @@ Name: coined from Latin *pugna* (fight) / *pugnus* (fist). Say it "pug-NOR-ah". 
 
 The input layer emits intents (jab, cross, hook, uppercut, slip L/R, block, step, clinch). Each scheme only maps touches to intents, so adding schemes is cheap.
 
-1. **Swipe (default):** right thumb swipes = punches (direction picks type, length picks power); left thumb hold = guard, drag = footwork. Works one-handed in 1st-person.
-2. **Buttons:** left stick + four punch buttons + guard. Familiar to console players.
-3. **Tactical:** tap the opening the AI highlights; slower, strategy-first. Good for accessibility and relaxed play.
+Every scheme: the left thumb is a move stick (screen directions); bottom right are GUARD (hold), DODGE left/right and DUCK.
 
-Recommendation: ship Swipe as the default because it's the most natural on a phone and the cleanest in 1st-person view.
+1. **Swipe (default):** tap the opponent where you want to punch (above the chest line = head, below = body; left of the head = jab, right = cross); swipe sideways = hook, up = uppercut, down = duck.
+2. **Buttons:** jab, cross, hooks and uppercut buttons (drag a button down to go to the body).
+3. **Tactical:** tap and the best punch for the range is chosen; the guard stays up between punches. For relaxed play.
 
 ## Economy rules
 
@@ -60,7 +60,7 @@ Recommendation: ship Swipe as the default because it's the most natural on a pho
 
 ## Status (2026-12-14)
 
-Playable end to end; verified on an Android emulator (menu, career creation, camp, amateur fight to decision, exhibition, shop, rankings, life, settings, both cameras, knockdown, pause, save/reload). 37 EditMode + 3 PlayMode tests pass.
+Playable end to end. Movement, tap-to-punch, guard/dodge, fighter select with portraits, both cameras, the corner and career fights were checked on the iOS Simulator. 39 EditMode tests pass.
 - `Sim`: deterministic fight engine (windups, guard/parry, slips, head/body, stamina and wind, daze, knockdowns, clinch, corner, cuts, 3 judges), skill-driven AI, adaptive difficulty.
 - `Controls` + `Game/PlayerInput`: Swipe (default), Buttons, Tactical, keyboard.
 - `Career`: `CareerGame` holds all rules (amateur, tournament, pro, title, defence, sparring, training, injuries, aging, purses, managers, sponsors, level-gated shop, gems, weight moves, retirement to heir/coach), `World` (18 divisions, 3 fictional bodies), full-world save.
@@ -72,4 +72,4 @@ Not built: real-money gem packs, AdMob rewarded ads, server wallet/receipt valid
 
 `tools/blender/boxer_model.py` builds the low-poly rig (empties as joints, rigid meshes). `tools/blender/boxer_anim.py` defines poses and clips and bakes them to `game/Assets/Resources/BoxerClips.json`; the static FBX models go to `game/Assets/Resources/Boxers/`. Models: `Blender -b --factory-startup -P tools/blender/boxer_model.py` rewrites both FBX files (set `PREVIEW=dir` for renders). Clips: run `boxer_anim.py` inside Blender after editing poses. `Game/BoxerRig.cs` plays the baked clips; FBX keeps Blender-space local transforms under a root that carries the axis conversion, so clip values are used raw.
 
-Next: store monetisation (IAP, rewarded ads, receipt server), refined punches and faces, performance pass on real phones, recorded sound.
+Next: **human-looking boxers**. Replace the segmented models with skinned MakeHuman (MPFB, installed in Blender) characters using its CC0 skins, hair and eyes, plus our own gloves, trunks and boots. Then store monetisation (IAP, rewarded ads, receipt server), a performance pass on real phones and recorded sound.
