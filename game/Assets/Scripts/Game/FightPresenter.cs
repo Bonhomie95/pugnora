@@ -179,12 +179,12 @@ namespace Pugnora.Game
             pos += jolt * (1f - camBlend); look += jolt * camBlend;   // at your own eyes it is your sight that jars: the lens stays in your head
             if (!camInit) { camPos = pos; camLook = look; camInit = true; }
             float k = Mathf.Lerp(counting ? 3.5f : 10f, 30f, camBlend);   // an easy swing in for a knockdown
-            camPos = Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k); camLook = Vector3.Lerp(camLook, look, Time.unscaledDeltaTime * k);
+            camPos = camBlend >= 1f ? pos : Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k); camLook = Vector3.Lerp(camLook, look, Time.unscaledDeltaTime * k);
             cam.transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(camLook - camPos, Vector3.up));   // aimed from where the lens is, so a swing keeps its subject
             referee.Tick(Engine, views[0], views[1], camPos, Time.deltaTime);   // after the lens has moved: he must know which side not to stand on
             cam.nearClipPlane = 0.05f; cam.fieldOfView = Mathf.Lerp(48f, 68f, camBlend);
             // arms alone only while the lens is at your eyes: further out it would film your own head, or arms with no body
-            views[0].SetFirstPerson(Vector3.Distance(camPos, views[0].HeadPoint) < 0.65f);
+            views[0].SetFirstPerson(Vector3.Distance(camPos, views[0].HeadPoint) < 0.3f);
             Input.FoeHead = cam.WorldToScreenPoint(views[1].HeadPoint); Input.FoeChest = cam.WorldToScreenPoint(views[1].ChestPoint);
             // the stick is screen-relative: express "screen up" and "screen right" as (strafe, advance) for the engine
             var forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized; var across = Vector3.Cross(Vector3.up, forward);

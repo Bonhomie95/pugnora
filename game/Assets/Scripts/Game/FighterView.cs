@@ -247,13 +247,14 @@ namespace Pugnora.Game
             float heave = Mathf.Sin(t * (3f + 3f * tired)) * tired;   // blowing hard
             var wobble = hurt ? new Vector3(Mathf.Sin(t * 3.1f) * 0.07f, 0, Mathf.Sin(t * 2.3f) * 0.05f) : Vector3.zero;
             float down = duck + dip, struggle = Mathf.Sin(t * 5.3f) * hold;
-            var hipLocal = new Vector3(slip * 0.11f - gait.SwingSide * 0.025f * gait.Swing + struggle * 0.02f, rig.HipHeight - 0.065f + bounce - down * 0.27f - Mathf.Abs(slip) * 0.05f - (hurt ? 0.05f : 0f) - speed * 0.012f - 0.035f * hold, -down * 0.06f + lunge + 0.02f * hold) + wobble;
+            float room = Mathf.InverseLerp(FightEngine.MinGap, FightEngine.MinGap + 0.5f, gapNow);   // chest to chest there is nowhere to bend forward: sink on the knees, hips back
+            var hipLocal = new Vector3(slip * 0.11f - gait.SwingSide * 0.025f * gait.Swing + struggle * 0.02f, rig.HipHeight - 0.065f + bounce - down * Mathf.Lerp(0.31f, 0.27f, room) - Mathf.Abs(slip) * 0.05f - (hurt ? 0.05f : 0f) - speed * 0.012f - 0.035f * hold, -down * Mathf.Lerp(0.16f, 0.06f, room) + lunge + 0.02f * hold) + wobble;
             yaw = Mathf.Lerp(yaw, Mathf.Lerp(24f + twist, 8f, hold), dt * 30f);
 
             rig.ResetPose();
             hips.position = Root.TransformPoint(hipLocal);
             rig.Turn("Hips", down * 8f, yaw * 0.6f, -slip * 7f);
-            rig.Turn("Spine", Mathf.Lerp(11f + down * 30f + fold * 26f + heave * 2.5f + strike * (swing.body && swing.on ? 22f : 6f), 21f + struggle * 3f, hold), yaw, Mathf.Lerp(-slip * 24f + (hurt ? Mathf.Sin(t * 2.3f) * 8f : 0f), -9f + struggle * 2f, hold));
+            rig.Turn("Spine", Mathf.Lerp(11f + down * Mathf.Lerp(15f, 30f, room) + fold * 26f + heave * 2.5f + strike * (swing.body && swing.on ? 22f : 6f), 21f + struggle * 3f, hold), yaw, Mathf.Lerp(-slip * 24f + (hurt ? Mathf.Sin(t * 2.3f) * 8f : 0f), -9f + struggle * 2f, hold));
             rig.Turn("Head", 6f + snap.x + down * 4f + fold * 8f + strike * 6f + (hurt ? -8f : 0f) - hold * 2f, yaw * 0.15f - hold * 14f, -slip * 12f + snap.y);
 
             // ---- legs ----

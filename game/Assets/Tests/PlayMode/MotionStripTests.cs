@@ -85,7 +85,10 @@ public class MotionStripTests
         // ducking chest to chest: the head must not end up inside the other boxer
         Begin(); yield return Run(0.3f); e.Distance = 0f; yield return Run(0.5f);
         e.F[0].Stamina = 100; e.Act(0, Intent.Duck);
-        yield return Strip("duck_close", 8, 0.07f, t => e.Distance = 0f, Side);
+        float headRoom = 9f;
+        yield return Strip("duck_close", 8, 0.07f, t => { e.Distance = 0f; if (t < 0.2f) return; var d = View(0, "Head").position - View(1, "Spine").position; d.y = 0; headRoom = Mathf.Min(headRoom, d.magnitude); }, Side);
+        Debug.Log($"DUCK at the closest range the head stays {headRoom:0.00} m short of their spine");
+        Assert.Greater(headRoom, 0.45f, "ducking in close put your head into them");
 
         // badly hurt: still a boxer in trouble
         Begin(); yield return Run(0.3f); e.Distance = 0.55f;
