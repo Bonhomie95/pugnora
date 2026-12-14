@@ -52,13 +52,13 @@ namespace Pugnora.Game
             DrawBars(W, e);
 
             if (e.Phase != Phase.Break && Time.unscaledTime < fp.BannerUntil && !fp.Paused)
-                Ui.Text(new Rect(0, 170, W, 100), fp.Banner, 66, Ui.Gold, bold: true, shadow: true);
+                Ui.Text(new Rect(0, e.Phase == Phase.Counting ? 540 : 170, W, 100), fp.Banner, 66, Ui.Gold, bold: true, shadow: true);   // under the body during a count
             if (fp.CountShown > 0 && !fp.Paused)
             {
-                Ui.Disc(new Vector2(W / 2, 340), 82, new Color(0.03f, 0.04f, 0.08f, 0.75f)); Ui.Ring(new Vector2(W / 2, 340), 86, 0.07f, Ui.Gold);
-                Ui.Text(new Rect(W / 2 - 80, 275, 160, 130), fp.CountShown.ToString(), 92, Ui.Gold, bold: true, shadow: true);
+                Ui.Disc(new Vector2(W / 2, 170), 70, new Color(0.03f, 0.04f, 0.08f, 0.75f)); Ui.Ring(new Vector2(W / 2, 170), 74, 0.07f, Ui.Gold);
+                Ui.Text(new Rect(W / 2 - 80, 105, 160, 130), fp.CountShown.ToString(), 84, Ui.Gold, bold: true, shadow: true);
             }
-            if (e.Phase == Phase.Counting && a.Down && !a.Rising) Ui.Text(new Rect(0, 450, W, 50), "TAP FAST TO GET UP!", 34, bold: true, shadow: true);
+            if (e.Phase == Phase.Counting && a.Down && !a.Rising) Ui.Text(new Rect(0, 645, W, 50), "TAP FAST TO GET UP!", 34, bold: true, shadow: true);
             if (e.Phase == Phase.Break) DrawCorner(W, e);
             if (e.Phase == Phase.Over) return;
 

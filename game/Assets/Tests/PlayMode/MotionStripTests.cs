@@ -64,6 +64,20 @@ public class MotionStripTests
             Report("knockdown " + victim);
         }
 
+        // your own knockdown through the game's camera: you stay in the picture from the canvas to your feet
+        {
+            Begin(); yield return Run(0.3f); yield return Floor(0); e.F[0].GetUpAt = 4.5f;
+            int off = 0, on = 0;
+            yield return Strip("down_game", 16, 0.5f, t =>
+            {
+                if (t < 1.5f || !e.F[0].Down) return;
+                var v = Camera.main.WorldToViewportPoint(View(0, "Spine").position);
+                if (v.z > 0 && v.x > 0.2f && v.x < 0.8f && v.y > 0.1f && v.y < 0.8f) on++; else off++;
+            }, null);
+            Assert.That(on, Is.GreaterThan(30), "never filmed the count");
+            Assert.AreEqual(0, off, "the boxer on the canvas left the picture");
+        }
+
         // the referee, through the game's own camera: following, in a corner, parting a clinch, counting and waving it off
         refNear = 9f; refFrames = refBlocking = refOutside = eyeFrames = eyeSeen = 0;
         foreach (var view in new[] { CamMode.ThirdPerson, CamMode.FirstPerson })

@@ -157,11 +157,21 @@ namespace Pugnora.Game
             var away = fpPos - views[1].HeadPoint; away.y = 0;
             if (away.magnitude < 0.9f) fpPos += away.normalized * (0.9f - away.magnitude);   // never put the lens inside their gloves
             if (Engine.F[0].Down) { fpPos = views[0].HeadPoint + Vector3.up * 0.1f; fpLook = Vector3.Lerp(h1 + Vector3.up * 1.2f, referee.ChestPoint, Engine.Phase == Phase.Counting ? 0.5f : 0f); tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // on the canvas, seeing it from where your head is
+            // the count is theirs: come in side-on to whoever is on the canvas and stay with them until they stand
+            int down = Engine.F[0].Down ? 0 : Engine.F[1].Down ? 1 : -1;
+            bool counting = down >= 0 && (Engine.Phase == Phase.Counting || Engine.Phase == Phase.Over && down == 0);
+            if (counting)
+            {
+                var focus = views[down].ChestPoint; focus.y = 0;
+                var from = camPos - focus; from.y = 0; from.Normalize();
+                var side = views[down].Root.right; if (Vector3.Dot(side, from - focus * 0.6f) < 0) side = -side;   // the side you were watching from, unless the ropes are there
+                tpPos = focus + (side * 0.9f + from * 0.25f).normalized * 3f + Vector3.up * 1.9f; tpLook = focus + Vector3.up * 0.85f;
+            }
             var pos = Vector3.Lerp(tpPos, fpPos, camBlend); var look = Vector3.Lerp(tpLook, fpLook, camBlend);
             pos += Random.insideUnitSphere * shake;
             var rot = Quaternion.LookRotation(look - pos, Vector3.up);
             if (!camInit) { camPos = pos; camRot = rot; camInit = true; }
-            float k = Mathf.Lerp(10f, 30f, camBlend);
+            float k = Mathf.Lerp(counting ? 3.5f : 10f, 30f, camBlend);   // an easy swing in for a knockdown
             camPos = Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k); camRot = Quaternion.Slerp(camRot, rot, Time.unscaledDeltaTime * k);
             cam.transform.SetPositionAndRotation(camPos, camRot);
             cam.nearClipPlane = 0.05f; cam.fieldOfView = Mathf.Lerp(48f, 68f, camBlend);

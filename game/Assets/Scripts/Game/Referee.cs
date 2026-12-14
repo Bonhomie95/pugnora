@@ -64,7 +64,8 @@ namespace Pugnora.Game
             if (fallen != null)
             {   // beside the fallen boxer's chest, looking them in the eye
                 focus = Flat(fallen.ChestPoint); look = Flat(fallen.HeadPoint); close = true;
-                want = focus + Pick(focus, fallen.Root.right, 0.95f, lens) * 0.95f + fallen.Root.forward * 0.45f;   // a step toward the feet, so he can be seen from the canvas
+                want = e.F[down].Rising ? focus + fallen.Root.forward * 1.05f   // as they climb, he steps round in front to look them over
+                    : focus + Pick(focus, fallen.Root.right, 0.95f, lens) * 0.95f + fallen.Root.forward * 0.45f;   // a step toward the feet, so he can be seen from the canvas
             }
             else
             {
@@ -122,9 +123,9 @@ namespace Pugnora.Game
                 var hand = Root.TransformPoint(new Vector3(side * 0.25f, rig.HipHeight - bend * 0.12f, 0.12f + bend * 0.14f));
                 var pole = new Vector3(side * 0.5f, -0.25f, -1f);
                 if (fallen != null && !stopped && s == 1)
-                {   // the count: the arm rises and chops down on every number
+                {   // the count: the arm swings up and out, clear of his face, and chops down over the boxer on every number
                     float p = e.F[down].DownCount % 1f, high = p < 0.8f ? Mathf.SmoothStep(0, 1, p / 0.8f) : 1f - (p - 0.8f) / 0.2f;
-                    hand = chest + fwd * 0.4f + right * 0.16f + up * Mathf.Lerp(-0.22f, 0.42f, high);
+                    hand = chest + Vector3.Lerp(fwd * 0.55f + right * 0.1f - up * 0.2f, fwd * 0.2f + right * 0.55f + up * 0.45f, high);
                     pole = new Vector3(0.7f, -0.5f, 0);
                 }
                 if (reach > 0)
