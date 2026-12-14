@@ -8,3 +8,4 @@ game/UserSettings/
 *.sln
 .DS_Store
 Builds/
+.utmp/

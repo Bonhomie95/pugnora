@@ -11,7 +11,7 @@ namespace Pugnora.Game
     {
         enum State { Menu, Settings, Exhibition, Fight, Result, Create, Career }
         State state = State.Menu; FightPresenter fp; float difficulty = 0.4f; int rounds = 3;
-        World exWorld; int exGender, exClass = (int)WeightClass.Welterweight, exMe = 7, exFoe; bool exTitle; bool confirmDelete;
+        World exWorld; int exGender, exClass = (int)WeightClass.Welterweight, exMe = 7, exFoe = 6; bool exTitle; bool confirmDelete;
         static readonly string[] MethodNames = { "", "KNOCKOUT", "TECHNICAL KNOCKOUT", "UNANIMOUS DECISION", "SPLIT DECISION", "MAJORITY DECISION", "DRAW" };
 
         void Awake()

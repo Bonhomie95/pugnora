@@ -37,4 +37,13 @@ public static class BuildScript
 
     [MenuItem("Pugnora/Build iOS Xcode project")]
     public static void IOS() => Build(BuildTarget.iOS, "Builds/iOS", BuildTargetGroup.iOS);
+
+    [MenuItem("Pugnora/Build iOS Simulator project")]
+    public static void IOSSimulator()
+    {
+        var was = PlayerSettings.iOS.sdkVersion; PlayerSettings.iOS.sdkVersion = iOSSdkVersion.SimulatorSDK;
+        var arch = PlayerSettings.iOS.simulatorSdkArchitecture; PlayerSettings.iOS.simulatorSdkArchitecture = AppleMobileArchitectureSimulator.ARM64;
+        try { Build(BuildTarget.iOS, "Builds/iOS-sim", BuildTargetGroup.iOS); }
+        finally { PlayerSettings.iOS.sdkVersion = was; PlayerSettings.iOS.simulatorSdkArchitecture = arch; }
+    }
 }
