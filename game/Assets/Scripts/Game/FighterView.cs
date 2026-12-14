@@ -309,6 +309,13 @@ namespace Pugnora.Game
                     var wrap = foe.ChestPoint + right * side * 0.15f + fwd * 0.04f + up * (s == 0 ? 0.08f : -0.17f) + right * struggle * 0.02f;
                     goal = Vector3.Lerp(goal, wrap, hold); pole = Vector3.Lerp(pole, new Vector3(side, s == 0 ? 0.15f : -0.45f, -0.25f), hold);
                 }
+                if (foe.FirstPerson)
+                {   // hold the glove off their lens, or they see inside it
+                    var back = Root.position - foe.Root.position; back.y = 0; back.Normalize();
+                    var eye = foe.HeadPoint + back * 0.08f; var off = goal - eye; float ahead = Vector3.Dot(off, back); var across = off - back * ahead;
+                    float inside = 0.23f * 0.23f - across.sqrMagnitude;
+                    if (inside > 0 && ahead < Mathf.Sqrt(inside)) goal = eye + across + back * Mathf.Sqrt(inside);
+                }
                 rig.Arm(s, goal, pole);
             }
         }

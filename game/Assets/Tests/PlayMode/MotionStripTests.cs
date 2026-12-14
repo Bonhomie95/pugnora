@@ -76,6 +76,17 @@ public class MotionStripTests
         Begin(women: true); fight.Cam = CamMode.FirstPerson; e.Distance = 0f; yield return Run(0.8f);
         var moves = new[] { Intent.Duck, Intent.SlipLeft, Intent.SlipRight }; int step = 0;
         yield return Strip("fp_evade", 12, 0.15f, t => { if (t >= step * 0.6f && step < 3) { e.Distance = 0f; e.F[0].Stamina = 100; e.Act(0, moves[step]); step++; } }, null);
+        // their punches come at your eyes: the glove must stop short of the lens
+        Begin(women: true); fight.Cam = CamMode.FirstPerson; yield return Run(0.8f);
+        var incoming = new[] { Intent.Jab, Intent.Cross, Intent.HookLeft, Intent.Uppercut }; int thrown = 0; float lensRoom = 9f;
+        yield return Strip("fp_incoming", 32, 0.1f, t =>
+        {
+            if (thrown < 4 && t >= thrown * 0.6f && e.CanAct(1)) { e.Distance = 0.3f; e.F[1].Stamina = 100; e.F[0].Health = 100; Assert.IsTrue(e.Act(1, incoming[thrown]), incoming[thrown].ToString()); thrown++; }
+            if (thrown > 0) lensRoom = Mathf.Min(lensRoom, Vector3.Distance(Camera.main.transform.position, fight.GloveWorld(1, incoming[thrown - 1])));
+        }, null);
+        Assert.AreEqual(4, thrown, "not all their punches were thrown");
+        Debug.Log($"LENS their glove came no closer than {lensRoom:0.00} m");
+        Assert.Greater(lensRoom, 0.17f, "their glove went through the lens");
         yield return Floor(1); e.F[1].GetUpAt = 4.5f;
         yield return Strip("fp_down", 16, 0.4f, null, null);
         fight.Cam = CamMode.ThirdPerson;

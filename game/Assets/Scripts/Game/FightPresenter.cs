@@ -156,7 +156,7 @@ namespace Pugnora.Game
             var away = fpPos - views[1].HeadPoint; away.y = 0;
             if (!Engine.F[1].Down && away.magnitude < 0.7f) fpPos += away.normalized * Mathf.Min(0.7f - away.magnitude, 0.12f);   // ease off their gloves, but never back behind your own neck, where you would see into it
             fpLook.y = Mathf.Min(fpLook.y, fpPos.y + 0.05f * Vector2.Distance(new Vector2(fpPos.x, fpPos.z), new Vector2(fpLook.x, fpLook.z)));   // ducking, you watch their body: barely any upward tilt, or you stare up under their elbows
-            if (Engine.F[0].Down) { fpPos = views[0].HeadPoint + Vector3.up * 0.1f; fpLook = Vector3.Lerp(h1 + Vector3.up * 1.2f, referee.ChestPoint, Engine.Phase == Phase.Counting ? 0.5f : 0f); tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // on the canvas, seeing it from where your head is
+            if (Engine.F[0].Down) { fpPos = views[0].HeadPoint + Vector3.up * 0.1f; fpLook = Vector3.Lerp(h1 + Vector3.up * 1.2f, referee.ChestPoint, Engine.Phase == Phase.Counting ? 0.5f : 0f) + Vector3.up * (Engine.Phase == Phase.Counting ? 0.3f : 0f); tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // on the canvas, seeing it from where your head is
             // the count is theirs: come in side-on to whoever is on the canvas and stay with them until they stand
             int down = Engine.F[0].Down ? 0 : Engine.F[1].Down ? 1 : -1;
             bool counting = down >= 0 && (Engine.Phase == Phase.Counting || Engine.Phase == Phase.Over && down == 0);

@@ -107,7 +107,13 @@ namespace Pugnora.Game
             hips.position = Root.TransformPoint(new Vector3(-gait.SwingSide * 0.02f * gait.Swing, rig.HipHeight - 0.03f - bend * 0.14f + gait.Swing * 0.018f, -bend * 0.06f));
             rig.Turn("Hips", bend * 6f, 0, 0);
             rig.Turn("Spine", 3f + bend * 24f + breathe, 0, 0);
-            rig.Turn("Head", 2f + bend * 8f, 0, 0);
+            float nod = 2f + bend * 8f;
+            if (fallen != null && !stopped)
+            {   // counting over someone, his eyes are on them
+                var to = fallen.HeadPoint - (Root.position + Vector3.up * (rig.HipHeight + 0.6f));
+                nod = Mathf.Lerp(nod, Mathf.Clamp(Mathf.Atan2(-to.y, Flat(to).magnitude) * Mathf.Rad2Deg, 0f, 45f), bend);
+            }
+            rig.Turn("Head", nod, 0, 0);
             for (int s = 0; s < 2; s++)
             {
                 float side = s == 0 ? -1f : 1f;
