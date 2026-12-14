@@ -1,0 +1,38 @@
+using System;
+
+namespace Pugnora.Sim
+{
+    /// Estimates how good the player is (0..1) from fight results and nudges AI skill so fights stay competitive.
+    public sealed class AdaptiveDifficulty
+    {
+        public float Rating = 0.35f;     // player's estimated skill
+        public int Fights;
+
+        /// Opponent AI skill to use for a fight in "auto" mode.
+        public float OpponentSkill(float bias = 0f) => Clamp(Rating + 0.08f + bias, 0.1f, 0.95f);
+
+        /// Opponent stat level (same 0..1 scale as player skill: 40 + 45 * skill).
+        public static float StatsFor(float skill) => 40f + 45f * skill;
+
+        /// Update after a fight. perf is 0..1 (0.5 = even). Moves quickly early, slowly later.
+        public void Record(float opponentSkill, bool won, bool draw, float landed, float thrown, float healthLost, int kdFor, int kdAgainst)
+        {
+            float acc = thrown > 0 ? Clamp(landed / thrown, 0f, 1f) : 0.3f;
+            float perf = (draw ? 0.5f : won ? 0.65f : 0.3f) * 0.6f + acc * 0.2f + (1f - Clamp(healthLost / 100f, 0f, 1f)) * 0.2f;
+            perf += 0.04f * (kdFor - kdAgainst);
+            float target = opponentSkill + (perf - 0.5f) * 1.1f;
+            float rate = Fights < 5 ? 0.45f : 0.25f;
+            Rating = Clamp(Rating + (target - Rating) * rate, 0.05f, 1f); Fights++;
+        }
+
+        /// Live rubber band: harder when the player is cruising, easier when they are getting stopped. Small by design.
+        public static float LiveOffset(FightEngine e)
+        {
+            var p = e.F[0]; var f = e.F[1];
+            float lead = (p.Health - f.Health) / 100f + 0.12f * (f.KnockdownsFight - p.KnockdownsFight);
+            return Clamp(lead * 0.4f, -0.12f, 0.12f);
+        }
+
+        static float Clamp(float v, float lo, float hi) => v < lo ? lo : v > hi ? hi : v;
+    }
+}

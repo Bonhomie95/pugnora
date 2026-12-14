@@ -1,0 +1,12 @@
+# ninja log v5
+2	144	1796803994163117951	FramePacing/CMakeFiles/swappywrapper.dir/UnitySwappyWrapper.cpp.o	33bb9aadecc0e7f3
+146	252	1796803994252969805	/Users/bonhomie/Documents/DEV/mobile/pugnora/game/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/6d2jxa5i/obj/arm64-v8a/libswappywrapper.so	ddfe93304778a763
+1	716	1796803994731060719	GameActivity/CMakeFiles/game.dir/UGAEntry.cpp.o	97b470b6250b9e1e
+2	721	1796803994737775974	GameActivity/CMakeFiles/game.dir/UGAInputKeyEvent.cpp.o	404225dd66499598
+2	735	1796803994751467025	GameActivity/CMakeFiles/game.dir/UGAInputMotionEvent.cpp.o	ea2646268f4ca038
+1	772	1796803994788555717	GameActivity/CMakeFiles/game.dir/UGAConfiguration.cpp.o	b26369e39732aff1
+1	807	1796803994823201991	GameActivity/CMakeFiles/game.dir/UGADebug.cpp.o	a863a997d64dd161
+2	853	1796803994868677981	GameActivity/CMakeFiles/game.dir/UGASoftKeyboard.cpp.o	cf5298601048c321
+1	976	1796803994991796899	GameActivity/CMakeFiles/game.dir/UGAInput.cpp.o	3cbab3513917b3b9
+1	1056	1796803995072682455	GameActivity/CMakeFiles/game.dir/UGAApplication.cpp.o	b86cd631f50da91d
+1056	1110	1796803995126994701	/Users/bonhomie/Documents/DEV/mobile/pugnora/game/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/6d2jxa5i/obj/arm64-v8a/libgame.so	f4b49bce103a1d70

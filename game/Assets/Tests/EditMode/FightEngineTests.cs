@@ -1,0 +1,146 @@
+using System;
+using NUnit.Framework;
+using Pugnora.Controls;
+using Pugnora.Sim;
+
+public class FightEngineTests
+{
+    static FightEngine Make(float a = 50, float b = 50, int seed = 1, int rounds = 3)
+    {
+        var fa = new Fighter { Name = "A", Stats = FighterStats.Uniform(a) };
+        var fb = new Fighter { Name = "B", Stats = FighterStats.Uniform(b) };
+        return new FightEngine(fa, fb, new FightConfig { Rounds = rounds, Seed = seed });
+    }
+    static void Step(FightEngine e, float secs) { for (float t = 0; t < secs; t += 0.02f) e.Update(0.02f); }
+
+    static FightResult Sim(float a, float b, int seed, Style sa = Style.Boxer, Style sb = Style.Boxer, int rounds = 6)
+    {
+        var e = Make(a, b, seed, rounds); e.F[0].Stats.Style = sa; e.F[1].Stats.Style = sb;
+        var ai0 = new FighterAI(e, 0, 0.6f, seed * 2 + 1); var ai1 = new FighterAI(e, 1, 0.6f, seed * 2 + 2);
+        for (int i = 0; i < 200000 && e.Phase != Phase.Over; i++) { ai0.Update(0.02f); ai1.Update(0.02f); e.Update(0.02f); }
+        Assert.AreEqual(Phase.Over, e.Phase, "fight must finish");
+        return e.Result;
+    }
+
+    [Test] public void UnguardedJabLands()
+    {
+        var e = Make(); e.F[1].Stats.Defense = 0; e.F[0].Stats.Technique = 100;
+        e.F[1].GuardInput = false; float h = e.F[1].Health;
+        for (int i = 0; i < 6; i++) { e.Act(0, Intent.Jab, 1f); Step(e, 0.6f); }
+        Assert.Less(e.F[1].Health, h);
+    }
+
+    [Test] public void GuardReducesDamage()
+    {
+        float Run(bool guard)
+        {
+            var e = Make(60, 50, 7); e.F[1].GuardInput = guard; e.Distance = 0.3f;
+            for (int i = 0; i < 6; i++) { e.Act(0, Intent.Cross, 1f); Step(e, 0.7f); }
+            return 100f - e.F[1].Health;
+        }
+        Assert.Less(Run(true), Run(false) * 0.6f);
+    }
+
+    [Test] public void OutOfRangeWhiffs()
+    {
+        var e = Make(); e.Distance = 0.95f; float h = e.F[1].Health;
+        e.Act(0, Intent.Jab); Step(e, 0.5f);
+        Assert.AreEqual(h, e.F[1].Health);
+    }
+
+    [Test] public void SlipEvadesAndOpensCounter()
+    {
+        var e = Make(); e.F[0].Stats.Technique = 0; e.F[1].Stats.Defense = 100;
+        e.Act(0, Intent.Cross, 1f); Step(e, 0.05f);
+        Assert.IsTrue(e.Act(1, Intent.SlipLeft));
+        Step(e, 0.5f);
+        Assert.AreEqual(100f, e.F[1].Health);
+        Assert.Greater(e.F[1].CounterUntil, 0f);
+    }
+
+    [Test] public void FightsAlwaysFinishAndAreDeterministic()
+    {
+        for (int s = 1; s <= 20; s++)
+        {
+            var r1 = Sim(50, 50, s); var r2 = Sim(50, 50, s);
+            Assert.AreEqual(r1.ToString(), r2.ToString());
+        }
+    }
+
+    [Test] public void StrongerFighterWinsMost()
+    {
+        int wins = 0, n = 60;
+        for (int s = 1; s <= n; s++) if (Sim(70, 45, s).Winner == 0) wins++;
+        Assert.Greater(wins, n * 0.7, "wins " + wins);
+    }
+
+    [Test] public void FinishRateIsHealthy()
+    {
+        int finish = 0, n = 80, kd = 0;
+        for (int s = 1; s <= n; s++) { var r = Sim(50, 50, 100 + s); if (r.Method == Method.KO || r.Method == Method.TKO) finish++; }
+        TestContext.WriteLine($"finish rate {finish}/{n}");
+        Assert.That(finish, Is.InRange(n * 0.08, n * 0.6), "finish " + finish);
+    }
+}
+public class FightDiag
+{
+    [Test] public void Diag()
+    {
+        float thrown = 0, landed = 0, kds = 0, minH = 0, daze = 0; int n = 40;
+        for (int s = 1; s <= n; s++)
+        {
+            var fa = new Fighter { Name = "A", Stats = FighterStats.Uniform(50) };
+            var fb = new Fighter { Name = "B", Stats = FighterStats.Uniform(50) };
+            var e = new FightEngine(fa, fb, new FightConfig { Rounds = 6, Seed = s });
+            var a0 = new FighterAI(e, 0, 0.6f, s * 2); var a1 = new FighterAI(e, 1, 0.6f, s * 2 + 1);
+            for (int i = 0; i < 200000 && e.Phase != Phase.Over; i++) { a0.Update(0.02f); a1.Update(0.02f); e.Update(0.02f); }
+            thrown += fa.Thrown + fb.Thrown; landed += fa.Landed + fb.Landed; kds += fa.KnockdownsFight + fb.KnockdownsFight;
+            minH += Math.Min(fa.Health, fb.Health);
+        }
+        TestContext.WriteLine($"DIAG thrown {thrown / n} landed {landed / n} kd {kds / n} minHealth {minH / n}");
+    }
+}
+
+public class AdaptiveTests
+{
+    // A scripted "player" is an AI of fixed skill; the adaptive system picks opponent skill each fight.
+    static (float rating, float winRate) Run(float playerSkill, int fights, int seedBase)
+    {
+        var ad = new AdaptiveDifficulty(); int wins = 0, counted = 0;
+        for (int i = 0; i < fights; i++)
+        {
+            float opp = ad.OpponentSkill();
+            var a = new Fighter { Name = "P", Stats = FighterStats.Uniform(40 + 45 * playerSkill) }; var b = new Fighter { Name = "O", Stats = FighterStats.Uniform(AdaptiveDifficulty.StatsFor(opp)) };
+            var e = new FightEngine(a, b, new FightConfig { Rounds = 4, Seed = seedBase + i });
+            var pa = new FighterAI(e, 0, playerSkill, seedBase + i * 2); var oa = new FighterAI(e, 1, opp, seedBase + i * 2 + 1);
+            for (int t = 0; t < 200000 && e.Phase != Phase.Over; t++) { pa.Update(0.02f); oa.Skill = opp + AdaptiveDifficulty.LiveOffset(e); oa.Update(0.02f); e.Update(0.02f); }
+            bool won = e.Result.Winner == 0; bool draw = e.Result.Winner < 0;
+            ad.Record(opp, won, draw, a.Landed, a.Thrown, 100f - a.Health, b.KnockdownsFight, a.KnockdownsFight);
+            if (i >= fights / 2) { counted++; if (won) wins++; }
+        }
+        return (ad.Rating, (float)wins / counted);
+    }
+
+    [Test] public void BetterPlayersGetHarderOpponents()
+    {
+        var lo = Run(0.2f, 24, 100); var hi = Run(0.85f, 24, 500);
+        TestContext.WriteLine($"low rating {lo.rating} win {lo.winRate}; high rating {hi.rating} win {hi.winRate}");
+        Assert.Greater(hi.rating, lo.rating + 0.15f);
+    }
+
+    [Test] public void WinRateStaysCompetitive()
+    {
+        foreach (var s in new[] { 0.2f, 0.5f, 0.85f })
+        {
+            var r = Run(s, 30, 900 + (int)(s * 100));
+            Assert.That(r.winRate, Is.InRange(0.3f, 0.8f), $"skill {s} winRate {r.winRate}");
+        }
+    }
+
+    [Test] public void LiveOffsetSignsAreRight()
+    {
+        var e = new FightEngine(new Fighter { Name = "a", Stats = FighterStats.Uniform(50) }, new Fighter { Name = "b", Stats = FighterStats.Uniform(50) }, new FightConfig());
+        e.F[1].Health = 20; Assert.Greater(AdaptiveDifficulty.LiveOffset(e), 0f);
+        e.F[1].Health = 100; e.F[0].Health = 20; Assert.Less(AdaptiveDifficulty.LiveOffset(e), 0f);
+    }
+}

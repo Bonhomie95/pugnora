@@ -1,0 +1,10 @@
+game/[Ll]ibrary/
+game/[Tt]emp/
+game/[Oo]bj/
+game/[Bb]uild/
+game/[Ll]ogs/
+game/UserSettings/
+*.csproj
+*.sln
+.DS_Store
+Builds/

@@ -1,0 +1,70 @@
+using System;
+using System.Collections.Generic;
+using Pugnora.Controls;
+
+namespace Pugnora.Sim
+{
+    public enum Style { Boxer, Swarmer, Puncher, Counter }
+    public enum Phase { Fighting, Counting, Break, Over }
+    public enum FightEventType { RoundStart, Thrown, Hit, Blocked, Evaded, Whiff, Knockdown, CountTick, GotUp, Cut, RoundEnd, FightEnd }
+    public enum Method { None, KO, TKO, UD, SD, MD, Draw }
+
+    public sealed class FighterStats
+    {
+        public float Power = 50, Speed = 50, Stamina = 50, Chin = 50, Defense = 50, Technique = 50, Heart = 50;
+        public Style Style;
+        public float Overall => (Power + Speed + Stamina + Chin + Defense + Technique + Heart) / 7f;
+        public static FighterStats Uniform(float v, Style s = Style.Boxer) =>
+            new FighterStats { Power = v, Speed = v, Stamina = v, Chin = v, Defense = v, Technique = v, Heart = v, Style = s };
+    }
+
+    public struct FightEvent
+    {
+        public FightEventType Type;
+        public int Who;        // attacker for punch events; subject otherwise
+        public Intent Intent;
+        public float Value;    // damage, count, round number...
+        public bool Flag;      // counter-punch / critical
+    }
+
+    public sealed class FightConfig
+    {
+        public int Rounds = 6;
+        public float RoundSeconds = 90f;
+        public float BreakSeconds = 8f;
+        public float SecondsPerCount = 0.7f;
+        public int Seed = 1;
+        public bool ThreeKnockdownRule = true;
+    }
+
+    public sealed class FightResult
+    {
+        public int Winner = -1;          // -1 = draw
+        public Method Method;
+        public int Round;
+        public float RoundTime;
+        public List<int[]> Cards = new List<int[]>(); // per judge: {total0, total1}
+        public override string ToString() =>
+            Winner < 0 ? "Draw" : $"{Method} round {Round}";
+    }
+
+    public sealed class Fighter
+    {
+        public string Name;
+        public FighterStats Stats;
+        public float Health = 100, Stamina = 100, Daze;
+        public bool GuardInput;
+        public float SlipUntil, RecoverUntil, StepReadyAt, CounterUntil, ClinchUntil, LastHitAt = -99;
+        public int SlipSide;
+        public int Cuts, KnockdownsFight, KnockdownsRound, Thrown, Landed;
+        public int RoundLanded, RoundThrown; public float RoundDamage;
+        public bool Down; public float DownCount, GetUpAt;
+        public float SpeedFactor => 1.25f - Stats.Speed / 200f;
+    }
+
+    public sealed class Flight
+    {
+        public int Id, Who; public Intent Intent; public float Power, Total, Remaining;
+        public float Elapsed => Total - Remaining;
+    }
+}
