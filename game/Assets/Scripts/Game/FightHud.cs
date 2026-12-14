@@ -43,7 +43,7 @@ namespace Pugnora.Game
         void DrawFight(float W)
         {
             var e = fp.Engine; if (e == null) return;
-            if (e.Phase == Phase.Over) state = State.Result;
+            if (e.Phase == Phase.Over && state != State.Result) { state = State.Result; resultAt = Time.unscaledTime; }
             var a = e.F[0]; var input = fp.Input; input.HudRects.Clear();
 
             if (e.Phase != Phase.Over && a.Daze > 60) Ui.Backdrop(new Color(0.45f, 0.1f, 0.7f, (a.Daze - 60) / 150f));
@@ -221,6 +221,8 @@ namespace Pugnora.Game
             if (Ui.Button(new Rect(panel.x + 470, y, 206, 150), "CUTMAN\n\nclose a cut (" + e.F[0].Cuts + ")", 24, enabled: e.F[0].Cuts > 0)) e.CornerWork(0, Corner.Cutman);
         }
 
+        float resultAt;
+
         void DrawResult(float W)
         {
             var e = fp.Engine; var r = e.Result; var a = e.F[0]; var b = e.F[1];
@@ -242,6 +244,8 @@ namespace Pugnora.Game
             Row(table, 2, b.KnockdownsFight.ToString(), "KNOCKDOWNS", a.KnockdownsFight.ToString());
             Row(table, 3, Mathf.RoundToInt(a.Health).ToString(), "HEALTH LEFT", Mathf.RoundToInt(b.Health).ToString());
             for (int j = 0; j < r.Cards.Count; j++) Ui.Text(new Rect(0, 410 + j * 28, W, 28), "Judge " + (j + 1) + "     " + r.Cards[j][0] + " - " + r.Cards[j][1], 18, Ui.Dim);
+            // thumbs are still on the controls when a fight ends, and two at once read as one tap in the middle
+            if (Time.unscaledTime - resultAt < 1f) return;
             if (bout != null)
             {
                 if (Ui.Button(new Rect(W / 2 - 170, 540, 340, 80), "CONTINUE", 30, true)) { fp.End(); FinishCareerFight(r.Winner, r.Method); }

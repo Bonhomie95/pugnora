@@ -174,7 +174,7 @@ namespace Pugnora.Game
             Aim(body ? FoeChest : FoeHead, body); Do(e, i, pad == 4 ? 0.7f : 0.9f, body);
         }
 
-        static bool AnyTapDown() => Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began);
+        static bool AnyTapDown() => Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || System.Array.Exists(Input.touches, t => t.phase == TouchPhase.Began);   // either thumb
 
         void KeyboardTick(FightEngine e, ref Vector2 move, ref bool guard)
         {

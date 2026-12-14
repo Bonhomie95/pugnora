@@ -10,7 +10,7 @@
 - **Move:** drag your left thumb anywhere on the left side.
 - **Punch:** tap the opponent where you want to hit (head or body). Swipe sideways = hook, up = uppercut, down = duck.
 - **Defend:** hold GUARD, or tap DODGE / DUCK. A ring closing on the red glove means a punch is coming and says what to do.
-- Pause and camera buttons are top right. Settings has two other control schemes and punch warnings on/off.
+- Pause and camera buttons are top right. Settings has two other control schemes and punch warnings on/off. Tactical holds your guard up for you, so it is much easier than Swipe.
 
 ## Desktop keys
 WASD move, J jab, K cross, H left hook, L right hook, I uppercut (hold Shift for body), Space guard (hold), Q/E dodge, C duck, F clinch, V camera.

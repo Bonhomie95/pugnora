@@ -60,7 +60,7 @@ Every scheme: the left thumb is a move stick (screen directions); bottom right a
 
 ## Status (2026-12-14)
 
-Playable end to end. Movement, tap-to-punch, guard/dodge, fighter select with portraits, both cameras, the corner and career fights were checked on the iOS Simulator. 39 EditMode tests pass.
+Playable end to end. Movement, tap-to-punch, guard/dodge, fighter select with portraits, both cameras, the corner and career fights were checked on the iOS Simulator. 40 EditMode and 3 PlayMode tests pass.
 - `Sim`: deterministic fight engine (windups, guard/parry, slips, head/body, stamina and wind, daze, knockdowns, clinch, corner, cuts, 3 judges), skill-driven AI, adaptive difficulty.
 - `Controls` + `Game/PlayerInput`: Swipe (default), Buttons, Tactical, keyboard.
 - `Career`: `CareerGame` holds all rules (amateur, tournament, pro, title, defence, sparring, training, injuries, aging, purses, managers, sponsors, level-gated shop, gems, weight moves, retirement to heir/coach), `World` (18 divisions, 3 fictional bodies), full-world save.
