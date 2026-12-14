@@ -145,6 +145,16 @@ public class AdaptiveTests
     }
 }
 
+public class LossNeverRaisesRatingTests
+{
+    [Test] public void LosingToAStrongerFighterDoesNotRaiseIt()
+    {
+        var a = new AdaptiveDifficulty { Rating = 0.35f };
+        a.Record(0.62f, false, false, 0, 0, 30f, 0, 2);
+        Assert.LessOrEqual(a.Rating, 0.35f);
+    }
+}
+
 public class AiSkillTests
 {
     public static float WinRate(float s0, float s1, int fights = 200, int rounds = 6)

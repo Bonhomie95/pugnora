@@ -21,6 +21,8 @@ namespace Pugnora.Sim
             float perf = (draw ? 0.5f : won ? 0.65f : 0.3f) * 0.6f + acc * 0.2f + (1f - Clamp(healthLost / 100f, 0f, 1f)) * 0.2f;
             perf += 0.04f * (kdFor - kdAgainst);
             float target = opponentSkill + (perf - 0.55f) * 0.8f;
+            // losing to a much stronger fighter must not read as improvement, nor winning as decline
+            if (!draw) target = won ? Math.Max(target, Rating) : Math.Min(target, Rating);
             float rate = Fights < 5 ? 0.45f : 0.25f;
             Rating = Clamp(Rating + (target - Rating) * rate, 0.05f, 1f); Fights++;
         }
