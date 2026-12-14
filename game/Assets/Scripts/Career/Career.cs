@@ -80,8 +80,8 @@ namespace Pugnora.Career
 
         public static void ApplyFightDamage(CareerProfile p, float healthLost, int knockdowns)
         {
-            p.Damage += healthLost * 0.06f + knockdowns * 1.5f; p.Fatigue += 10f;
-            AttrUtil.Set(p.Stats, Attr.Chin, p.Stats.Chin - (healthLost * 0.002f + knockdowns * 0.25f));
+            p.Damage += healthLost * 0.042f + knockdowns * 1.2f; p.Fatigue += 10f;
+            AttrUtil.Set(p.Stats, Attr.Chin, p.Stats.Chin - (healthLost * 0.0014f + knockdowns * 0.22f));
         }
 
         public static bool ShouldRetire(CareerProfile p) => p.Age >= 38f || p.Damage > 200f;

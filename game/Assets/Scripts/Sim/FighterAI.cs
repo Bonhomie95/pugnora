@@ -3,12 +3,12 @@ using Pugnora.Controls;
 
 namespace Pugnora.Sim
 {
-    /// Skill 0..1 sets guard discipline, reactions (parry/slip), tempo, shot selection and counters. Style sets distance and combos.
+    /// Skill 0..1 sets guard discipline, reactions (parry/slip), tempo, shot selection, footwork and counters. Style sets distance and combos.
     public sealed class FighterAI
     {
         readonly FightEngine e; readonly int me; readonly Random rng;
         float skill; public float Skill { get => skill; set => skill = Math.Max(0f, Math.Min(1f, value)); }
-        float thinkIn, comboGap, guardIn; int comboIdx, lastSeen = -1, corneredRound; Intent[] combo; bool comboBody, willReact, willParry;
+        float thinkIn, comboGap, guardIn, moveIn; int footwork, side = 1; int comboIdx, lastSeen = -1, corneredRound; Intent[] combo; bool comboBody, willReact, willParry;
 
         public FighterAI(FightEngine engine, int who, float skill, int seed)
         {
@@ -27,6 +27,8 @@ namespace Pugnora.Sim
             }
             if (e.Phase != Phase.Fighting) { combo = null; return; }
             var style = f.Stats.Style;
+            if (e.F[1 - me].Human) f.Tell = 0.42f - 0.22f * skill;   // a human has to be able to see it coming
+            Footwork(dt, f, style);
 
             // guard discipline: weak fighters leave it down for long stretches
             guardIn -= dt;
@@ -47,7 +49,7 @@ namespace Pugnora.Sim
                     else
                     {
                         willReact = false;
-                        if ((style == Style.Counter || R() < 0.3) && e.CanAct(me)) e.Act(me, R() < 0.5 ? Intent.SlipLeft : Intent.SlipRight);
+                        if ((style == Style.Counter || R() < 0.3) && e.CanDodge(me)) e.Act(me, R() < 0.25 ? Intent.Duck : R() < 0.5 ? Intent.SlipLeft : Intent.SlipRight);
                         else if (style == Style.Boxer && e.Distance < 0.55f && e.CanAct(me) && R() < 0.4) e.Act(me, Intent.StepOut);
                         else e.SetGuard(me, true);
                     }
@@ -70,18 +72,13 @@ namespace Pugnora.Sim
                 return;
             }
             if (thinkIn > 0) return;
-            thinkIn = (0.75f - 0.6f * skill + 3f * Math.Max(0f, 0.3f - skill)) * (0.8f + 0.4f * (float)R());   // beginners get breathing room
+            thinkIn = (1.05f - 0.7f * skill + 1.6f * Math.Max(0f, 0.3f - skill)) * (0.8f + 0.4f * (float)R());   // beginners get breathing room
 
             if (f.Stamina < 8f + 22f * skill && R() < 0.3 + 0.6 * skill)   // skilled fighters manage the tank
-            { if (!(e.Distance < 0.45f && R() < 0.3 && e.Act(me, Intent.Clinch))) e.Act(me, Intent.StepOut); return; }
+            { if (!(e.Distance < 0.45f && R() < 0.3 && e.Act(me, Intent.Clinch))) { footwork = 2; moveIn = 1.2f; } return; }
 
-            float want = style == Style.Swarmer ? 0.3f : style == Style.Puncher ? 0.4f : 0.5f;
             bool misjudge = R() > 0.45 + 0.55 * skill;                        // unskilled fighters punch from too far
-            if (!misjudge)
-            {
-                if (e.Distance > want + 0.1f) { e.Act(me, Intent.StepIn); return; }
-                if (e.Distance < want - 0.2f && style == Style.Boxer) { e.Act(me, Intent.StepOut); return; }
-            }
+            if (e.Gap > FightEngine.ReachMetres(Intent.Jab) + (misjudge ? 0.35f : 0f)) { footwork = 1; moveIn = 0.4f; return; }
 
             float aggr = style == Style.Swarmer ? 0.95f : style == Style.Puncher ? 0.75f : style == Style.Boxer ? 0.8f : 0.55f;
             aggr *= 0.5f + 0.5f * f.Stamina / 100f;
@@ -99,6 +96,34 @@ namespace Pugnora.Sim
             comboBody = R() < (e.F[1 - me].GuardInput ? 0.1 + 0.3 * skill : 0.12);
             if (skill < 0.35f && combo.Length > 2) combo = new[] { combo[0], combo[1] };
             comboIdx = 0; comboGap = 0;
+        }
+
+        /// Never stand still: close the distance, circle, draw back, bounce, and get off the ropes.
+        void Footwork(float dt, Fighter f, Style style)
+        {
+            float want = style == Style.Swarmer ? 0.92f : style == Style.Puncher ? 1.0f : 1.1f;   // metres, inside their own punches
+            moveIn -= dt;
+            if (moveIn <= 0)
+            {
+                moveIn = 0.5f + (float)R() * (1.4f - 0.6f * skill);
+                double r = R(); footwork = r < 0.4 ? 0 : r < 0.65 ? 1 : r < 0.8 ? 2 : 3;
+                side = R() < 0.5 ? -1 : 1;
+            }
+            float gap = e.Gap, adv = 0, str = 0;
+            if (combo != null && comboIdx < combo.Length) adv = gap > FightEngine.ReachMetres(combo[comboIdx]) - 0.1f ? 1f : 0f;   // feet follow the hands
+            else if (f.Daze > 55f) { adv = -0.7f; str = side; }
+            else if (gap > want + 0.45f) adv = 1f;
+            else if (footwork == 0) { str = side * 0.75f; adv = gap > want ? 0.4f : gap < want - 0.2f ? -0.4f : 0f; }
+            else if (footwork == 1) adv = gap > want - 0.08f ? 0.8f : 0f;
+            else if (footwork == 2) { adv = gap < want + 0.3f ? -0.6f : 0f; str = side * 0.35f; }
+            else { adv = (float)Math.Sin(e.Time * 6f) * 0.4f; str = side * 0.2f; }
+            if (Math.Abs(f.X) > 2.2f || Math.Abs(f.Z) > 2.2f)
+            {   // circle off the ropes towards the middle of the ring
+                var (fx, fz) = e.Facing(me);
+                side = fz * -f.X - fx * -f.Z >= 0 ? 1 : -1; str = side;
+            }
+            float vigour = 0.55f + 0.45f * skill;
+            f.Advance = adv * vigour; f.Strafe = str * vigour;
         }
     }
 }

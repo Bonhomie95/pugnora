@@ -38,6 +38,7 @@ namespace Pugnora.Sim
         public float SecondsPerCount = 0.7f;
         public int Seed = 1;
         public bool ThreeKnockdownRule = true;
+        public float StartDistance = 0.6f;   // where each round starts, in reach units
     }
 
     public sealed class FightResult
@@ -65,6 +66,12 @@ namespace Pugnora.Sim
         public int Cuts, KnockdownsFight, KnockdownsRound, Thrown, Landed;
         public int RoundLanded, RoundThrown; public float RoundDamage;
         public bool Down; public float DownCount, GetUpAt;
+        public bool Human;                  // timing and range decide for a human: no dice against their dodges or guard
+        public float X, Z;                  // ring position in metres
+        public float Advance, Strafe;       // footwork input -1..1, relative to the line to the opponent
+        public float Dash, DashRate;        // quick step or lunge still to travel
+        public float DuckUntil, DodgeReadyAt;
+        public float Tell;                  // extra wind-up so a human can read the punch coming
         public float SpeedFactor => 1.25f - Stats.Speed / 200f;
     }
 

@@ -18,9 +18,9 @@ namespace Pugnora.Sim
         public void Record(float opponentSkill, bool won, bool draw, float landed, float thrown, float healthLost, int kdFor, int kdAgainst)
         {
             float acc = thrown > 0 ? Clamp(landed / thrown, 0f, 1f) : 0.3f;
-            float perf = (draw ? 0.5f : won ? 0.65f : 0.3f) * 0.6f + acc * 0.2f + (1f - Clamp(healthLost / 100f, 0f, 1f)) * 0.2f;
-            perf += 0.04f * (kdFor - kdAgainst);
-            float target = opponentSkill + (perf - 0.55f) * 0.8f;
+            // the result sets the direction; how one-sided it was only nudges, so the estimate settles near an even fight
+            float detail = Clamp((acc - 0.25f) * 0.2f + (0.5f - Clamp(healthLost / 100f, 0f, 1f)) * 0.1f + 0.02f * (kdFor - kdAgainst), -0.05f, 0.05f);
+            float target = opponentSkill + (draw ? 0f : won ? 0.12f : -0.12f) + detail;
             // losing to a much stronger fighter must not read as improvement, nor winning as decline
             if (!draw) target = won ? Math.Max(target, Rating) : Math.Min(target, Rating);
             float rate = Fights < 5 ? 0.45f : 0.25f;
