@@ -64,6 +64,16 @@ public class MotionStripTests
             Report("knockdown " + victim);
         }
 
+        // your own arms from your own eyes, at long, mid and close range: no open ends
+        Begin(); fight.Cam = CamMode.FirstPerson; yield return Run(0.8f);
+        foreach (var (name, gap) in new[] { ("fp_long", 0.75f), ("fp_mid", 0.55f), ("fp_close", 0.35f) })
+        {
+            var punches = new[] { Intent.Jab, Intent.Cross, Intent.HookLeft, Intent.Uppercut };
+            int next = 0;
+            yield return Strip(name, 16, 0.08f, t => { if (t >= next * 0.4f && next < 4) { e.Distance = gap; e.F[0].Stamina = 100; e.Act(0, punches[next]); next++; } }, null);
+        }
+        fight.Cam = CamMode.ThirdPerson;
+
         // knockdowns through the game's camera, mid-ring and in a corner, yours and theirs, up again and counted out:
         // the one on the canvas stays in the picture and the lens stays inside the ring
         foreach (var (name, victim, corner, upAt) in new[] { ("down_game", 0, false, 4.5f), ("down_corner", 0, true, 4.5f), ("down_corner_foe", 1, true, 4.5f), ("down_out", 0, false, 20f) })

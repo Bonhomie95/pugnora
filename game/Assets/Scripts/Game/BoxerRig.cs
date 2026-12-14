@@ -200,8 +200,8 @@ namespace Pugnora.Game
         {
             foreach (var r in rends)
             {
-                string n = r.name; bool arm = n.StartsWith("Glove") || n.StartsWith("Cuff") || n.StartsWith("Fore") || n.StartsWith("Bicep") || n.StartsWith("Arms");
-                bool seen = !fp || (arms && arm && !n.StartsWith("CuffTape"));   // hidden from your own eyes, your body still casts its shadow
+                string n = r.name; bool head = n.StartsWith("Head") || n.StartsWith("Hair_") || n.StartsWith("Beard_") || n == "Eyes" || n == "Brows" || n == "Lashes";
+                bool seen = !fp || (arms && !head && !n.StartsWith("CuffTape"));   // from your own eyes your arms grow out of your shoulders; what is hidden still casts its shadow
                 r.shadowCastingMode = seen ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
                 if (n.StartsWith("GloveMesh") || n.StartsWith("Cuff")) r.transform.localScale = Vector3.one * (fp ? 0.62f : 1f);
             }

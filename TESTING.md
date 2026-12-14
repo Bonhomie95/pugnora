@@ -10,13 +10,17 @@
 - **Move:** drag your left thumb anywhere on the left side.
 - **Punch:** tap the opponent where you want to hit (head or body). Swipe sideways = hook, up = uppercut, down = duck.
 - **Defend:** hold GUARD, or tap DODGE / DUCK. A ring closing on the red glove means a punch is coming and says what to do.
+- **Clinch:** chest to chest, a CLINCH button appears. Holding on clears your head until the referee pulls you apart. You can do it again after 10 seconds.
+- **Knockdowns:** tap fast to get up. The referee counts; the camera stays on whoever is down until they stand.
 - Pause and camera buttons are top right. Settings has two other control schemes and punch warnings on/off. Tactical holds your guard up for you, so it is much easier than Swipe.
 
 ## Desktop keys
 WASD move, J jab, K cross, H left hook, L right hook, I uppercut (hold Shift for body), Space guard (hold), Q/E dodge, C duck, F clinch, V camera.
 
 ## What to check (tell me what feels wrong)
-- **Movement:** can you get in, out and around? Does the opponent move enough?
+- **Movement:** can you get in, out and around? Does the opponent move enough? Do walking, punching, falling and getting up look human?
+- **Referee and clinch:** does he stay out of your way? Do the hold and the break look right, in both camera views?
+- **Speed:** pick a fast and a slow fighter in Exhibition. Can you feel the difference, and tire and see the hands slow?
 - **Punching:** do punches land where you tapped? Any that should have landed say OUT OF RANGE?
 - **Defence:** can you block and dodge by reading the ring? Too easy, too hard?
 - **Screens:** fighter select (faces, ratings, stats), bars, buttons.

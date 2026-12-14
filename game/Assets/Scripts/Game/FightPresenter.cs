@@ -154,7 +154,7 @@ namespace Pugnora.Game
             var tpLook = mid - camDir * 0.2f + Vector3.up * 1.2f;   // headroom for the health bars
             var fpPos = views[0].HeadPoint + camDir * 0.04f + Vector3.up * 0.03f; var fpLook = views[1].HeadPoint - Vector3.up * 0.18f;
             var away = fpPos - views[1].HeadPoint; away.y = 0;
-            if (away.magnitude < 0.9f) fpPos += away.normalized * (0.9f - away.magnitude);   // never put the lens inside their gloves
+            if (away.magnitude < 0.7f) fpPos += away.normalized * (0.7f - away.magnitude);   // never put the lens inside their gloves
             if (Engine.F[0].Down) { fpPos = views[0].HeadPoint + Vector3.up * 0.1f; fpLook = Vector3.Lerp(h1 + Vector3.up * 1.2f, referee.ChestPoint, Engine.Phase == Phase.Counting ? 0.5f : 0f); tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // on the canvas, seeing it from where your head is
             // the count is theirs: come in side-on to whoever is on the canvas and stay with them until they stand
             int down = Engine.F[0].Down ? 0 : Engine.F[1].Down ? 1 : -1;
