@@ -70,6 +70,7 @@ namespace Pugnora.Game
             {
                 float dist = clinch > 0 ? 0.62f : boxT > 0 ? 0.95f : Watch; close = dist < 1f;
                 want = focus + Pick(focus, across, dist, lens) * dist;
+                if (!close && a.FirstPerson) want -= line * 0.7f;   // level with your shoulder: out of your own eyes until he is needed
             }
             var off = want - focus;
             if (!placed || (off - offset).magnitude > (close ? 0.1f : 0.35f)) offset = off;   // no fidgeting over small moves

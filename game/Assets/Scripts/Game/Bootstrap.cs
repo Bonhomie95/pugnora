@@ -21,13 +21,15 @@ namespace Pugnora.Game
         static void Box(string n, Vector3 pos, Vector3 scale, Color c, PrimitiveType t = PrimitiveType.Cube)
         {
             var g = GameObject.CreatePrimitive(t); g.name = n; Object.Destroy(g.GetComponent<Collider>());
-            g.transform.position = pos; g.transform.localScale = scale; g.GetComponent<Renderer>().sharedMaterial = M(c);
+            g.transform.position = pos; g.transform.localScale = scale; var r = g.GetComponent<Renderer>(); r.sharedMaterial = M(c);
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // only the people in the ring throw shadows
         }
 
-        static void Sun(string n, Color c, float intensity, float pitch, float yaw)
+        static Light Sun(string n, Color c, float intensity, float pitch, float yaw)
         {
             var l = new GameObject(n).AddComponent<Light>(); l.type = LightType.Directional; l.color = c; l.intensity = intensity;
             l.transform.rotation = Quaternion.Euler(pitch, yaw, 0);
+            return l;
         }
 
         static void Crowd()
@@ -50,6 +52,7 @@ namespace Pugnora.Game
                         head.transform.SetParent(root.transform); head.transform.position = p + Vector3.up * 0.55f; head.transform.localScale = new Vector3(0.24f, 0.29f, 0.24f);
                         head.GetComponent<Renderer>().sharedMaterial = km[rnd.Next(km.Length)];
                     }
+            foreach (var r in root.GetComponentsInChildren<Renderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; }
             StaticBatchingUtility.Combine(root);
         }
 
@@ -83,7 +86,11 @@ namespace Pugnora.Game
             var spot = new GameObject("RingSpot").AddComponent<Light>(); spot.type = LightType.Spot; spot.range = 22; spot.spotAngle = 75; spot.intensity = 1.1f;
             spot.color = new Color(1f, 0.96f, 0.9f); spot.transform.position = new Vector3(0, 7, 0); spot.transform.rotation = Quaternion.Euler(90, 0, 0);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat; RenderSettings.ambientLight = new Color(0.27f, 0.27f, 0.34f);
-            Sun("Key", new Color(1f, 0.93f, 0.85f), 0.68f, 40, -25);
+            // the key light grounds the boxers with soft shadows; phone quality tiers have them off, so set them here
+            var key = Sun("Key", new Color(1f, 0.93f, 0.85f), 0.68f, 56, -25);   // steep, like the lights over a ring
+            key.shadows = LightShadows.Soft; key.shadowStrength = 0.62f; key.shadowBias = 0.02f; key.shadowNormalBias = 0.25f;
+            QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowResolution = ShadowResolution.VeryHigh; QualitySettings.shadowDistance = 10f;
+            QualitySettings.shadowProjection = ShadowProjection.CloseFit; QualitySettings.shadowCascades = 1;
             Sun("Rim", new Color(0.55f, 0.65f, 1f), 0.45f, 25, 150);
         }
     }

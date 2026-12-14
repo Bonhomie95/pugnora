@@ -45,6 +45,7 @@ namespace Pugnora.Game
             var rig = new BoxerRig(look, "PortraitModel");
             rig.ResetPose();
             foreach (var tr in rig.Holder.GetComponentsInChildren<Transform>()) tr.gameObject.layer = Layer;
+            foreach (var r in rig.Holder.GetComponentsInChildren<Renderer>()) r.receiveShadows = false;   // a studio portrait: no chin shadow drawn across the chest
             rig.Holder.transform.SetPositionAndRotation(new Vector3(0, -40f, 0), Quaternion.Euler(0, 180f, 0));   // face the key light, out of the arena's way
             var face = rig.Joint("Head").position + Vector3.up * (rig.HeadUp * Look.Faces[look.Face % Look.Faces.Length].z);
             cam.transform.position = face + new Vector3(0.3f, 0.03f, -1.22f);

@@ -192,12 +192,13 @@ namespace Pugnora.Game
             if (Holder != null) { Holder.SetActive(false); Object.Destroy(Holder); }
         }
 
-        public void SetFirstPerson(bool fp)
+        public void SetFirstPerson(bool fp, bool arms = true)
         {
             foreach (var r in rends)
             {
                 string n = r.name; bool arm = n.StartsWith("Glove") || n.StartsWith("Cuff") || n.StartsWith("Fore") || n.StartsWith("Bicep") || n.StartsWith("Arms");
-                r.enabled = !fp || (arm && !n.StartsWith("CuffTape"));
+                bool seen = !fp || (arms && arm && !n.StartsWith("CuffTape"));   // hidden from your own eyes, your body still casts its shadow
+                r.shadowCastingMode = seen ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
                 if (n.StartsWith("GloveMesh") || n.StartsWith("Cuff")) r.transform.localScale = Vector3.one * (fp ? 0.62f : 1f);
             }
         }

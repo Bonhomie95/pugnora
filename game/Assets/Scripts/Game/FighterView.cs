@@ -11,7 +11,7 @@ namespace Pugnora.Game
         enum Mode { Stand, Walk, Floor, Win }
 
         public readonly Transform Root;
-        public bool Down, FirstPerson; public readonly bool IsPlayer;
+        public bool Down, FirstPerson; public readonly bool IsPlayer; bool ownHidden;
         readonly BoxerRig rig; readonly Gait gait = new Gait();
         readonly Transform hips, head, spine; readonly Transform[] glove = new Transform[2];
 
@@ -66,7 +66,12 @@ namespace Pugnora.Game
         public Vector3 Fist(int s) => glove[s].TransformPoint(rig.GloveCentre[s]);
         public void BlockReact() { kick += -Root.forward * 0.05f; snap = new Vector2(-6f, 0f); }
         public void Victory() { victory = true; }
-        public void SetFirstPerson(bool fp) { if (fp != FirstPerson) { FirstPerson = fp; rig.SetFirstPerson(fp); } }
+        public void SetFirstPerson(bool fp)
+        {
+            bool blind = fp && (floored || hold > 0);   // on the canvas or wrapping up, your own arms only loom over the lens
+            if (fp == FirstPerson && blind == ownHidden) return;
+            FirstPerson = fp; ownHidden = blind; rig.SetFirstPerson(fp, !blind);
+        }
 
         /// Legs gone: fall backwards from here, moving in off the ropes if the head would end up outside them.
         public void OnKnockdown()

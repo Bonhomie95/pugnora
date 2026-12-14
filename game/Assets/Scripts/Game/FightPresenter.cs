@@ -165,7 +165,8 @@ namespace Pugnora.Game
             camPos = Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k); camRot = Quaternion.Slerp(camRot, rot, Time.unscaledDeltaTime * k);
             cam.transform.SetPositionAndRotation(camPos, camRot);
             cam.nearClipPlane = 0.05f; cam.fieldOfView = Mathf.Lerp(48f, 68f, camBlend);
-            views[0].SetFirstPerson(camBlend > 0.7f && !clinched);   // your own body is back before the arms go round
+            // arms alone only while the lens is at your eyes: further out it would film your own head, or arms with no body
+            views[0].SetFirstPerson(Vector3.Distance(camPos, views[0].HeadPoint) < 0.65f);
             Input.FoeHead = cam.WorldToScreenPoint(views[1].HeadPoint); Input.FoeChest = cam.WorldToScreenPoint(views[1].ChestPoint);
             // the stick is screen-relative: express "screen up" and "screen right" as (strafe, advance) for the engine
             var forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized; var across = Vector3.Cross(Vector3.up, forward);

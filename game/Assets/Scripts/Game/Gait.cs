@@ -37,6 +37,7 @@ namespace Pugnora.Game
                 ref var f = ref Feet[s];
                 if (!f.moving) { f.pos.y = ankle; continue; }
                 f.t += dt / f.dur;
+                if (f.t > 0.97f) f.t = 1f;   // or a step that ends a hair short lands a frame late, sliding along the floor
                 var land = ideal + v * (f.dur * 0.5f);   // ahead of where it belongs, so the body passes over it
                 f.pos = Vector3.Lerp(f.from, land, Ease(f.t)); f.pos.y = ankle + Mathf.Sin(Mathf.PI * Mathf.Clamp01(f.t)) * lift;
                 f.yaw = Mathf.LerpAngle(f.fromYaw, root.eulerAngles.y + (s == 0 ? yawL : yawR), Ease(f.t));

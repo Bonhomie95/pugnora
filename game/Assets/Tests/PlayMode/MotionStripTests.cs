@@ -15,7 +15,7 @@ public class MotionStripTests
 {
     FightPresenter fight; FightEngine e; Camera cam; string dir;
     readonly Dictionary<string, Vector3> lastFoot = new Dictionary<string, Vector3>();
-    float drift, planted, refNear = 9f; int refFrames, refBlocking, refOutside;
+    float drift, planted, refNear = 9f; int refFrames, refBlocking, refOutside, eyeFrames, eyeSeen;
 
     [UnityTest]
     public IEnumerator Motion()
@@ -29,9 +29,14 @@ public class MotionStripTests
         foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.name.StartsWith("Rope")) r.enabled = false;   // ropes would cross the strips
         Begin();
 
-        // footwork: walk in, back off, circle, then stop
-        yield return Strip("walk", 12, 0.25f, t => { var f = e.F[0]; f.Advance = t < 1f ? 1f : t < 1.6f ? -1f : 0f; f.Strafe = t >= 1.6f && t < 2.6f ? 1f : 0f; }, Side);
-        Report("walk");
+        // footwork: walk in, back off, circle, then stop; then the same again as a very quick fighter
+        foreach (var (name, pace) in new[] { ("walk", 60f), ("walk_fast", 95f) })
+        {
+            e.F[0].Stats.Speed = pace;
+            yield return Strip(name, 12, 0.25f, t => { var f = e.F[0]; f.Advance = t < 1f ? 1f : t < 1.6f ? -1f : 0f; f.Strafe = t >= 1.6f && t < 2.6f ? 1f : 0f; }, Side);
+            Report(name);
+        }
+        e.F[0].Stats.Speed = 60;
 
         // punches from just in range
         e.Distance = 0.55f; yield return Run(0.8f);
@@ -60,10 +65,11 @@ public class MotionStripTests
         }
 
         // the referee, through the game's own camera: following, in a corner, parting a clinch, counting and waving it off
-        refNear = 9f; refFrames = refBlocking = refOutside = 0;
+        refNear = 9f; refFrames = refBlocking = refOutside = eyeFrames = eyeSeen = 0;
         foreach (var view in new[] { CamMode.ThirdPerson, CamMode.FirstPerson })
         {
             Begin(); fight.Cam = view; string tag = view == CamMode.ThirdPerson ? "tp" : "fp";
+            e.F[0].Stats.Speed = 95;   // the referee has to keep up with the quickest feet
             yield return Run(2.5f);
             yield return Strip("ref_follow_" + tag, 8, 0.6f, t => { e.F[0].Strafe = t < 3f ? 1f : 0f; }, null);
             e.F[1].X = 2.4f; e.F[1].Z = 2.4f; e.F[0].X = 1.7f; e.F[0].Z = 1.7f;   // trapped in a corner
@@ -81,12 +87,13 @@ public class MotionStripTests
             Assert.AreEqual(Phase.Over, e.Phase, "counted out");
         }
         fight.Cam = CamMode.ThirdPerson;
-        Debug.Log($"REF closest to a boxer while they fight {refNear:0.00} m; in the sightline {refBlocking} of {refFrames} frames; outside the ropes {refOutside}");
+        Debug.Log($"REF closest to a boxer while they fight {refNear:0.00} m; in the sightline {refBlocking} of {refFrames} frames; in your own view {eyeSeen} of {eyeFrames}; outside the ropes {refOutside}");
         int referees = 0; foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None)) if (tr.name == "Referee" && tr.parent == null) referees++;
         Assert.AreEqual(1, referees, "one referee however many bouts");
         Assert.Greater(refNear, 0.6f, "keeps out of the way");
         Assert.AreEqual(0, refOutside, "stays in the ring");
         Assert.Less(refBlocking, refFrames / 20 + 1, "keeps out of the picture");
+        Assert.Less(eyeSeen, eyeFrames / 4 + 1, "out of your own eyes while you fight");
         Time.captureDeltaTime = 0;
     }
 
@@ -94,6 +101,7 @@ public class MotionStripTests
     {
         var me = new Look { Skin = 0, Trunks = 0, Hair = 3, Beard = 1 }; var them = new Look { Skin = 3, Trunks = 1, Gloves = 1, Hair = 6 };
         fight.Begin(new Fighter { Name = "A", Stats = FighterStats.Uniform(60) }, new Fighter { Name = "B", Stats = FighterStats.Uniform(60) }, new FightConfig { Rounds = 3, Seed = 4 }, 0.5f, me, them);
+        fight.Cam = CamMode.ThirdPerson;   // another test may have left it in first person
         fight.Scripted = true; e = fight.Engine; lastFoot.Clear();
     }
 
@@ -117,6 +125,7 @@ public class MotionStripTests
         if (e.Phase == Phase.Fighting && e.Time > e.F[0].ClinchUntil + 1f)
             for (int who = 0; who < 2; who++) { var d = at - View(who, "Hips").position; d.y = 0; refNear = Mathf.Min(refNear, d.magnitude); }
         var lens = Camera.main; var mine = lens.WorldToViewportPoint(at + Vector3.up * 1.2f);
+        if (fight.Cam == CamMode.FirstPerson && e.Phase == Phase.Fighting && e.Time > e.F[0].ClinchUntil + 1.5f) { eyeFrames++; if (mine.z > 0 && mine.x > 0.04f && mine.x < 0.96f) eyeSeen++; }
         for (int who = 0; who < 2; who++)
         {
             var theirs = lens.WorldToViewportPoint(View(who, "Spine").position);
@@ -134,7 +143,8 @@ public class MotionStripTests
             foreach (var joint in new[] { "FootL", "FootR" })
             {
                 var p = View(who, joint).position; string key = who + joint;
-                if (lastFoot.TryGetValue(key, out var was) && p.y < 0.081f && was.y < 0.081f) { drift += Vector2.Distance(new Vector2(p.x, p.z), new Vector2(was.x, was.z)); planted += 1f / 30f; }
+                // planted: low, and neither lifting nor still landing
+                if (lastFoot.TryGetValue(key, out var was) && p.y < 0.081f && Mathf.Abs(p.y - was.y) < 0.0005f) { drift += Vector2.Distance(new Vector2(p.x, p.z), new Vector2(was.x, was.z)); planted += 1f / 30f; }
                 lastFoot[key] = p;
             }
     }
