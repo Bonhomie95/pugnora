@@ -1,18 +1,24 @@
 # Pugnora: how to test it
 
 ## Run it
-1. Unity Hub > Add > `pugnora/game` > open with 6000.4.11f1. Press Play (any scene; the game builds itself at startup).
-2. Or build to a phone: menu `Pugnora > Build Android APK` (output `game/Builds/Pugnora.apk`) or `Pugnora > Build iOS Xcode project`.
+- **Android:** install `game/Builds/Pugnora.apk` (drag it onto an emulator, or `adb install -r game/Builds/Pugnora.apk` with a phone in USB debugging).
+- **iPhone:** open `game/Builds/iOS/Unity-iPhone.xcodeproj`, pick your team under Signing, choose your phone, press Run.
+- **Editor:** Unity Hub > Add > `pugnora/game` (6000.4.11f1), press Play.
+- **Rebuild:** menu `Pugnora > Build Android APK` or `Build iOS Xcode project`.
 
 ## Desktop keys
 J jab, K cross, H left hook, L right hook, I uppercut, Space guard (hold), A/D slip, W/S step in/out, C clinch, V camera. Mouse also works with the on-screen schemes.
 
 ## What to check (tell me what feels wrong)
-- Controls: Swipe (right = punches, left = guard/slip/step), Buttons, Tactical. Is any scheme hard to use one-handed?
-- Fight feel: do punches telegraph fairly? Can you defend by timing? Are knockdowns too frequent or too rare? Is the AI too passive or too brutal at low/high opponent level?
-- Cameras: 3rd and 1st person (V key or the button), including during knockdowns.
-- Career: create fighter (men/women, look), train 3x, rest, fight, win/lose, buy shop items (try an item above your level), title shot at rank 3, retire (age 33+), close and reopen the game (autosave).
-- Performance: frame rate on your phone, heat, audio crackle.
+- **Controls** (Settings): Swipe (default), Buttons, Tactical. Which feels best?
+- **Fight feel:** can you defend by timing? Try a late guard (parry), slips, BODY aim, the corner between rounds, mashing to get up. Too easy, too hard?
+- **Adaptive opponent:** lose a few and win a few in Exhibition; does the level follow you?
+- **Cameras:** 3rd and 1st person, including when you are knocked down.
+- **Career:** create a fighter (men and women), camp, amateur bouts, turn pro, climb to a title shot, shop (level locks), rankings, manager, move weight class, retire (from 28) to an heir or coach. Close and reopen: it autosaves.
+- **Performance:** frame rate, heat, sound on a real phone (only checked on an emulator so far).
+
+## Not in this build yet
+Real-money gem packs and rewarded ads (need store products, an AdMob account and a receipt-checking server); online play; recorded sound and motion-captured animation.
 
 ## Automated checks (run headless)
 ```

@@ -58,17 +58,18 @@ Recommendation: ship Swipe as the default because it's the most natural on a pho
 - Lawyer review of fighter and belt names before launch.
 - Pick final art style (stylized realistic recommended for mobile performance).
 
-## Status (2026-12-09)
+## Status (2026-12-14)
 
-Built and tested headless in Unity 6000.4.11f1 (26 EditMode + 3 PlayMode tests pass):
-- `Assets/Scripts/Sim`: deterministic fight engine (range, windup/telegraphs, guard, slip, counter windows, stamina, daze, knockdowns, 10-count, cuts, 3-judge scoring, decisions), AI by style and skill. Balance on equal fighters over 6 rounds: ~1.3 knockdowns per fight, ~50% finish rate; stronger fighter wins >70%.
-- `Assets/Scripts/Controls` + `Game/PlayerInput`: Swipe, Buttons and Tactical schemes, plus keyboard (J K H L I punch, Space guard, A D slip, W S step, C clinch, V camera).
-- `Assets/Scripts/Career`: training with diminishing returns and a level ceiling, idle decay, aging, injuries, purses, level-gated shop (gear capped by level, ignored in ranked), rewarded-ads interface (stub), legacy/heir, world sim (18 divisions, 3 fictional sanctioning bodies, rankings, belts), JSON save/load.
-- `Assets/Scripts/Game`: Blender-made boxers (male and female) driven by 18 hand-keyed clips (idle, guard, jab, cross, hooks, uppercut, slips, step, hit reactions, dazed, knockdown, down, get-up, win, clinch), 1st/3rd person camera, hit-stop, slow-mo knockdowns, procedural audio, crowd, OnGUI menu, fight HUD, tutorial hints, career hub (create, train, fight, title shot, shop, rankings, retire to heir, autosave).
-- Project settings: Bonhomie LLC, `dev.bonhomieinc.pugnora`, landscape, scene in build, Android/iOS build menu in `Assets/Editor/BuildScript.cs`.
+Playable end to end; verified on an Android emulator (menu, career creation, camp, amateur fight to decision, exhibition, shop, rankings, life, settings, both cameras, knockdown, pause, save/reload). 37 EditMode + 3 PlayMode tests pass.
+- `Sim`: deterministic fight engine (windups, guard/parry, slips, head/body, stamina and wind, daze, knockdowns, clinch, corner, cuts, 3 judges), skill-driven AI, adaptive difficulty.
+- `Controls` + `Game/PlayerInput`: Swipe (default), Buttons, Tactical, keyboard.
+- `Career`: `CareerGame` holds all rules (amateur, tournament, pro, title, defence, sparring, training, injuries, aging, purses, managers, sponsors, level-gated shop, gems, weight moves, retirement to heir/coach), `World` (18 divisions, 3 fictional bodies), full-world save.
+- `Game`: Blender-made boxers, 18 clips, two cameras, IMGUI theme, procedural audio. The scene is built from code, so engine-code stripping must stay off and materials come from `Resources/Base.mat` (otherwise the device shows a black screen).
+
+Not built: real-money gem packs, AdMob rewarded ads, server wallet/receipt validation, online play, recorded audio, motion capture.
 
 ## Art pipeline (how the boxers are made)
 
-`tools/blender/boxer_model.py` builds the low-poly rig (empties as joints, rigid meshes). `tools/blender/boxer_anim.py` defines poses and clips and bakes them to `game/Assets/Resources/BoxerClips.json`; the static FBX models go to `game/Assets/Resources/Boxers/`. Re-run both from Blender (File > Scripting or the Blender MCP) after editing poses. `Game/BoxerRig.cs` plays the baked clips; FBX keeps Blender-space local transforms under a root that carries the axis conversion, so clip values are used raw.
+`tools/blender/boxer_model.py` builds the low-poly rig (empties as joints, rigid meshes). `tools/blender/boxer_anim.py` defines poses and clips and bakes them to `game/Assets/Resources/BoxerClips.json`; the static FBX models go to `game/Assets/Resources/Boxers/`. Models: `Blender -b --factory-startup -P tools/blender/boxer_model.py` rewrites both FBX files (set `PREVIEW=dir` for renders). Clips: run `boxer_anim.py` inside Blender after editing poses. `Game/BoxerRig.cs` plays the baked clips; FBX keeps Blender-space local transforms under a root that carries the axis conversion, so clip values are used raw.
 
-Next: motion-captured or refined punches, better body meshes and faces, URP + mobile perf pass, server wallet and receipt validation, AdMob rewarded ads, amateur tournaments, sparring, sponsors, managers, sound assets, tutorial polish.
+Next: store monetisation (IAP, rewarded ads, receipt server), refined punches and faces, performance pass on real phones, recorded sound.
