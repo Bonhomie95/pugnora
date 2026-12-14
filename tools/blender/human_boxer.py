@@ -73,6 +73,25 @@ def point(rig, bone, child, direction):
     bpy.context.view_layer.update()
 
 
+# MakeHuman's free face and hair assets, by the name the game shows them under: (folder, asset, texture).
+# The texture's name is also the piece's material, which tells the game how to draw it.
+FINE = {"M": {"Brows": ("eyebrows", "eyebrow012", "brow_m"), "Lashes": ("eyelashes", "eyelashes01", "lash_m")},
+        "F": {"Brows": ("eyebrows", "eyebrow001", "brow_f"), "Lashes": ("eyelashes", "eyelashes03", "lash_f")}}
+SHORT = {"Hair_Short": ("hair", "short02", "hair_short")}
+CARDS = {"M": SHORT, "F": {**SHORT, "Hair_Long": ("hair", "long01", "hair_long"), "Hair_Pony": ("hair", "ponytail01", "hair_pony")}}
+KINDS = {"eyebrows": "Eyebrows", "eyelashes": "Eyelashes", "hair": "Hair"}
+
+
+def two_sided(faces):
+    """The game's shader shows one side only: add the back of every card."""
+    back = {}
+    for f in faces:
+        for v, _ in f:
+            if v not in back:
+                back[v] = Vert(v.p, -v.n, v.w)
+    return faces + [[(back[v], uv) for v, uv in reversed(f)] for f in faces]
+
+
 def person(gender, race, height, muscle=0.9, weight=0.55, age=0.5):
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
@@ -82,6 +101,8 @@ def person(gender, race, height, muscle=0.9, weight=0.55, age=0.5):
     body = HumanService.create_human(macro_detail_dict=m)
     rig = HumanService.add_builtin_rig(body, "game_engine")
     eyes = HumanService.add_mhclo_asset(f"{DATA}/eyes/low-poly/low-poly.mhclo", body, asset_type="Eyes", subdiv_levels=0, material_type="MAKESKIN")
+    worn = {name: HumanService.add_mhclo_asset(f"{DATA}/{folder}/{asset}/{asset}.mhclo", body, asset_type=KINDS[folder], subdiv_levels=0, material_type="MAKESKIN")
+            for name, (folder, asset, _) in {**FINE[gender], **CARDS[gender]}.items()}
     bpy.context.view_layer.update()
 
     # our rest pose: arms and legs hang straight down, feet stay flat
@@ -140,12 +161,20 @@ def person(gender, race, height, muscle=0.9, weight=0.55, age=0.5):
         joints.update({"UpperArm" + side: h[f"upperarm_{s}"], "Forearm" + side: h[f"lowerarm_{s}"], "Glove" + side: h[f"hand_{s}"],
                        "Thigh" + side: h[f"thigh_{s}"], "Shin" + side: h[f"calf_{s}"], "Foot" + side: h[f"foot_{s}"]})
 
-    eye_ev = eyes.evaluated_get(dg)
-    eye_me = eye_ev.to_mesh()
-    eye_uv = eye_me.uv_layers.active.uv
-    eye_verts = [Vert(place(eyes.matrix_world @ v.co), Vector(eye_me.vertex_normals[i].vector).normalized(), {"Head": 1.0}) for i, v in enumerate(eye_me.vertices)]
-    eye_faces = [[(eye_verts[eye_me.loops[li].vertex_index], tuple(eye_uv[li].vector)) for li in p.loop_indices] for p in eye_me.polygons]
-    return Verts(verts), faces, joints, eye_verts, eye_faces
+    def fitted(obj):
+        """A worn asset as (verts, faces) in the game's space, riding on the head."""
+        mesh = obj.evaluated_get(dg).to_mesh()
+        layer = mesh.uv_layers.active.uv
+        own = [Vert(place(obj.matrix_world @ v.co), Vector(mesh.vertex_normals[i].vector).normalized(), {"Head": 1.0}) for i, v in enumerate(mesh.vertices)]
+        return own, [[(own[mesh.loops[li].vertex_index], tuple(layer[li].vector)) for li in p.loop_indices] for p in mesh.polygons]
+
+    eye_verts, eye_faces = fitted(eyes)
+    extras = {}
+    for name, obj in worn.items():
+        piece = Mesh(name, {**FINE[gender], **CARDS[gender]}[name][2], "Head")
+        piece.faces = two_sided(fitted(obj)[1])
+        extras[name] = piece
+    return Verts(verts), faces, joints, eye_verts, eye_faces, extras
 
 
 # ---------------------------------------------------------------- kit
@@ -499,7 +528,7 @@ HAIRLINE = ((0, 0.262), (30, 0.256), (52, 0.236), (68, 0.180), (82, 0.214), (108
 
 
 def head_features(gender, verts, faces, joints, eye_verts):
-    """Hair styles, beards and brows cut from this head's own surface. Heights below use one reference head
+    """Hair styles and beards cut from this head's own surface. Heights below use one reference head
     (eyes at 0.186, crown at 0.316) mapped onto the real one, so every body gets the same shapes."""
     eye_z = sum(v.p.z for v in eye_verts) / len(eye_verts)
     crown = max(v.p.z for v in verts)
@@ -543,7 +572,7 @@ def head_features(gender, verts, faces, joints, eye_verts):
         return layer
 
     out = [cap("Hair_Buzz", lambda d, z, x: 0.0030),
-           cap("Hair_Short", lambda d, z, x: 0.006 + 0.010 * smooth(0.235, 0.29, z) + 0.006 * smooth(40, 0, d) * smooth(0.25, 0.29, z)),
+           cap("Hair_Short", lambda d, z, x: 0.0018),   # the scalp under the strand cards of the same name
            cap("Hair_Fade", lambda d, z, x: 0.0018 + 0.026 * smooth(0.248, 0.280, z)),
            cap("Hair_Afro", lambda d, z, x: 0.024 + 0.030 * smooth(0.20, 0.30, z), lambda v: zr(v) - max(keyed(HAIRLINE, deg(v)), 0.152) - 0.008)]
     if gender == "M":
@@ -558,19 +587,10 @@ def head_features(gender, verts, faces, joints, eye_verts):
 
     back = lambda z: surface(Z(z), Vector((0, 1, 0))).y
     if gender == "F":
-        # loose hair: a cap plus a curtain hanging behind the ears to the shoulders
-        rows, sheet = [], []
-        for z, width, out_ in ((0.215, 1.0, 0.012), (0.17, 1.06, 0.016), (0.11, 1.08, 0.016), (0.05, 1.12, 0.014), (-0.005, 1.05, 0.006)):
-            half, rear = abs(surface(Z(0.215), Vector((1, 0, 0))).x) * width + out_, back(0.215) - cy + out_
-            rows.append([Vector((half * math.sin(a), cy - rear * math.cos(a), Z(z))) for a in (math.radians(92 + (360 - 184) * i / 24) for i in range(25))])
-        pts = [p for r in rows for p in r]
-        outer = [[r * 25 + i, (r + 1) * 25 + i, (r + 1) * 25 + i + 1, r * 25 + i + 1] for r in range(len(rows) - 1) for i in range(24)]
-        curtain = merge((pts, outer), ([p.copy() for p in pts], [f[::-1] for f in outer]))
-        out.append(attach(cap("Hair_Long", lambda d, z, x: 0.010 + 0.008 * smooth(0.22, 0.29, z)), curtain))
+        # loose hair and the ponytail are strand cards (CARDS); here only the scalp under them
+        out += [cap("Hair_Long", lambda d, z, x: 0.0018), cap("Hair_Pony", lambda d, z, x: 0.0018)]
         knot = blob([((0, back(0.27) + 0.012, Z(0.298)), (0.048 * k, 0.046 * k, 0.040 * k))], 0.006, 0.25)
         out.append(attach(cap("Hair_Bun", lambda d, z, x: 0.0060), knot))
-        tail = [Vector((0, back(0.27) - 0.012, Z(0.282))), Vector((0, back(0.23) + 0.040, Z(0.232))), Vector((0, back(0.15) + 0.052, Z(0.13))), Vector((0, back(0.15) + 0.030, Z(0.02)))]
-        out.append(attach(cap("Hair_Pony", lambda d, z, x: 0.0080), sweep(tail, (0.026, 0.044, 0.037, 0.010), 12)))
 
     rows = []
     for x0 in (-0.062, -0.041, -0.020, 0.0, 0.020, 0.041, 0.062):          # cornrows from the hairline to the nape
@@ -589,12 +609,6 @@ def head_features(gender, verts, faces, joints, eye_verts):
         rows.append(sweep(tail, (0.0115, 0.0115, 0.0105, 0.006), 8))
     out.append(attach(cap("Hair_Braids", lambda d, z, x: 0.0008), merge(*rows)))
 
-    # brows: an arched strip on the brow ridge
-    brow_mid = lambda x: keyed(((0.010, 0.2045), (0.036, 0.2095), (0.062, 0.2050)), x)
-    brow_half = lambda x: (0.0034 if gender == "M" else 0.0024) * keyed(((0.010, 0.8), (0.03, 1.0), (0.062, 0.45)), x)
-    brows = (lambda v: zr(v) - brow_mid(abs(v.p.x) / k) + brow_half(abs(v.p.x) / k), lambda v: brow_mid(abs(v.p.x) / k) + brow_half(abs(v.p.x) / k) - zr(v),
-             lambda v: abs(v.p.x) / k - 0.010, lambda v: 0.063 - abs(v.p.x) / k, lambda v: 75 - deg(v))
-    out.append(clip("Brows", "Hair", head_faces, on_head, brows, lambda v: v.p + v.n * 0.0011))
     if gender == "F":
         return out
 
@@ -643,6 +657,24 @@ def texture(name, source, size):
     img.file_format = "PNG"
     img.save()
     return img
+
+
+def strands(name, source, size, grey):
+    """A hair texture the game can tint: the source's alpha over grey strands, or over plain white for brows and lashes."""
+    import numpy as np
+    img = bpy.data.images.load(f"{DATA}/{source}")
+    img.scale(size, size)
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
+    if grey:
+        light = px[:, :3] @ np.array([0.3, 0.6, 0.1], dtype=np.float32)
+        px[:, :3] = np.clip(light / max(1e-3, np.percentile(light[px[:, 3] > 0.5], 85)), 0, 1)[:, None]
+    else:
+        px[:, :3] = 1.0
+    out = bpy.data.images.new(name, size, size, alpha=True)
+    out.pixels = px.ravel()
+    out.filepath_raw = os.path.join(OUT, name + ".png")
+    out.file_format = "PNG"
+    out.save()
 
 
 def brown_iris(img):
@@ -712,12 +744,12 @@ def build(tag, height):
     gender, race = tag[0], RACES[tag[1]]
     g = "male" if gender == "M" else "female"
     age = "middleage" if tag[1] == "C" else "young"
-    verts, faces, joints, eye_verts, eye_faces = person(gender, race, height, muscle=0.9 if gender == "M" else 0.75, weight=0.55 if gender == "M" else 0.5)
+    verts, faces, joints, eye_verts, eye_faces, extras = person(gender, race, height, muscle=0.9 if gender == "M" else 0.75, weight=0.55 if gender == "M" else 0.5)
     meshes = kit(gender, verts, faces, joints)
     eyes = Mesh("Eyes", "Eyes", "Head")
     eyes.faces = eye_faces
     meshes.append(eyes)
-    meshes += head_features(gender, verts, faces, joints, eye_verts)
+    meshes += head_features(gender, verts, faces, joints, eye_verts) + list(extras.values())
     skin_name = "skin_" + tag.lower()
     img = texture(skin_name, f"{DATA}/skins/{age}_" + SKINS[tag[1]].format(g=g), 1024)
     tone = average(img, [f for m in meshes if m.name == "Body" for f in m.faces])
@@ -731,12 +763,12 @@ def build(tag, height):
 
 
 def build_referee():
-    verts, faces, joints, eye_verts, eye_faces = person("M", "caucasian", 1.79, muscle=0.55, weight=0.58, age=0.62)
+    verts, faces, joints, eye_verts, eye_faces, extras = person("M", "caucasian", 1.79, muscle=0.55, weight=0.58, age=0.62)
     meshes = referee_kit(verts, faces, joints)
     eyes = Mesh("Eyes", "Eyes", "Head")
     eyes.faces = eye_faces
     meshes.append(eyes)
-    meshes += [m for m in head_features("M", verts, faces, joints, eye_verts) if m.name in ("Hair_Short", "Brows")]
+    meshes += [m for m in head_features("M", verts, faces, joints, eye_verts) if m.name == "Hair_Short"] + list(extras.values())
     img = bpy.data.images.load(os.path.join(OUT, "skin_mc.png"))         # shares the boxers' texture
     tone = average(img, [f for m in meshes if m.name == "Arms" for f in m.faces])
     crown = max(v.p.z for v in verts)
@@ -748,7 +780,9 @@ def build_referee():
 
 # ---------------------------------------------------------------- preview
 COLOURS = {"Hair": (0.03, 0.02, 0.015), "Stubble": (0.2, 0.12, 0.09), "Skin": (0.55, 0.33, 0.22), "Trunks": (0.6, 0.02, 0.02), "Shoes": (0.8, 0.8, 0.8), "Dark": (0.02, 0.02, 0.02),
-           "Gloves": (0.45, 0.01, 0.01), "Eyes": (0.8, 0.8, 0.8), "Shirt": (0.35, 0.55, 0.85), "Trousers": (0.03, 0.03, 0.04)}
+           "Gloves": (0.45, 0.01, 0.01), "Eyes": (0.8, 0.8, 0.8), "Shirt": (0.35, 0.55, 0.85), "Trousers": (0.03, 0.03, 0.04),
+           "brow_m": (0.03, 0.02, 0.015), "brow_f": (0.03, 0.02, 0.015), "lash_m": (0.01, 0.008, 0.006), "lash_f": (0.01, 0.008, 0.006), "hair_short": (0.05, 0.035, 0.025),
+           "hair_long": (0.05, 0.035, 0.025), "hair_pony": (0.05, 0.035, 0.025)}
 
 
 def preview(meshes, folder, tag, keep=()):
@@ -804,6 +838,11 @@ if __name__ == "__main__":
             eye = texture(f"eyes{i}", f"{DATA}/eyes/materials/{colour}_eye.png", 256)
             if colour == "brown":
                 brown_iris(eye)
+        for sex, pieces in FINE.items():
+            for folder_, asset, name in pieces.values():
+                strands(name, f"{folder_}/{asset}/{asset}.png", 256, grey=False)
+        for folder_, asset, name in CARDS["F"].values():
+            strands(name, f"{folder_}/{asset}/{asset}_diffuse.png", 512, grey=True)
     heights = {"MA": 1.83, "MC": 1.82, "MS": 1.79, "FA": 1.73, "FC": 1.72, "FS": 1.69}
     for tag, height in ((t, h) for t, h in heights.items() if not only or t in only.split(",")):
         joints, meshes = build(tag, height)

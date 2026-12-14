@@ -60,6 +60,7 @@ namespace Pugnora.Game
                 for (int x = 0; x < Width; x++)
                 {
                     float k = Mathf.Clamp01(Mathf.Min(x, Width - 1 - x) / 36f) * Mathf.Clamp01(y / 44f);
+                    if (px[y * Width + x].a > 150) px[y * Width + x].a = 255;   // blended brows and lashes must not turn the face see-through
                     if (k < 1f) px[y * Width + x].a = (byte)(px[y * Width + x].a * k);
                 }
             tex.SetPixels32(px); tex.Apply();

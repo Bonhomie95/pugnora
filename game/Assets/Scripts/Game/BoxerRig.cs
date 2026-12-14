@@ -94,7 +94,11 @@ namespace Pugnora.Game
                         : src == "Eyes" ? (human != null ? new Color(0.84f, 0.81f, 0.8f) : Color.white) : src.Contains("Hair") ? (r.name == "Hair_Buzz" ? Color.Lerp(hair, skin, 0.3f) : r.name.StartsWith("Hair_") ? hair : r.name == "Brows" ? Color.Lerp(natural, skin, 0.25f) : natural) : src.Contains("Stubble") ? Color.Lerp(skin, natural, human != null ? 0.2f : 0.45f)
                         : src.Contains("Lips") ? Color.Lerp(skin, new Color(0.62f, 0.2f, 0.24f), 0.45f) : src.Contains("EyeW") ? new Color(0.76f, 0.73f, 0.71f)
                         : src.Contains("Iris") ? Palette.Eyes[look.Eyes % Palette.Eyes.Length] : src.Contains("Dark") ? new Color(0.055f, 0.04f, 0.035f) : src == "Shirt" ? new Color(0.62f, 0.76f, 0.95f) : src == "Trousers" ? new Color(0.06f, 0.065f, 0.085f) : Color.white;
-                var m = Bootstrap.M(c); if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : src.Contains("Eye") || src.Contains("Iris") ? 0.7f : src == "Skin" && human != null ? 0.2f : src == "Hair" || src == "Stubble" ? 0.08f : src == "Shirt" || src == "Trousers" ? 0.1f : 0.22f);
+                bool card = src.StartsWith("hair_"), strand = card || src.StartsWith("brow_") || src.StartsWith("lash_");   // textured strands from MakeHuman
+                if (strand) c = card ? hair : src.StartsWith("brow_") ? natural : natural * 0.45f;
+                var m = strand ? new Material(Resources.Load<Material>(card ? "Cutout" : "Fade")) { color = c, mainTexture = Resources.Load<Texture2D>("Humans/" + src) } : Bootstrap.M(c);
+                if (strand && !card) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (!strand && m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : src.Contains("Eye") || src.Contains("Iris") ? 0.7f : src == "Skin" && human != null ? 0.2f : src == "Hair" || src == "Stubble" ? 0.08f : src == "Shirt" || src == "Trousers" ? 0.1f : 0.22f);
                 if (human != null && src == "Skin") { m.mainTexture = Resources.Load<Texture2D>("Humans/" + human.Skin); var flesh = Palette.Flesh[look.Skin % Palette.Flesh.Length]; m.color = new Color(flesh.r / human.Tone.r, flesh.g / human.Tone.g, flesh.b / human.Tone.b); }   // one texture, any skin tone
                 if (human != null && src == "Eyes") m.mainTexture = Resources.Load<Texture2D>("Humans/eyes" + look.Eyes % Palette.Eyes.Length);
                 r.sharedMaterial = m; rends.Add(r);

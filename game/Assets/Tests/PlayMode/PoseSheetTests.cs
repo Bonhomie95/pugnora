@@ -23,7 +23,7 @@ public class PoseSheetTests
         for (int i = 0; i < 24; i++)
         {
             bool female = i >= 12; var hair = female ? Look.WomenHair : Look.MenHair;
-            looks.Add(new Look { Female = female, Skin = i % 6, Trunks = i % 8, Hair = hair[(i * 5 + i / 6) % hair.Length], HairColor = i % 3 == 0 ? (i / 3) % 8 : i % 2, Beard = female ? 0 : (i / 2 + 1) % 5, Face = i % 5, Eyes = i % 3 });
+            looks.Add(new Look { Female = female, Skin = i % 6, Trunks = i % 8, Hair = hair[(i * 5 + i / 6) % hair.Length], HairColor = i % 3 == 0 ? (i / 3) % 8 : i % 2, Beard = female ? 0 : (i / 2 + 1) % 5, Face = i % 5, Eyes = i % 6 >= 2 ? 0 : i % 3 });   // as in the game: darker skins have brown eyes
         }
         var sheet = new Texture2D(Portraits.Width * 6, Portraits.Height * 4, TextureFormat.RGB24, false);
         foreach (var look in looks) Portraits.Get(look);
