@@ -201,8 +201,9 @@ def clamp01(x):
     return max(0.0, min(1.0, x))
 
 
-def clip(name, material, faces, member, fields, move):
-    """The skin where every field is >= 0, its edge cut exactly there, then moved out: trunks, boots, hair, beards."""
+def clip(name, material, faces, member, fields, move, lips=()):
+    """The skin where every field is >= 0, its edge cut exactly there, then moved out: trunks, boots, hair, beards.
+    Edges cut by a field listed in lips fold back to just under the skin, so there is no seeing into the garment."""
     mesh, moved, cuts = Mesh(name, material), {}, {}
 
     def cut(a, b, i):
@@ -239,6 +240,18 @@ def clip(name, material, faces, member, fields, move):
                 moved[v] = Vert(move(v), v.n, v.w)
                 moved[v].e = min(field(v) for field in fields)
         mesh.faces.append([(moved[v], uv) for v, uv in poly])
+    under = {m: Vert(v.p - v.n * 0.002, v.n, v.w) for v, m in moved.items() if any(abs(fields[i](v)) < 1e-6 for i in lips)}
+    if under:
+        uses = {}
+        for f in mesh.faces:
+            for k, (b, _) in enumerate(f):
+                edge = frozenset((f[k - 1][0], b))
+                uses[edge] = uses.get(edge, 0) + 1
+        for f in list(mesh.faces):
+            for k, b in enumerate(f):
+                a = f[k - 1]
+                if a[0] in under and b[0] in under and uses[frozenset((a[0], b[0]))] == 1:     # an open edge
+                    mesh.faces.append([b, a, (under[a[0]], a[1]), (under[b[0]], b[1])])
     return mesh
 
 
@@ -293,8 +306,8 @@ def finer(faces):
     return out
 
 
-def band(name, material, faces, member, lo, hi, offset):
-    return clip(name, material, faces, member, (lambda v: v.p.z - lo, lambda v: hi - v.p.z), lambda v: v.p + v.n * offset(v))
+def band(name, material, faces, member, lo, hi, offset, lips=()):
+    return clip(name, material, faces, member, (lambda v: v.p.z - lo, lambda v: hi - v.p.z), lambda v: v.p + v.n * offset(v), lips)
 
 
 def recompute_normals(mesh):
@@ -424,25 +437,26 @@ def kit(gender, verts, faces, joints):
     def loose(v):          # fighting trunks hang away from the thighs, most on the outside, near the hem
         h = clamp01((hips_z - v.p.z) / (hips_z - hem))
         outer = max(0.0, v.n.x if v.p.x > 0 else -v.n.x)
-        return 0.014 + h * (0.008 + 0.028 * outer)
+        return 0.004 + 0.010 * clamp01((waist - v.p.z) / 0.05) + h * (0.008 + 0.028 * outer)      # the elastic on top hugs the waist
 
     cloth = relaxed(faces, lambda v: v.dom in legs and hem - 0.04 < v.p.z < waist - 0.02, 12)
     out = [band("Trunks", "Trunks", cloth, in_legs, hem, waist, loose),
-           band("Waistband", "Shoes", cloth, in_legs, waist - 0.042, waist + 0.006, lambda v: loose(v) + 0.003),
+           band("Waistband", "Shoes", cloth, in_legs, waist - 0.042, waist + 0.006, lambda v: loose(v) + 0.003, lips=(1,)),
            band("Hem", "Shoes", cloth, in_legs, hem - 0.002, hem + 0.028, lambda v: loose(v) + 0.003)]
 
     chest_lo, chest_hi = spine_z + 0.15, shoulder_z - 0.045
     torso = lambda v: v.dom not in arms and v.dom != "Head"
     if gender == "F":          # a sports top: the chest is smoothed, then wrapped
-        chest = lambda v: torso(v) and chest_lo - 0.02 < v.p.z < chest_hi + 0.02
+        chest = lambda v: torso(v) and chest_lo - 0.02 < v.p.z < chest_hi - 0.02      # smoothing stops short of the top edge
         front = [v for v in verts if chest(v)]
         tips = [min((v for v in front if v.p.x * sx > 0.02), key=lambda v: v.p.y).p.copy() for sx in (1, -1)]
         flat = relaxed(faces, lambda v: chest(v) and min((v.p - t).length for t in tips) < 0.045, 250)     # no detail through the fabric
         wrap = relaxed(flat, chest, 10)
         neckless = lambda v: v.dom != "Head"
         not_arm = lambda v: 0.45 - sum(v.w.get(a, 0.0) for a in arms)
-        cup = lambda name, material, lo, hi, out_: clip(name, material, wrap, neckless, (lambda v: v.p.z - lo, lambda v: hi - v.p.z, not_arm), lambda v: v.p + v.n * out_)
-        out += [cup("Top", "Trunks", chest_lo, chest_hi, 0.014), cup("TopBand", "Shoes", chest_lo, chest_lo + 0.024, 0.0165),
+        snug = lambda v, out_: 0.004 + (out_ - 0.004) * clamp01((chest_hi - v.p.z) / 0.04)      # and hugs the body there
+        cup = lambda name, material, lo, hi, out_, lips=(): clip(name, material, wrap, neckless, (lambda v: v.p.z - lo, lambda v: hi - v.p.z, not_arm), lambda v: v.p + v.n * snug(v, out_), lips)
+        out += [cup("Top", "Trunks", chest_lo, chest_hi, 0.014, lips=(1, 2)), cup("TopBand", "Shoes", chest_lo, chest_lo + 0.024, 0.0165),
                 clip("Straps", "Trunks", faces, neckless, (lambda v: abs(v.p.x) - 0.050, lambda v: 0.094 - abs(v.p.x), lambda v: v.p.z - (chest_hi - 0.035), not_arm), lambda v: v.p + v.n * 0.009)]
 
     lower_leg = lambda v: v.dom in feet
@@ -452,19 +466,24 @@ def kit(gender, verts, faces, joints):
     body, arm_mesh = Mesh("Body", "Skin"), Mesh("Arms", "Skin")
     sunk = {}
 
-    def tuck(v):          # skin under cloth is pulled in so it can never show through
-        covered = (v.dom in legs and hem + 0.012 < v.p.z < waist - 0.012) or (gender == "F" and torso(v) and chest_lo + 0.006 < v.p.z < chest_hi - 0.006)
-        if not covered:
+    def tuck(v):          # skin under cloth is pulled in so it can never show through, hardly at all by an open top edge
+        deep = 0.0
+        if v.dom in legs and hem + 0.012 < v.p.z < waist:
+            deep = clamp01((waist - v.p.z) / 0.04)
+        elif gender == "F" and torso(v) and chest_lo + 0.006 < v.p.z < chest_hi:
+            deep = clamp01((chest_hi - v.p.z) / 0.04)
+        if deep == 0.0:
             return v
         if v not in sunk:
-            sunk[v] = Vert(v.p - v.n * 0.014, v.n, v.w)
+            sunk[v] = Vert(v.p - v.n * 0.014 * deep, v.n, v.w)
         return sunk[v]
     for f in faces:
         vs = [v for v, _ in f]
         if all(v.dom.startswith("Glove") for v in vs): continue                                   # hands live inside the gloves
-        if all(v.dom in legs and hem + 0.06 < v.p.z < waist - 0.03 for v in vs): continue          # skin that can never be seen
+        # skin that can never be seen; it stays for a good way under the open top edges, so looking down the gap shows body
+        if all(v.dom in legs and hem + 0.06 < v.p.z < waist - 0.10 for v in vs): continue
         if all(v.dom in feet and v.p.z < boot_top - 0.035 for v in vs): continue
-        if gender == "F" and all(torso(v) and chest_lo + 0.008 < v.p.z < chest_hi - 0.008 for v in vs): continue
+        if gender == "F" and all(torso(v) and chest_lo + 0.008 < v.p.z < chest_hi - 0.05 for v in vs): continue
         (arm_mesh if all(v.dom in arms for v in vs) else body).faces.append([(tuck(v), uv) for v, uv in f])
     out += [body, arm_mesh]
     for side, sx in (("L", 1), ("R", -1)):
