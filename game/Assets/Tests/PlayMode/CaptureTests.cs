@@ -22,6 +22,7 @@ public class CaptureTests
         string dir = System.Environment.GetEnvironmentVariable("PUGNORA_SHOTS");
         if (string.IsNullOrEmpty(dir)) yield break;
         Bootstrap.BuildArena();
+        var before = new System.Collections.Generic.HashSet<GameObject>(UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects());
         var go = new GameObject("p"); Sfx.Init(go); var fp = go.AddComponent<FightPresenter>();
         fp.Begin(new Fighter { Name = "A", Stats = FighterStats.Uniform(65, Style.Puncher) }, new Fighter { Name = "B", Stats = FighterStats.Uniform(55, Style.Swarmer) },
                  new FightConfig { Rounds = 2, RoundSeconds = 40f, Seed = 11 }, 0.7f, Look.For("Capture One", false), Look.For("Capture Two", false));
@@ -37,5 +38,7 @@ public class CaptureTests
             }
             yield return null;
         }
+        foreach (var made in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+            if (!before.Contains(made)) Object.DestroyImmediate(made);   // or its referee stands about in the next test
     }
 }

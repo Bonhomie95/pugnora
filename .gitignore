@@ -10,3 +10,4 @@ game/UserSettings/
 Builds/
 .utmp/
 *.blend1
+__pycache__/

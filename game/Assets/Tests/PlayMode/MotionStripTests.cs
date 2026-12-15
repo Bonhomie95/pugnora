@@ -205,7 +205,7 @@ public class MotionStripTests
     {
         if (!e.F[0].Down) return;
         var face = Camera.main.WorldToViewportPoint(RefHead()); var crown = Camera.main.WorldToViewportPoint(RefHead() + Vector3.up * 0.1f);
-        if (face.z > 0 && face.x > 0.15f && face.x < 0.85f && face.y > 0.2f && crown.y < 0.87f) seen++; else unseen++;   // the health bars hang down to 0.87
+        if (face.z > 0 && face.x > 0.15f && face.x < 0.85f && face.y > 0.2f && crown.y < 0.87f) seen++; else unseen++;
     }
     void SawHim(string when)
     {

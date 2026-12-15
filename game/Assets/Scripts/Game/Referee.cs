@@ -23,7 +23,7 @@ namespace Pugnora.Game
 
         public void Dispose() => rig.Dispose();
         /// A new bout or round: he starts where he belongs.
-        public void Snap() { placed = false; boxT = waveT = reach = 0; }
+        public void Snap() { placed = false; boxT = waveT = reach = 0; away = Vector3.back; }   // nor does he remember last bout's side
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0, v.z);
         static Vector3 Inside(Vector3 p) => new Vector3(Mathf.Clamp(p.x, -Edge, Edge), 0, Mathf.Clamp(p.z, -Edge, Edge));

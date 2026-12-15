@@ -97,7 +97,7 @@ namespace Pugnora.Game
                         views[t].HitReact(dir, e.Value, !e.Body, e.Intent);
                         Sfx.Play("thud", Mathf.Clamp01(0.5f + e.Value / 20f), Mathf.Lerp(1.2f, 0.8f, e.Value / 20f));
                         shake = Mathf.Max(shake, Mathf.Clamp(e.Value * 0.01f, 0.02f, 0.2f) * (t == 0 ? 1.6f : 1f));
-                        if (e.Value > 9f) hitstopUntil = Time.unscaledTime + 0.06f;
+                        if (e.Value > 9f) { hitstopUntil = Time.unscaledTime + 0.06f; Crowd.React(0.4f); }
                         if (t == 0 && e.Value > 6f) Buzz(this);
                         var at = (e.Body ? views[t].ChestPoint : views[t].HeadPoint) - dir * 0.15f;
                         Pop(at, e.Flag ? "COUNTER " + Mathf.CeilToInt(e.Value) : Mathf.CeilToInt(e.Value).ToString(), mine ? Ui.Gold : Ui.Red, e.Value > 9f || e.Flag ? 34 : 24, true);
@@ -117,15 +117,15 @@ namespace Pugnora.Game
                 case FightEventType.Whiff:
                     Sfx.Play("whoosh", 0.35f, 0.8f); if (mine) Pop(views[1].HeadPoint, "OUT OF RANGE", new Color(0.8f, 0.8f, 0.85f), 18); break;
                 case FightEventType.Knockdown:
-                    SetBanner(e.Who == 1 ? "KNOCKDOWN!" : "YOU'RE DOWN!", 1.6f); slowUntil = Time.unscaledTime + 0.7f; shake = 0.35f; Buzz(this); Sfx.Play("thud", 1f, 0.7f); CountShown = 0; views[e.Who].OnKnockdown(); break;
+                    SetBanner(e.Who == 1 ? "KNOCKDOWN!" : "YOU'RE DOWN!", 1.6f); slowUntil = Time.unscaledTime + 0.7f; shake = 0.35f; Buzz(this); Sfx.Play("thud", 1f, 0.7f); CountShown = 0; views[e.Who].OnKnockdown(); Crowd.React(1f); break;
                 case FightEventType.CountTick: CountShown = (int)e.Value; Sfx.Play("tick"); break;
                 case FightEventType.Rising: views[e.Who].OnRise(e.Value); break;
-                case FightEventType.GotUp: CountShown = -1; SetBanner("BOX!", 0.8f); break;
+                case FightEventType.GotUp: CountShown = -1; SetBanner("BOX!", 0.8f); Crowd.React(0.7f); break;
                 case FightEventType.RoundStart: CountShown = -1; views[0].Snap(); views[1].Snap(); referee.Snap(); if (e.Value > 1) { SetBanner("ROUND " + (int)e.Value, 1.5f); Sfx.Play("bell"); } break;
                 case FightEventType.ClinchStart: SetBanner("CLINCH", 0.8f); Sfx.Play("block", 0.8f, 0.7f); break;
                 case FightEventType.ClinchBreak: SetBanner("BREAK!", 0.8f); break;
                 case FightEventType.RoundEnd: Sfx.Play("bell"); SetBanner("END OF ROUND", 1.5f); break;
-                case FightEventType.FightEnd: if (e.Who >= 0) views[e.Who].Victory(); Sfx.Play("bell"); Sfx.CrowdLevel(0.7f); CountShown = -1; break;
+                case FightEventType.FightEnd: if (e.Who >= 0) views[e.Who].Victory(); Sfx.Play("bell"); Sfx.CrowdLevel(0.7f); Crowd.React(1f); CountShown = -1; break;
             }
         }
 
