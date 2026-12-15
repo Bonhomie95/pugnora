@@ -45,6 +45,12 @@ namespace Pugnora.Game
                 for (int i = 0; i < count; i++) uv[i] = new Vector2(r.ReadSingle(), r.ReadSingle());
                 var mesh = part.Mesh = new Mesh { name = part.Name, hideFlags = HideFlags.HideAndDontSave };
                 mesh.vertices = pos; mesh.normals = nor; mesh.uv = uv;
+                if (part.Material == "Hair" || part.Material == "Stubble")
+                {   // how far inside its edge each point of a hairline or beard is
+                    var edge = new Vector2[count];
+                    for (int i = 0; i < count; i++) edge[i] = new Vector2(r.ReadSingle(), 0f);
+                    mesh.uv2 = edge;
+                }
                 if (part.Joint < 0)
                 {
                     var w = new BoneWeight[count];
@@ -58,6 +64,7 @@ namespace Pugnora.Game
                 var tris = new int[r.ReadUInt32()];
                 for (int i = 0; i < tris.Length; i++) tris[i] = r.ReadUInt16();
                 mesh.triangles = tris; mesh.RecalculateBounds();
+                if (part.Material == "Skin") mesh.RecalculateTangents();   // for the muscle relief
                 if (part.Name == "Body") parts.Add(SplitHead(part, System.Array.IndexOf(b.Joints, "Head")));
             }
             b.Parts = parts.ToArray();
@@ -89,6 +96,7 @@ namespace Pugnora.Game
                 if (!slot.TryGetValue(tris[i], out to[i])) { to[i] = slot[tris[i]] = used.Count; used.Add(tris[i]); }
             var m = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave };
             m.vertices = used.ConvertAll(i => p[i]).ToArray(); m.normals = used.ConvertAll(i => n[i]).ToArray(); m.uv = used.ConvertAll(i => uv[i]).ToArray();
+            var tg = from.tangents; if (tg.Length > 0) m.tangents = used.ConvertAll(i => tg[i]).ToArray();
             m.boneWeights = used.ConvertAll(i => w[i]).ToArray(); m.bindposes = from.bindposes; m.triangles = to; m.RecalculateBounds();
             return m;
         }

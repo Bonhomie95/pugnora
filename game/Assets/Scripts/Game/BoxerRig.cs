@@ -91,15 +91,18 @@ namespace Pugnora.Game
                 if ((r.name.StartsWith("Hair_") && r.name != style) || (r.name.StartsWith("Beard_") && System.Array.IndexOf(beard, r.name) < 0)) { r.enabled = false; Object.Destroy(r.gameObject); continue; }
                 var src = r.sharedMaterial != null ? r.sharedMaterial.name : "";
                 Color c = src.Contains("Skin") ? skin : src.Contains("Trunks") ? trunks : src.Contains("Gloves") ? look.GloveColor
-                        : src == "Eyes" ? (human != null ? new Color(0.84f, 0.81f, 0.8f) : Color.white) : src.Contains("Hair") ? (r.name == "Hair_Buzz" ? Color.Lerp(hair, skin, 0.3f) : r.name.StartsWith("Hair_") ? hair : r.name == "Brows" ? Color.Lerp(natural, skin, 0.25f) : natural) : src.Contains("Stubble") ? Color.Lerp(skin, natural, human != null ? 0.2f : 0.45f)
+                        : src == "Eyes" ? (human != null ? new Color(1f, 0.97f, 0.96f) : Color.white) : src.Contains("Hair") ? (r.name == "Hair_Buzz" ? Color.Lerp(hair, skin, 0.5f) : r.name.StartsWith("Hair_") ? hair : r.name == "Brows" ? Color.Lerp(natural, skin, 0.25f) : natural) : src.Contains("Stubble") ? natural
                         : src.Contains("Lips") ? Color.Lerp(skin, new Color(0.62f, 0.2f, 0.24f), 0.45f) : src.Contains("EyeW") ? new Color(0.76f, 0.73f, 0.71f)
                         : src.Contains("Iris") ? Palette.Eyes[look.Eyes % Palette.Eyes.Length] : src.Contains("Dark") ? new Color(0.055f, 0.04f, 0.035f) : src == "Shirt" ? new Color(0.62f, 0.76f, 0.95f) : src == "Trousers" ? new Color(0.06f, 0.065f, 0.085f) : Color.white;
                 bool card = src.StartsWith("hair_"), strand = card || src.StartsWith("brow_") || src.StartsWith("lash_");   // textured strands from MakeHuman
                 if (strand) c = card ? hair : src.StartsWith("brow_") ? natural : natural * 0.45f;
-                var m = strand ? new Material(Resources.Load<Material>(card ? "Cutout" : "Fade")) { color = c, mainTexture = Resources.Load<Texture2D>("Humans/" + src) } : Bootstrap.M(c);
+                if (human != null && (r.name == "Boot" || r.name.StartsWith("Shoe")))   // boxing boots: dark leather, white on dark trunks
+                    c = trunks.grayscale < 0.2f ? new Color(0.86f, 0.86f, 0.84f) : new Color(0.07f, 0.07f, 0.08f);
+                var m = strand ? new Material(Resources.Load<Material>(card ? "Cutout" : "Fade")) { color = c, mainTexture = Resources.Load<Texture2D>("Humans/" + src) }
+                        : human != null ? Made(human, src, r.name, c, trunks) : Bootstrap.M(c);
                 if (strand && !card) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (!strand && m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : src.Contains("Eye") || src.Contains("Iris") ? 0.7f : src == "Skin" && human != null ? 0.2f : src == "Hair" || src == "Stubble" ? 0.08f : src == "Shirt" || src == "Trousers" ? 0.1f : 0.22f);
-                if (human != null && src == "Skin") { m.mainTexture = Resources.Load<Texture2D>("Humans/" + human.Skin); var flesh = Palette.Flesh[look.Skin % Palette.Flesh.Length]; m.color = new Color(flesh.r / human.Tone.r, flesh.g / human.Tone.g, flesh.b / human.Tone.b); }   // one texture, any skin tone
+                if (human != null && src == "Skin") { m.SetFloat("_Sweat", body == "REF" ? 0.15f : 0.7f); var flesh = Palette.Flesh[look.Skin % Palette.Flesh.Length]; m.color = new Color(flesh.r / human.Tone.r, flesh.g / human.Tone.g, flesh.b / human.Tone.b); }   // one texture, any skin tone
                 if (human != null && src == "Eyes") m.mainTexture = Resources.Load<Texture2D>("Humans/eyes" + look.Eyes % Palette.Eyes.Length);
                 r.sharedMaterial = m; rends.Add(r);
             }
@@ -117,6 +120,41 @@ namespace Pugnora.Game
                 gloveRends[side] = rends.FindAll(r => r.name.StartsWith("GloveMesh") && r.name.EndsWith(side == 0 ? "L" : "R")).ToArray();
             }
             Play("Guard", 1f, 0f);
+        }
+
+        /// The material for one piece of a human body: skin, kit, leather and cropped hair each have their own shader.
+        static Material Made(Humans.Body human, string src, string piece, Color c, Color trunks)
+        {
+            var who = human.Skin.Substring("skin_".Length);
+            if (src == "Skin")
+            {
+                var skin = new Material(Resources.Load<Shader>("Shaders/Skin")) { color = c, mainTexture = Resources.Load<Texture2D>("Humans/" + human.Skin) };
+                skin.SetTexture("_BumpMap", Resources.Load<Texture2D>("Humans/nrm_" + who));
+                return skin;
+            }
+            var marks = src == "Trunks" || src == "Shoes" ? Resources.Load<Texture2D>("Humans/kit_" + who) : null;
+            if (marks != null)
+            {   // white trim takes the fighter's colour; coloured cloth takes white, or black on pale cloth
+                var kit = new Material(Resources.Load<Shader>("Shaders/Kit")) { color = c, mainTexture = marks };
+                Color white = new Color(0.93f, 0.93f, 0.9f), dark = new Color(0.08f, 0.08f, 0.1f), onPale = trunks.grayscale > 0.6f ? dark : white;
+                kit.SetColor("_Accent", src == "Trunks" ? onPale : c.grayscale < 0.3f ? white : trunks.grayscale > 0.6f ? dark : trunks);
+                return kit;
+            }
+            if (src == "Gloves")
+            {
+                var glove = new Material(Resources.Load<Shader>("Shaders/Glove")) { color = c };
+                glove.SetFloat("_Side", piece.EndsWith("L") ? -1f : 1f);
+                return glove;
+            }
+            if (src == "Stubble") return new Material(Resources.Load<Shader>("Shaders/Stubble")) { color = c };
+            if (src == "Hair")
+            {
+                var hair = new Material(Resources.Load<Shader>("Shaders/Hair")) { color = c };
+                hair.SetFloat("_Curl", piece == "Hair_Afro" ? 1f : 0f);
+                if (piece.StartsWith("Beard")) { hair.SetFloat("_Fill", 0.92f); hair.SetFloat("_Fray", 0.0045f); }        // small shapes need a narrow soft edge
+                return hair;
+            }
+            return Bootstrap.M(c);
         }
 
         public Quaternion ModelRest(string joint) => modelRest[System.Array.IndexOf(jointNames, joint)];

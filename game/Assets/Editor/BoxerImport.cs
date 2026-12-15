@@ -3,7 +3,11 @@ using UnityEditor;
 /// Boxer FBX files are static hierarchies; animation is driven from BoxerClips.json at runtime.
 public sealed class BoxerImport : AssetPostprocessor
 {
-    public override uint GetVersion() => 2;
+    public override uint GetVersion() => 3;
+    void OnPreprocessTexture()
+    {   // muscle relief and kit marks are numbers, not colours
+        if (assetPath.Contains("/Resources/Humans/nrm_") || assetPath.Contains("/Resources/Humans/kit_")) ((TextureImporter)assetImporter).sRGBTexture = false;
+    }
     void OnPreprocessModel()
     {
         if (!assetPath.Contains("/Resources/Boxers/")) return;

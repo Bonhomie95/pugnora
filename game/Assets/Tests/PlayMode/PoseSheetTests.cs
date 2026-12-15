@@ -31,11 +31,25 @@ public class PoseSheetTests
         for (int i = 0; i < looks.Count; i++)
         {
             var tex = Portraits.Get(looks[i]); Assert.IsNotNull(tex, "portrait " + i);
-            var px = tex.GetPixels();
+            var px = Pixels(tex);
             for (int k = 0; k < px.Length; k++) px[k] = Color.Lerp(new Color(0.1f, 0.13f, 0.22f), px[k], px[k].a);
             sheet.SetPixels(i % 6 * Portraits.Width, (3 - i / 6) * Portraits.Height, Portraits.Width, Portraits.Height, px);
         }
         File.WriteAllBytes(Path.Combine(dir, "faces.png"), sheet.EncodeToPNG());
+    }
+
+    /// The portraits live on the graphics card only, so copy them back through it.
+    static Color[] Pixels(Texture2D tex)
+    {
+        var rt = RenderTexture.GetTemporary(tex.width, tex.height, 0, RenderTextureFormat.ARGB32);
+        Graphics.Blit(tex, rt);
+        var old = RenderTexture.active; RenderTexture.active = rt;
+        var copy = new Texture2D(tex.width, tex.height, TextureFormat.RGBA32, false);
+        copy.ReadPixels(new Rect(0, 0, tex.width, tex.height), 0, 0);
+        RenderTexture.active = old; RenderTexture.ReleaseTemporary(rt);
+        var px = copy.GetPixels();
+        Object.Destroy(copy);
+        return px;
     }
 
     [UnityTest]
