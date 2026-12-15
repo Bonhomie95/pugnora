@@ -64,19 +64,26 @@ def bell(d, s):
     return np.exp(-(d / (s * 1.3)) ** 2)          # wide and soft: a drawn line reads as paint, not muscle
 
 
-def scalp(rgb, above, below):
+def scalp(rgb, above, below, sides):
     """Paint out the hair MakeHuman draws on the head: every hairstyle is its own piece, so under them is skin.
     rgb: SIZE x SIZE x 3, changed in place. above: faces over the hairline, vert.e = how far over.
-    below: faces of the forehead, whose colour the scalp takes."""
+    below: faces of the forehead, whose colour the scalp takes. sides: faces where only drawn hair is removed."""
     top, front = raster(above), raster(below)
     skin = rgb[front["tag"] > 0].mean(0)
     on = top["tag"] > 0
     rng = np.random.default_rng(3)
-    coarse = rng.random((SIZE // 4, SIZE // 4)).repeat(4, 0).repeat(4, 1)          # pores, so it isn't a flat cap
+    lo = rng.random((SIZE // 3, SIZE // 3))                                        # pores, so it isn't a flat cap
+    x = np.linspace(0, len(lo) - 1.001, SIZE); i = x.astype(int); f = x - i          # blended, or they show as squares
+    rows = lo[i] * (1 - f)[:, None] + lo[i + 1] * f[:, None]
+    coarse = rows[:, i] * (1 - f) + rows[:, i + 1] * f
     share = np.where(on, ramp(-0.002, 0.014, top["E"]), 0.0)
     share, on = spread(share, on, 3), spread(on, on, 3)
     share = np.where(on, share, 0.0)[..., None]
-    rgb[...] = rgb * (1 - share) + skin * (0.94 + 0.12 * coarse[..., None]) * share
+    rgb[...] = rgb * (1 - share) + skin * (0.96 + 0.08 * coarse[..., None]) * share
+    on = raster(sides)["tag"] > 0
+    lum = lambda c: c @ np.array([0.3, 0.6, 0.1], np.float32)
+    dark = spread(np.where(on, ramp(0.03, 0.17, 1 - lum(rgb) / lum(skin)), 0.0), on, 3)[..., None]
+    rgb[...] = rgb * (1 - dark) + skin * dark
 
 
 def landmarks(verts, joints):

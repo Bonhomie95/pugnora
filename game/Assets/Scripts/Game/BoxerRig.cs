@@ -91,7 +91,7 @@ namespace Pugnora.Game
                 if ((r.name.StartsWith("Hair_") && r.name != style) || (r.name.StartsWith("Beard_") && System.Array.IndexOf(beard, r.name) < 0)) { r.enabled = false; Object.Destroy(r.gameObject); continue; }
                 var src = r.sharedMaterial != null ? r.sharedMaterial.name : "";
                 Color c = src.Contains("Skin") ? skin : src.Contains("Trunks") ? trunks : src.Contains("Gloves") ? look.GloveColor
-                        : src == "Eyes" ? (human != null ? new Color(1f, 0.97f, 0.96f) : Color.white) : src.Contains("Hair") ? (r.name == "Hair_Buzz" ? Color.Lerp(hair, skin, 0.5f) : r.name.StartsWith("Hair_") ? hair : r.name == "Brows" ? Color.Lerp(natural, skin, 0.25f) : natural) : src.Contains("Stubble") ? natural
+                        : src == "Eyes" ? (human != null ? new Color(1f, 0.97f, 0.96f) : Color.white) : src.Contains("Hair") ? (r.name.StartsWith("Hair_") ? hair : r.name == "Brows" ? Color.Lerp(natural, skin, 0.25f) : natural) : src.Contains("Stubble") ? natural
                         : src.Contains("Lips") ? Color.Lerp(skin, new Color(0.62f, 0.2f, 0.24f), 0.45f) : src.Contains("EyeW") ? new Color(0.76f, 0.73f, 0.71f)
                         : src.Contains("Iris") ? Palette.Eyes[look.Eyes % Palette.Eyes.Length] : src.Contains("Dark") ? new Color(0.055f, 0.04f, 0.035f) : src == "Shirt" ? new Color(0.62f, 0.76f, 0.95f) : src == "Trousers" ? new Color(0.06f, 0.065f, 0.085f) : Color.white;
                 bool card = src.StartsWith("hair_"), strand = card || src.StartsWith("brow_") || src.StartsWith("lash_");   // textured strands from MakeHuman
@@ -103,6 +103,7 @@ namespace Pugnora.Game
                 if (strand && !card) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (!strand && m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : src.Contains("Eye") || src.Contains("Iris") ? 0.7f : src == "Skin" && human != null ? 0.2f : src == "Hair" || src == "Stubble" ? 0.08f : src == "Shirt" || src == "Trousers" ? 0.1f : 0.22f);
                 if (human != null && src == "Skin") { m.SetFloat("_Sweat", body == "REF" ? 0.15f : 0.7f); var flesh = Palette.Flesh[look.Skin % Palette.Flesh.Length]; m.color = new Color(flesh.r / human.Tone.r, flesh.g / human.Tone.g, flesh.b / human.Tone.b); }   // one texture, any skin tone
+                if (human != null && r.name == "Hair_Buzz") { m.SetColor("_Skin", Palette.Flesh[look.Skin % Palette.Flesh.Length]); m.SetFloat("_Through", 0.4f); }
                 if (human != null && src == "Eyes") m.mainTexture = Resources.Load<Texture2D>("Humans/eyes" + look.Eyes % Palette.Eyes.Length);
                 r.sharedMaterial = m; rends.Add(r);
             }

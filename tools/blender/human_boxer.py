@@ -668,7 +668,9 @@ def head_features(gender, verts, faces, joints, eye_verts):
     # MakeHuman's painted sideburns and nape run below our hairline (the ears, 80 to 112 degrees, are left alone)
     drawn = lambda v: line(v) + keyed(((0, 0), (45, 0), (60, 0.03), (76, 0.03), (81, 0), (112, 0), (124, 0.045), (180, 0.045)), deg(v))
     bare = (clip("", "", head_faces, on_head, (drawn,), lambda v: v.p).faces,          # for painting the scalp
-            clip("", "", head_faces, on_head, (lambda v: -line(v) - 0.006, lambda v: line(v) + 0.03, lambda v: (35 - deg(v)) * 0.0015), lambda v: v.p).faces)
+            clip("", "", head_faces, on_head, (lambda v: -line(v) - 0.006, lambda v: line(v) + 0.03, lambda v: (35 - deg(v)) * 0.0015), lambda v: v.p).faces,
+            # temples, around the ears, nape: only what is drawn darker than skin goes (ears stay; brows and face are left out)
+            clip("", "", head_faces, on_head, (lambda v: zr(v) - keyed(((40, 0.215), (55, 0.17), (70, 0.12), (180, 0.10)), deg(v)), lambda v: (deg(v) - 40) * 0.0015), lambda v: v.p).faces)
     if gender == "F":
         return out, bare
 
@@ -822,7 +824,7 @@ def build(tag, height):
     eyes = Mesh("Eyes", "Eyes", "Head")
     eyes.faces = eye_faces
     meshes.append(eyes)
-    features, (above, forehead) = head_features(gender, verts, faces, joints, eye_verts)
+    features, (above, forehead, sideburns) = head_features(gender, verts, faces, joints, eye_verts)
     meshes += features + list(extras.values())
     skin_name = "skin_" + tag.lower()
     img = texture(skin_name, f"{DATA}/skins/{age}_" + SKINS[tag[1]].format(g=g), 1024)
@@ -831,7 +833,7 @@ def build(tag, height):
     of_arm = lambda f: all(v.dom in arms for v, _ in f)
     factor, normal = paint.muscle([f for f in bare if not of_arm(f)], [f for f in bare if of_arm(f)], verts, joints, gender == "F")
     px = np.array(img.pixels[:], dtype=np.float32).reshape(1024, 1024, 4)
-    paint.scalp(px[..., :3], above, forehead)
+    paint.scalp(px[..., :3], above, forehead, sideburns)
     px[..., :3] *= factor[..., None]
     img.pixels = px.ravel()
     img.save()
