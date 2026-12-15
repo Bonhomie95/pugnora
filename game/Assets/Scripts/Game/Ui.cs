@@ -144,8 +144,8 @@ namespace Pugnora.Game
         public static void Backdrop(Color c)
         {
             var r = new Rect(-200, -100, W + 400, 920);
-            // Linear blending lets far more of the scene through a dark veil; this alpha hides as much as the written one meant to.
-            Fill(r, new Color(c.r, c.g, c.b, Linear ? 1f - Mathf.Pow(1f - c.a, 1.6f) : c.a));
+            // Linear blending lets more of the scene through a dark veil and makes a coloured one glare; these alphas keep the written look.
+            Fill(r, new Color(c.r, c.g, c.b, !Linear ? c.a : c.maxColorComponent < 0.2f ? 1f - Mathf.Pow(1f - c.a, 1.6f) : Mathf.Pow(c.a, 1.6f)));
             var o = GUI.color; GUI.color = new Color(1, 1, 1, c.a * 0.75f); GUI.DrawTexture(r, vignette); GUI.color = o;
         }
         /// A gradient from clear at the bottom edge to the colour at the top (flip: the other way).
