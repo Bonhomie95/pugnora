@@ -14,8 +14,9 @@ Shader "Pugnora/Kit"
     {
         Tags { "RenderType" = "Opaque" }
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows addshadow
+        #pragma surface surf Standard fullforwardshadows addshadow vertex:passDepth
         #pragma target 3.0
+        #include "PassDepth.cginc"
 
         sampler2D _MainTex;
         fixed4 _Color, _Accent;

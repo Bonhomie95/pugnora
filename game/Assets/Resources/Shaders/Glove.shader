@@ -15,6 +15,7 @@ Shader "Pugnora/Glove"
         CGPROGRAM
         #pragma surface surf Standard fullforwardshadows addshadow vertex:vert
         #pragma target 3.0
+        #include "PassDepth.cginc"
 
         fixed4 _Color;
         float _Side;
@@ -23,7 +24,7 @@ Shader "Pugnora/Glove"
 
         struct Input { float3 at; };
 
-        void vert(inout appdata_full v, out Input o) { UNITY_INITIALIZE_OUTPUT(Input, o); o.at = v.vertex.xyz; }
+        void vert(inout appdata_full v, out Input o) { UNITY_INITIALIZE_OUTPUT(Input, o); o.at = v.vertex.xyz; passDepth(v); }
 
         float hash(float3 p) { return frac(sin(dot(p, float3(127.1, 311.7, 74.7))) * 43758.5453); }
         // 1 within half a width of zero, with a soft pixel edge

@@ -14,8 +14,9 @@ Shader "Pugnora/Skin"
     {
         Tags { "RenderType" = "Opaque" }
         CGPROGRAM
-        #pragma surface surf Skin fullforwardshadows addshadow noambient
+        #pragma surface surf Skin fullforwardshadows addshadow noambient vertex:passDepth
         #pragma target 3.0
+        #include "PassDepth.cginc"
 
         sampler2D _MainTex, _BumpMap;
         fixed4 _Color;

@@ -17,8 +17,9 @@ Shader "Pugnora/Hair"
     {
         Tags { "RenderType" = "TransparentCutout" "Queue" = "AlphaTest" }
         CGPROGRAM
-        #pragma surface surf Lambert fullforwardshadows addshadow   // no mirror sheen: it greys thin hair at the edges
+        #pragma surface surf Lambert fullforwardshadows addshadow vertex:passDepth   // no mirror sheen: it greys thin hair at the edges
         #pragma target 3.0
+        #include "PassDepth.cginc"
 
         sampler2D _MainTex;
         fixed4 _Color;
