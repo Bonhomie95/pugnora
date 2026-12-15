@@ -15,8 +15,47 @@ namespace Pugnora.Game
 
         enum Look { Button, Primary, Selected, Disabled, Panel, Tint, Danger }
         static readonly Dictionary<long, Texture2D> shapes = new Dictionary<long, Texture2D>();
-        static readonly Dictionary<int, Texture2D> icons = new Dictionary<int, Texture2D>();
+        static readonly Dictionary<int, Texture2D> icons = new Dictionary<int, Texture2D>(), solids = new Dictionary<int, Texture2D>();
         static Font head, body; static GUIStyle label, field, blank; static Texture2D vignette, fade, glow;
+
+        // The project is linear for the 3D lighting, and the menu shader takes a tint as a linear value, so tinted shapes came out
+        // much paler than written (mint health bars, a navy instead of near-black backdrop). Tints are converted on the way in;
+        // flat fills use a texel of the colour instead, because an 8-bit linear tint turns near-black into green-black.
+        static bool Linear => QualitySettings.activeColorSpace == ColorSpace.Linear;
+        static Color Tint(Color c) => Linear ? c.linear : c;
+
+        // On iOS (seen in the Simulator) that shader also gamma-encodes textures by hand although the screen encodes too, so buttons
+        // and portraits wash out. Not guessed from the platform: the first menu frame paints a mid-grey square and reads it back,
+        // and only if it comes out pale are menu textures stored pre-darkened to cancel the second encode (half floats, exact).
+        static bool looked, pale;
+
+        static void Probe()
+        {
+            looked = true;
+            var grey = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            grey.SetPixel(0, 0, new Color32(128, 128, 128, 255)); grey.Apply();
+            float x = Screen.width / 2, y = Screen.height / 2;   // the middle reads the same whichever way up the screen is stored
+            GUI.DrawTexture(new Rect(x - 4, y - 4, 8, 8), grey);
+            var seen = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            seen.ReadPixels(new Rect(x, y, 1, 1), 0, 0);
+            float shade = seen.GetPixel(0, 0).r;
+            pale = shade > 0.65f;   // painted 0.50; encoded twice it reads 0.74
+            Debug.Log("[Ui] a painted 0.50 grey shows as " + shade.ToString("0.00"));
+            Object.Destroy(grey); Object.Destroy(seen);
+            if (pale) Portraits.Forget();   // any shot taken before this frame was stored unchanged
+        }
+
+        /// A texture for the menus that shows the given colours. Call Apply on it.
+        public static Texture2D Picture(int w, int h, Color32[] px)
+        {
+            var t = new Texture2D(w, h, pale ? TextureFormat.RGBAHalf : TextureFormat.RGBA32, false, pale) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp };
+            if (!pale) { t.SetPixels32(px); return t; }
+            var darker = new float[256];   // the inverse of the shader's own encode (no linear toe), applied to the linear value
+            for (int i = 0; i < 256; i++) darker[i] = Mathf.Pow((Mathf.GammaToLinearSpace(i / 255f) + 0.055f) / 1.055f, 2.4f);
+            var c = new Color[px.Length];
+            for (int i = 0; i < px.Length; i++) c[i] = new Color(darker[px[i].r], darker[px[i].g], darker[px[i].b], px[i].a / 255f);
+            t.SetPixels(c); return t;
+        }
 
         static void Init()
         {
@@ -32,16 +71,16 @@ namespace Pugnora.Game
 
         static Texture2D Make(int w, int h, System.Func<int, int, Color> at)
         {
-            var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[w * h];
             for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) px[y * w + x] = at(x, y);
-            t.SetPixels32(px); t.Apply(); return t;
+            var t = Picture(w, h, px); t.Apply(); return t;
         }
 
         /// Call at the top of OnGUI. Lays out inside the safe area (notches, rounded corners).
         public static void Begin()
         {
             Init();
+            if (!looked && Event.current.type == EventType.Repaint) Probe();   // before anything of this frame is drawn
             var a = Screen.safeArea; Scale = a.height / 720f; W = a.width / Scale;
             GUI.matrix = Matrix4x4.TRS(new Vector3(a.x, Screen.height - a.yMax, 0), Quaternion.identity, new Vector3(Scale, Scale, 1));
         }
@@ -94,28 +133,40 @@ namespace Pugnora.Game
             GUI.color = old;
         }
 
-        public static void Fill(Rect r, Color c) { var o = GUI.color; GUI.color = c; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = o; }
+        public static void Fill(Rect r, Color c)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Color32 p = c; p.a = 255; int key = p.r << 16 | p.g << 8 | p.b;
+            if (!solids.TryGetValue(key, out var t)) { t = Picture(1, 1, new[] { p }); t.Apply(); solids[key] = t; }
+            var o = GUI.color; GUI.color = new Color(1, 1, 1, c.a); GUI.DrawTexture(r, t); GUI.color = o;
+        }
         /// Cover the whole screen, including outside the safe area, with darkened corners.
         public static void Backdrop(Color c)
         {
-            var r = new Rect(-200, -100, W + 400, 920); Fill(r, c);
+            var r = new Rect(-200, -100, W + 400, 920);
+            // Linear blending lets far more of the scene through a dark veil; this alpha hides as much as the written one meant to.
+            Fill(r, new Color(c.r, c.g, c.b, Linear ? 1f - Mathf.Pow(1f - c.a, 1.6f) : c.a));
             var o = GUI.color; GUI.color = new Color(1, 1, 1, c.a * 0.75f); GUI.DrawTexture(r, vignette); GUI.color = o;
         }
         /// A gradient from clear at the bottom edge to the colour at the top (flip: the other way).
         public static void Fade(Rect r, Color c, bool flip = false)
         {
-            var o = GUI.color; GUI.color = c;
+            var o = GUI.color; GUI.color = Tint(c);
             GUI.DrawTextureWithTexCoords(r, fade, flip ? new Rect(0, 1, 1, -1) : new Rect(0, 0, 1, 1)); GUI.color = o;
         }
 
         /// A soft round light, stretched to the rect.
-        public static void Glow(Rect r, Color c) { var o = GUI.color; GUI.color = c; GUI.DrawTexture(r, glow); GUI.color = o; }
+        public static void Glow(Rect r, Color c)
+        {
+            if (Linear) c.a = Mathf.Pow(c.a, 2.2f);   // a light over dark: linear blending would make it far brighter than written
+            var o = GUI.color; GUI.color = Tint(c); GUI.DrawTexture(r, glow); GUI.color = o;
+        }
 
         /// A tinted rounded block (colour swatches, team colours, rows).
         public static void Card(Rect r, Color c)
         {
             if (c == Panel) { Shape(r, Look.Panel); return; }
-            var o = GUI.color; GUI.color = c; Shape(r, Look.Tint, 14f); GUI.color = o;
+            var o = GUI.color; GUI.color = Tint(c); Shape(r, Look.Tint, 14f); GUI.color = o;
         }
         public static void Card(Rect r) => Shape(r, Look.Panel);
         public static void Highlight(Rect r) => Shape(r, Look.Selected);
@@ -206,7 +257,7 @@ namespace Pugnora.Game
         public static void Ring(Vector2 centre, float radius, float thickness, Color c)
         {
             if (Event.current.type != EventType.Repaint) return;
-            var o = GUI.color; GUI.color = c; GUI.DrawTexture(new Rect(centre.x - radius, centre.y - radius, radius * 2, radius * 2), Circle(thickness)); GUI.color = o;
+            var o = GUI.color; GUI.color = Tint(c); GUI.DrawTexture(new Rect(centre.x - radius, centre.y - radius, radius * 2, radius * 2), Circle(thickness)); GUI.color = o;
         }
 
         static readonly Dictionary<Icon, Vector2[][]> Outlines = new Dictionary<Icon, Vector2[][]>
@@ -245,7 +296,7 @@ namespace Pugnora.Game
                 });
                 icons[(int)icon] = t;
             }
-            var o = GUI.color; GUI.color = c; GUI.DrawTexture(r, t); GUI.color = o;
+            var o = GUI.color; GUI.color = Tint(c); GUI.DrawTexture(r, t); GUI.color = o;
         }
     }
 }

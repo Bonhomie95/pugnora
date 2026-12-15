@@ -22,12 +22,15 @@ namespace Pugnora.Game
             return null;
         }
 
+        /// Drops every shot; the ones on screen are retaken.
+        public static void Forget() { foreach (var old in cache.Values) Destroy(old); cache.Clear(); }
+
         void LateUpdate()
         {
             for (int n = 0; n < 2 && queue.Count > 0; n++)
             {
                 var look = queue[0]; queue.RemoveAt(0);
-                if (cache.Count >= 80) { foreach (var old in cache.Values) Destroy(old); cache.Clear(); }
+                if (cache.Count >= 80) Forget();
                 cache[look] = Shoot(look);
             }
         }
@@ -65,10 +68,11 @@ namespace Pugnora.Game
                     if (px[y * Width + x].a > 150) px[y * Width + x].a = 255;   // blended brows and lashes must not turn the face see-through
                     if (k < 1f) px[y * Width + x].a = (byte)(px[y * Width + x].a * k);
                 }
-            tex.SetPixels32(px); tex.Apply(false, true);   // drop the copy in main memory
+            Destroy(tex);
+            var shot = Ui.Picture(Width, Height, px); shot.Apply(false, true);   // drop the copy in main memory
             RenderTexture.active = old; cam.targetTexture = null; RenderTexture.ReleaseTemporary(rt);
             rig.Dispose();
-            return tex;
+            return shot;
         }
     }
 }
