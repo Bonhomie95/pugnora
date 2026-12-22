@@ -37,6 +37,26 @@ namespace Pugnora.Sim
         public static string Round(int round, int rounds) =>
             round >= rounds ? "The final round!" : rounds >= 6 && round == rounds / 2 + 1 ? "Round " + Number(round).ToLowerInvariant() + ". We are into the second half!" : "Round " + Number(round).ToLowerInvariant() + "!";
 
+        /// What your coach says as you sit down: the most pressing thing first. Read once the engine has given the
+        /// break's first recovery (+30 stamina, +5 health), with the judges' cards so far.
+        public static string CornerTip(Fighter me, Fighter foe, List<int[]> cards)
+        {
+            int behind = 0;   // judges who have them ahead, less those who have you ahead
+            for (int j = 0; j < 3; j++) { int d = 0; foreach (var c in cards) d += c[j * 2 + 1] - c[j * 2]; behind += System.Math.Sign(d); }
+            if (me.Cuts >= 2) return "That cut's getting worse. Keep your hands up!";
+            if (me.Health < 50f) return "You're hurt. Tie them up and move your feet!";
+            if (foe.Health < 50f) return "You've got them hurt. Go and finish it!";
+            if (me.KnockdownsRound > 0) return "Forget the knockdown. Stay tight and win this round.";
+            if (foe.Cuts > 0) return "They're cut. Work that eye!";
+            if (me.Stamina < 55f) return "Breathe. Stop wasting punches.";
+            if (me.Wind < 75f) return "Elbows in! They're killing you downstairs.";
+            if (behind >= 1) return "You're behind on the cards. You need this round.";
+            if (me.RoundThrown > 8 && me.RoundLanded * 4 < me.RoundThrown) return "Jab first. Stop loading up.";
+            return cards.Count % 2 == 1 ? "Good work. Keep that jab busy." : "Go to the body, bring those hands down.";
+        }
+
+        public static string CornerAction(Corner c) => c == Corner.Water ? "Small sips. Breathe." : c == Corner.Ice ? "Ice on that. Hold still." : "Let me close that cut.";
+
         public static List<string> Result(FightResult r, Billing b, string blue, string red)
         {
             var lines = new List<string>(); var names = new[] { Name(blue), Name(red) };

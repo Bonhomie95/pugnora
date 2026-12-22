@@ -24,6 +24,24 @@ public class CallsTests
     }
 
     [Test]
+    public void TheCoachSpeaksToTheMostPressingThing()
+    {
+        Fighter Me() => new Fighter { Name = "A", Stats = FighterStats.Uniform(60) };
+        var level = new System.Collections.Generic.List<int[]> { new[] { 10, 9, 9, 10, 10, 10 } };
+        var losing = new System.Collections.Generic.List<int[]> { new[] { 9, 10, 9, 10, 10, 9 } };
+        string Tip(System.Action<Fighter, Fighter> then, System.Collections.Generic.List<int[]> cards = null) { var me = Me(); var them = Me(); then(me, them); return Calls.CornerTip(me, them, cards ?? level); }
+
+        StringAssert.Contains("cut", Tip((me, them) => { me.CutLeft.Add(true); me.CutLeft.Add(false); me.Health = 20; }));
+        StringAssert.Contains("hurt. Tie", Tip((me, them) => { me.Health = 45; them.Health = 45; }));
+        StringAssert.Contains("finish", Tip((me, them) => them.Health = 45));
+        StringAssert.Contains("knockdown", Tip((me, them) => me.KnockdownsRound = 1));
+        StringAssert.Contains("Breathe", Tip((me, them) => me.Stamina = 40));
+        StringAssert.Contains("downstairs", Tip((me, them) => me.Wind = 60));
+        StringAssert.Contains("behind on the cards", Tip((me, them) => { }, losing));
+        StringAssert.DoesNotContain("behind", Tip((me, them) => { }));
+    }
+
+    [Test]
     public void TitlesStayOrChangeHands()
     {
         var belt = new Billing { Belt = "World Crown", Holder = 1 };

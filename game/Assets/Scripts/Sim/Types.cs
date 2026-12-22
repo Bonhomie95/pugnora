@@ -44,7 +44,7 @@ namespace Pugnora.Sim
     {
         public int Rounds = 6;
         public float RoundSeconds = 90f;
-        public float BreakSeconds = 8f;
+        public float BreakSeconds = 10f;
         public float SecondsPerCount = 0.7f;
         public int Seed = 1;
         public bool ThreeKnockdownRule = true;
@@ -70,7 +70,7 @@ namespace Pugnora.Sim
         public float Health = 100, Stamina = 100, Daze;
         public float Wind = 100;           // stamina ceiling; body shots lower it
         public float GuardSince = -99, GuardDroppedAt = -99, ClinchReadyAt, MashedCounts;
-        public bool CornerUsed;
+        public bool CornerUsed; public Corner? CornerChoice;
         public bool GuardInput;
         public float SlipUntil, RecoverUntil, StepReadyAt, CounterUntil, ClinchUntil, LastHitAt = -99;
         public int SlipSide;

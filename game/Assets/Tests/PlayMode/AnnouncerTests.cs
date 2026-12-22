@@ -67,6 +67,7 @@ public class AnnouncerTests
         fight.SkipIntro(); said.Clear();
         for (int i = 0; i < 20000 && !said.Exists(l => l.StartsWith("ANNOUNCER: We go to the scorecards.")); i++) { yield return null; Listen(); }
         InOrder(said, "REFEREE: Box!", "REFEREE: Time!", "ANNOUNCER: The final round!", "REFEREE: Box!", "REFEREE: Time!");
+        Assert.IsTrue(said.Exists(l => l.StartsWith("COACH: ")), "the corner said nothing:\n" + string.Join("\n", said));
         Assert.IsTrue(said.Exists(l => l.StartsWith("ANNOUNCER: We go to the scorecards.")), "no scorecards:\n" + string.Join("\n", said));
 
         // up at eight: the number is heard before "Box!"

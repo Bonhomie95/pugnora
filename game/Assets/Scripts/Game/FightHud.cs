@@ -54,7 +54,7 @@ namespace Pugnora.Game
             // a lower third for the introductions, under the call to get up during a count, out of the way otherwise
             if (state != State.Result && !fp.Paused) DrawCaption(W, fp.Introducing ? 630 : e.Phase == Phase.Counting ? 608 : 112);
 
-            if (e.Phase != Phase.Break && Time.unscaledTime < fp.BannerUntil && !fp.Paused)
+            if (!fp.CornerShot && Time.unscaledTime < fp.BannerUntil && !fp.Paused)
                 Ui.Text(new Rect(0, e.Phase == Phase.Counting ? 100 : 170, W, 100), fp.Banner, 66, Ui.Gold, bold: true, shadow: true);   // over the crowd during a count
             if (fp.CountShown > 0 && !fp.Paused)
             {
@@ -229,17 +229,18 @@ namespace Pugnora.Game
             }
         }
 
+        /// Along the bottom, so the corner itself stays in view.
         void DrawCorner(float W, FightEngine e)
         {
-            var panel = new Rect(W / 2 - 350, 190, 700, 290); Ui.Card(panel);
-            Ui.Text(new Rect(panel.x, panel.y + 12, panel.width, 40), "YOUR CORNER", 30, Ui.Gold, bold: true);
-            Ui.Text(new Rect(panel.x, panel.y + 52, panel.width, 28), "Next round in " + Mathf.CeilToInt(e.BreakLeft), 18, Ui.Dim);
-            if (e.F[0].Cuts >= FightEngine.MaxCuts - 1) Ui.Text(new Rect(panel.x, panel.y + 76, panel.width, 22), "One more cut and the doctor stops the fight.", 15, Ui.Red, bold: true);
-            if (e.F[0].CornerUsed) { Ui.Text(new Rect(panel.x, panel.y + 130, panel.width, 60), "Done. Breathe.", 24, bold: true); return; }
-            float y = panel.y + 100;
-            if (Ui.Button(new Rect(panel.x + 24, y, 206, 150), "WATER\n\n+ stamina", 24)) e.CornerWork(0, Corner.Water);
-            if (Ui.Button(new Rect(panel.x + 247, y, 206, 150), "ICE\n\n+ health", 24)) e.CornerWork(0, Corner.Ice);
-            if (Ui.Button(new Rect(panel.x + 470, y, 206, 150), "CUTMAN\n\nclose a cut (" + e.F[0].Cuts + ")", 24, enabled: e.F[0].Cuts > 0)) e.CornerWork(0, Corner.Cutman);
+            var me = e.F[0]; float x = W / 2 - 316;
+            if (fp.SecondsOut) return;
+            Ui.Text(new Rect(0, 586, W, 30), "YOUR CORNER  •  next round in " + Mathf.CeilToInt(e.BreakLeft), 19, Ui.Gold, bold: true, shadow: true);
+            if (me.Cuts >= FightEngine.MaxCuts - 1) Ui.Text(new Rect(0, 558, W, 26), "One more cut and the doctor stops the fight.", 15, Ui.Red, bold: true, shadow: true);
+            if (Ui.Button(new Rect(x + 656, 622, 120, 76), "SKIP", 20)) e.SkipBreak();
+            if (me.CornerUsed) return;
+            if (Ui.Button(new Rect(x, 622, 200, 76), "WATER\n+ stamina", 21)) fp.Choose(Corner.Water);
+            if (Ui.Button(new Rect(x + 216, 622, 200, 76), "ICE\n+ health", 21)) fp.Choose(Corner.Ice);
+            if (Ui.Button(new Rect(x + 432, 622, 200, 76), "CUTMAN\nclose a cut (" + me.Cuts + ")", 21, enabled: me.Cuts > 0)) fp.Choose(Corner.Cutman);
         }
 
         float resultAt;

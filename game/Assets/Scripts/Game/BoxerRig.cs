@@ -69,7 +69,7 @@ namespace Pugnora.Game
         readonly List<Material> skins = new List<Material>();   // the bare skin, which is what a fight marks
         Marks marks;
 
-        public BoxerRig(Look look, string name, string body = null)   // body: a named one, else by skin tone
+        public BoxerRig(Look look, string name, string body = null, Color? shirt = null)   // body: a named one, else by skin tone; shirt: a corner team's, with no bow tie
         {
             Load();
             var human = Humans.Load(body ?? Humans.Tag(look));
@@ -91,11 +91,12 @@ namespace Pugnora.Game
             foreach (var r in Go.GetComponentsInChildren<Renderer>())
             {
                 if ((r.name.StartsWith("Hair_") && r.name != style) || (r.name.StartsWith("Beard_") && System.Array.IndexOf(beard, r.name) < 0)) { r.enabled = false; Object.Destroy(r.gameObject); continue; }
+                if (shirt != null && r.name == "BowTie") { r.enabled = false; Object.Destroy(r.gameObject); continue; }
                 var src = r.sharedMaterial != null ? r.sharedMaterial.name : "";
                 Color c = src.Contains("Skin") ? skin : src.Contains("Trunks") ? trunks : src.Contains("Gloves") ? look.GloveColor
                         : src == "Eyes" ? (human != null ? new Color(1f, 0.97f, 0.96f) : Color.white) : src.Contains("Hair") ? (r.name.StartsWith("Hair_") ? hair : r.name == "Brows" ? Color.Lerp(natural, skin, 0.25f) : natural) : src.Contains("Stubble") ? natural
                         : src.Contains("Lips") ? Color.Lerp(skin, new Color(0.62f, 0.2f, 0.24f), 0.45f) : src.Contains("EyeW") ? new Color(0.76f, 0.73f, 0.71f)
-                        : src.Contains("Iris") ? Palette.Eyes[look.Eyes % Palette.Eyes.Length] : src.Contains("Dark") ? new Color(0.055f, 0.04f, 0.035f) : src == "Shirt" ? new Color(0.62f, 0.76f, 0.95f) : src == "Trousers" ? new Color(0.06f, 0.065f, 0.085f) : Color.white;
+                        : src.Contains("Iris") ? Palette.Eyes[look.Eyes % Palette.Eyes.Length] : src.Contains("Dark") ? new Color(0.055f, 0.04f, 0.035f) : src == "Shirt" ? shirt ?? new Color(0.62f, 0.76f, 0.95f) : src == "Trousers" ? new Color(0.06f, 0.065f, 0.085f) : Color.white;
                 bool card = src.StartsWith("hair_"), strand = card || src.StartsWith("brow_") || src.StartsWith("lash_");   // textured strands from MakeHuman
                 if (strand) c = card ? hair : src.StartsWith("brow_") ? natural : natural * 0.45f;
                 if (human != null && (r.name == "Boot" || r.name.StartsWith("Shoe")))   // boxing boots: dark leather, white on dark trunks

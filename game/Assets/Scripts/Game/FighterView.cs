@@ -8,7 +8,7 @@ namespace Pugnora.Game
     /// hands go exactly where they should and every body size works; only the victory celebration is a baked clip.
     public sealed class FighterView
     {
-        enum Mode { Stand, Walk, Floor, Win }
+        enum Mode { Stand, Walk, Floor, Win, Sit }
         /// How a knockdown takes them: over backwards, spun to one side by a hook, or down on a knee from a shot to the body.
         enum Drop { Back, Left, Right, Knee }
 
@@ -22,6 +22,7 @@ namespace Pugnora.Game
         Vector3 kick, lastPos, velocity;
         bool victory, hasPos, planted; Mode mode = Mode.Stand;
         public bool Idle, Saluting; float ease, salute;   // before the bell: guard down, and a glove up when named
+        public Vector3 Seat; public float Drink; float sit;   // between rounds: their stool, and the head going back for the bottle
         float fallT, riseT, riseTime; bool floored, rising, impact; Vector3 fallSpot, fallShift;
         Drop drop; float dropTurn; Quaternion dropFrom; Intent lastHit; bool lastBody;   // the punch that lands decides the fall
         float tryU, gaveUp; bool judged, struggles;   // an effort to get up that fails: how far it has got
@@ -32,6 +33,14 @@ namespace Pugnora.Game
 
         public Vector3 HeadPoint => head.position + Vector3.up * rig.HeadUp;
         public Vector3 ChestPoint => spine.position + Vector3.up * rig.ChestUp;
+        public bool Seated => mode == Mode.Sit && sit >= 1f;
+        // the face as the head is turned now, from points on the standing model (x to their right, z out)
+        Quaternion Turned => head.rotation * Quaternion.Inverse(rig.ModelRest("Head"));
+        Vector3 OnFace(float x, float y, float z) => head.position + Turned * new Vector3(x, y, z);
+        public Vector3 FaceOut => Turned * Vector3.forward;
+        public Vector3 Mouth => OnFace(0f, -0.036f, 0.118f);
+        public Vector3 Eye(bool left) => OnFace(left ? -0.031f : 0.031f, 0.042f, 0.092f);
+        public Vector3 Brow(bool left) => OnFace(left ? -0.05f : 0.05f, 0.062f, 0.096f);
         /// Up again, waiting out the count.
         public bool Waiting => floored && rising && riseT >= riseTime;
         /// Across the body as it will lie, which a hook leaves turned from the way they stood.
@@ -50,7 +59,7 @@ namespace Pugnora.Game
         }
 
         public void Dispose() => rig.Dispose();
-        public void Reset() { victory = Idle = Saluting = false; ease = salute = 0; floored = rising = impact = false; lastBody = false; lastHit = Intent.Jab; swing.on = false; guard = duck = slip = lunge = fold = hold = 0; snap = Vector2.zero; kick = velocity = Vector3.zero; Down = false; hasPos = planted = false; mode = Mode.Stand; blend = 1f; }
+        public void Reset() { victory = Idle = Saluting = false; ease = salute = sit = Drink = 0; floored = rising = impact = false; lastBody = false; lastHit = Intent.Jab; swing.on = false; guard = duck = slip = lunge = fold = hold = 0; snap = Vector2.zero; kick = velocity = Vector3.zero; Down = false; hasPos = planted = false; mode = Mode.Stand; blend = 1f; }
         /// The engine moved the fighters by itself (a new round): no walking there.
         public void Snap() { hasPos = planted = false; }
 
@@ -112,8 +121,17 @@ namespace Pugnora.Game
             hold = Mathf.MoveTowards(hold, e.Phase == Phase.Fighting && e.Time < f.ClinchUntil ? 1f : 0f, dt * 5f);
 
             if (floored && rising && riseT >= riseTime && !f.Down) { floored = rising = false; planted = false; }
-            var want = floored ? Mode.Floor : victory ? Mode.Win : e.Phase == Phase.Fighting ? Mode.Stand : Mode.Walk;
-            if (want != mode) { Change(want, 6f); if (want == Mode.Win) rig.Play("Win", 1.4f, 0.25f); }
+            var want = floored ? Mode.Floor : victory ? Mode.Win : e.Phase == Phase.Fighting ? Mode.Stand : Corners.Resting(e) ? Mode.Sit : Mode.Walk;
+            if (want != mode)
+            {
+                if (want == Mode.Sit)
+                {   // the cut to the corner hides the walk: there they are, by the stool, about to sit
+                    sit = 0; planted = false; velocity = Vector3.zero; lastPos = Seat;
+                    Root.SetPositionAndRotation(Seat, Quaternion.LookRotation(-Seat));
+                }
+                Change(want, mode == Mode.Sit ? 2.5f : 6f);
+                if (want == Mode.Win) rig.Play("Win", 1.4f, 0.25f);
+            }
             if (mode != Mode.Stand) swing.on = false;   // a punch cut off by a knockdown or the bell is over, red glove and all
 
             if (!hasPos) { Root.position = enginePos; Root.rotation = Quaternion.LookRotation(facing); lastPos = enginePos; hasPos = true; }
@@ -123,7 +141,7 @@ namespace Pugnora.Game
                 float spun = rising ? 1f - Ease((riseT / riseTime - 0.68f) / 0.32f) : Ease(fallT / 0.55f);
                 Root.rotation = dropFrom * Quaternion.Euler(0, dropTurn * spun, 0);
             }
-            else
+            else if (mode != Mode.Sit)
             {
                 var goal = enginePos + kick + facing * (0.07f * hold);   // chest to chest without passing through each other
                 var gap = goal - Root.position;
@@ -133,13 +151,14 @@ namespace Pugnora.Game
             }
             if (dt > 0) velocity = Vector3.Lerp(velocity, (Root.position - lastPos) / dt, dt * 12f);
             lastPos = Root.position;
-            if (!planted && mode != Mode.Floor) { gait.Plant(Root, Lead(0.2f), Rear(0.2f), 12f, 42f); planted = true; }
+            if (!planted && mode != Mode.Floor && mode != Mode.Sit) { gait.Plant(Root, Lead(0.2f), Rear(0.2f), 12f, 42f); planted = true; }
 
             switch (mode)
             {
                 case Mode.Floor: FloorPose(f, dt); break;
                 case Mode.Win: rig.Update(dt); planted = false; break;
                 case Mode.Walk: WalkPose(e, who, f, dt); break;
+                case Mode.Sit: SitPose(f, dt); break;
                 default: StandPose(e, who, f, foe, dt); break;
             }
             if (mode != Mode.Win && blend < 1f) { blend = Mathf.Min(1f, blend + dt * blendRate); rig.BlendFromCapture(blend); }
@@ -248,6 +267,27 @@ namespace Pugnora.Game
                 rig.Sole(s, 0, gait.Feet[s].yaw);
                 float ahead = gait.SwingSide == 0 ? 0 : (gait.SwingSide == (int)side ? -0.11f : 0.2f) * gait.Swing;   // arms swing against the legs
                 rig.Arm(s, Root.TransformPoint(new Vector3(side * 0.27f, rig.HipHeight - 0.03f + breathe * 0.008f, 0.07f + ahead)), new Vector3(side * 0.4f, -0.2f, -1));
+            }
+        }
+
+        // ---------------------------------------------------------------- on the stool
+        void SitPose(Fighter f, float dt)
+        {
+            sit = Mathf.MoveTowards(sit, 1f, dt * 1.3f);
+            float u = Ease(sit), tired = 1f - f.Stamina / 100f, hurt = Mathf.Clamp01((60f - f.Health) / 40f), t = Time.time + rhythm;
+            float heave = Mathf.Sin(t * (2.6f + tired * 2.4f)) * (1f + tired * 2.5f);   // blowing hard after a tough round
+            float lean = Mathf.Sin(u * Mathf.PI) * 20f + u * (9f + hurt * 14f) - Drink * 9f;   // forward over the feet to sit, then as upright as they can manage
+            rig.ResetPose();
+            hips.position = Root.TransformPoint(new Vector3(0, Mathf.Lerp(rig.HipHeight - 0.045f, Corners.StoolTop + 0.11f, u), -0.04f * u));
+            rig.Turn("Hips", -3f * u, 0, 0); rig.Turn("Spine", lean + heave, 0, 0);
+            rig.Turn("Head", 3f + u * hurt * 20f - Drink * 32f, Mathf.Sin(t * 0.7f) * 5f * (1f - Drink), 0);
+            for (int s = 0; s < 2; s++)
+            {
+                float side = s == 0 ? -1f : 1f;
+                rig.Leg(s, Root.TransformPoint(new Vector3(side * Mathf.Lerp(0.14f, 0.24f, u), rig.AnkleHeight, Mathf.Lerp(-side * 0.08f, 0.4f, u))), new Vector3(side * 0.45f, 0.3f, 1f));
+                rig.Sole(s, 0, Root.eulerAngles.y + side * 14f);
+                var glove = Vector3.Lerp(new Vector3(side * 0.28f, rig.HipHeight - 0.03f, 0.08f), new Vector3(side * 0.17f, Corners.StoolTop + 0.25f, 0.27f), u);   // to rest on their thighs
+                rig.Arm(s, Root.TransformPoint(glove), new Vector3(side * 0.8f, -0.3f, -0.6f));
             }
         }
 

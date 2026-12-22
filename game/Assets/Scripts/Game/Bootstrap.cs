@@ -74,7 +74,7 @@ namespace Pugnora.Game
             Box("Canvas", new Vector3(0, -0.05f, 0), new Vector3(7.2f, 0.1f, 7.2f), new Color(0.17f, 0.25f, 0.4f));
             Box("Apron", new Vector3(0, -0.12f, 0), new Vector3(8.4f, 0.1f, 8.4f), new Color(0.6f, 0.1f, 0.1f));
             var dark = new Color(0.15f, 0.15f, 0.2f);
-            foreach (var (x, z, pad) in new[] { (-3.4f, -3.4f, new Color(0.8f, 0.1f, 0.1f)), (3.4f, -3.4f, dark), (-3.4f, 3.4f, dark), (3.4f, 3.4f, new Color(0.1f, 0.25f, 0.8f)) })
+            foreach (var (x, z, pad) in new[] { (-3.4f, -3.4f, new Color(0.1f, 0.25f, 0.8f)), (3.4f, -3.4f, dark), (-3.4f, 3.4f, dark), (3.4f, 3.4f, new Color(0.8f, 0.1f, 0.1f)) })
             {
                 Box("Post", new Vector3(x, 0.7f, z), new Vector3(0.12f, 0.7f, 0.12f), dark, PrimitiveType.Cylinder);   // cylinders are 2 units tall
                 Box("Pad", new Vector3(x * 0.985f, 0.85f, z * 0.985f), new Vector3(0.24f, 0.42f, 0.24f), pad, PrimitiveType.Capsule);

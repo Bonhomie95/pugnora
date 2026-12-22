@@ -168,12 +168,15 @@ namespace Pugnora.Sim
             f.GuardInput = up;
         }
 
+        /// The corner is done early: just time for the round to be called.
+        public void SkipBreak() { if (Phase == Phase.Break) BreakLeft = Math.Min(BreakLeft, 3.2f); }
+
         /// One choice per break.
         public bool CornerWork(int who, Corner c)
         {
             var f = F[who];
             if (Phase != Phase.Break || f.CornerUsed) return false;
-            f.CornerUsed = true;
+            f.CornerUsed = true; f.CornerChoice = c;
             if (c == Corner.Water) f.Stamina = Math.Min(f.Wind, f.Stamina + 30f);
             else if (c == Corner.Ice) { f.Health = Math.Min(100f, f.Health + 8f); f.EyeL *= 0.6f; f.EyeR *= 0.6f; }
             else if (f.Cuts > 0) f.CutLeft.RemoveAt(f.Cuts - 1);
@@ -419,10 +422,10 @@ namespace Pugnora.Sim
             if (F[0].Cuts >= MaxCuts || F[1].Cuts >= MaxCuts) { End(F[0].Cuts >= MaxCuts ? 1 : 0, Method.TKO); Result.OnCuts = true; return; }
             if (Round >= Config.Rounds) { Decide(); return; }
             Phase = Phase.Break; BreakLeft = Config.BreakSeconds;
-            F[0].X = F[0].Z = -2.5f; F[1].X = F[1].Z = 2.5f;   // red and blue corners
+            F[0].X = F[0].Z = -2.5f; F[1].X = F[1].Z = 2.5f;   // blue and red corners
             foreach (var f in F)
             {
-                f.Stamina = Math.Min(f.Wind, f.Stamina + 30f); f.Wind = Math.Min(100f, f.Wind + 8f); f.CornerUsed = false; f.Health = Math.Min(100f, f.Health + 5f);
+                f.Stamina = Math.Min(f.Wind, f.Stamina + 30f); f.Wind = Math.Min(100f, f.Wind + 8f); f.CornerUsed = false; f.CornerChoice = null; f.Health = Math.Min(100f, f.Health + 5f);
                 f.Daze = Math.Max(0f, f.Daze - 40f); f.Advance = f.Strafe = f.Dash = 0;
             }
         }
