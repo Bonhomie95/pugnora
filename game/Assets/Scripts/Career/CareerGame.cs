@@ -11,7 +11,7 @@ namespace Pugnora.Career
     public sealed class Bout
     {
         public FightKind Kind; public Fighter Mine, Foe; public FightConfig Config; public float AiSkill;
-        public Boxer Opponent; public string Body; public int OpponentLevel;
+        public Boxer Opponent; public string Body; public int OpponentLevel; public WeightClass Class;
     }
 
     /// All career rules. The UI only calls this; tests play it through headless.
@@ -102,7 +102,7 @@ namespace Pugnora.Career
         {
             if (!CanFight(k, out var why)) { Message = why; return null; }
             var rng = Dice((int)k * 17 + P.TournamentStage);
-            var b = new Bout { Kind = k, Mine = new Fighter { Name = P.Name.ToUpper(), Stats = Shop.EffectiveStats(P, false) } };
+            var b = new Bout { Kind = k, Class = P.Class, Mine = new Fighter { Name = P.Name.ToUpper(), Stats = Shop.EffectiveStats(P, false) } };
             var d = Division; float rating; Style style = (Style)rng.Next(4); string name;
             int rounds = 3; float secs = 60f;
             switch (k)

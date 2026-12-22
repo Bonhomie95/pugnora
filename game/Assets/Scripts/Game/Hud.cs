@@ -20,6 +20,7 @@ namespace Pugnora.Game
             FightPresenter.Haptics = PlayerPrefs.GetInt("haptics", 1) == 1; Warnings = PlayerPrefs.GetInt("warn", 1) == 1;
             AudioListener.volume = PlayerPrefs.GetFloat("vol", 1f); rounds = PlayerPrefs.GetInt("rounds", 3);
             game = SaveSystem.Load(Application.persistentDataPath);
+            Voice.Warm();
         }
 
         void SavePrefs()
@@ -118,7 +119,8 @@ namespace Pugnora.Game
             // fresh fighters every time so a rematch starts clean
             var mine = new Fighter { Name = b.Mine.Name, Stats = b.Mine.Stats }; var other = new Fighter { Name = b.Foe.Name, Stats = b.Foe.Stats };
             hudMe = me; hudFoe = foe; ghost[0] = ghost[1] = seenHealth[0] = seenHealth[1] = 100; quitConfirm = false;
-            fp.Begin(mine, other, b.Config, b.AiSkill, me, foe, learn); state = State.Fight;
+            var billing = new Billing { Sparring = b.Kind == FightKind.Sparring, Class = WeightName(b.Class).ToLowerInvariant(), Belt = b.Body == null ? null : World.Short(b.Body), Holder = b.Kind == FightKind.Defence ? 0 : 1 };
+            fp.Begin(mine, other, b.Config, b.AiSkill, me, foe, learn, billing); state = State.Fight;
         }
 
         void Update()

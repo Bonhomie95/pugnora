@@ -48,8 +48,11 @@ namespace Pugnora.Game
 
             if (e.Phase != Phase.Over && a.Daze > 60) Ui.Backdrop(new Color(0.45f, 0.1f, 0.7f, (a.Daze - 60) / 150f));
             DrawPopups();
-            if (e.Phase == Phase.Fighting && !fp.Paused) { DrawWarning(e); DrawControls(e); }
+            if (e.Phase == Phase.Fighting && !fp.Paused && !fp.Introducing) { DrawWarning(e); DrawControls(e); }
+            if (fp.Introducing) Ui.Text(new Rect(0, 690, W, 34), "TAP TO SKIP", 18, Ui.Dim, bold: true, shadow: true);
             DrawBars(W, e);
+            // a lower third for the introductions, under the call to get up during a count, out of the way otherwise
+            if (state != State.Result && !fp.Paused) DrawCaption(W, fp.Introducing ? 630 : e.Phase == Phase.Counting ? 608 : 112);
 
             if (e.Phase != Phase.Break && Time.unscaledTime < fp.BannerUntil && !fp.Paused)
                 Ui.Text(new Rect(0, e.Phase == Phase.Counting ? 100 : 170, W, 100), fp.Banner, 66, Ui.Gold, bold: true, shadow: true);   // over the crowd during a count
@@ -83,7 +86,7 @@ namespace Pugnora.Game
 
         void Tutorial(float W, FightEngine e)
         {
-            if (PlayerPrefs.GetInt("tutorial", 0) != 0 || e.Phase != Phase.Fighting || e.Round != 1) return;
+            if (PlayerPrefs.GetInt("tutorial", 0) != 0 || e.Phase != Phase.Fighting || e.Round != 1 || fp.Introducing) return;
             string tip = e.RoundTime < 9f ? "Left thumb: drag to move.   Right side: TAP where you want to punch, head or body."
                 : e.RoundTime < 18f ? "Swipe sideways to hook, up to uppercut, down to duck.   HOLD the shield to guard."
                 : e.RoundTime < 27f ? "A red ring means a punch is coming: dodge, duck or block before it closes."
@@ -129,6 +132,15 @@ namespace Pugnora.Game
             bool brk = e.Phase == Phase.Break;
             Ui.Text(new Rect(plate.x, plate.y + 28, plate.width, 42), brk ? "BREAK" : Mathf.FloorToInt(left / 60) + ":" + (Mathf.FloorToInt(left) % 60).ToString("00"),
                 brk ? 28 : 36, !brk && left < 10f ? Ui.Red : Color.white, bold: true);
+        }
+
+        void DrawCaption(float W, float y)
+        {
+            if (Time.unscaledTime >= fp.CaptionUntil || fp.Caption.Length == 0) return;
+            float w = Mathf.Min(860, W - 320); var box = new Rect((W - w) / 2, y, w, 30);
+            Ui.Card(box, new Color(0.02f, 0.03f, 0.07f, 0.8f));
+            Ui.Text(new Rect(box.x + 16, box.y, 130, box.height), fp.Speaker, 13, Ui.Gold, TextAnchor.MiddleLeft, true);
+            Ui.Text(new Rect(box.x + 132, box.y, box.width - 148, box.height), fp.Caption, fp.Caption.Length > 70 ? 15 : 19, Color.white, bold: true);
         }
 
         void DrawPopups()
@@ -254,6 +266,7 @@ namespace Pugnora.Game
             Row(table, 3, Mathf.RoundToInt(a.Health).ToString(), "HEALTH LEFT", Mathf.RoundToInt(b.Health).ToString());
             for (int j = 0; j < r.Cards.Count; j++) Ui.Text(new Rect(0, 410 + j * 28, W, 28), "Judge " + (j + 1) + "     " + r.Cards[j][0] + " - " + r.Cards[j][1], 18, Ui.Dim);
             // thumbs are still on the controls when a fight ends, and two at once read as one tap in the middle
+            DrawCaption(W, 688);
             if (Time.unscaledTime - resultAt < 1f) return;
             if (bout != null)
             {

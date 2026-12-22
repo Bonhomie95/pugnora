@@ -21,6 +21,7 @@ namespace Pugnora.Game
         Vector2 snap;                     // head knocked back / sideways, degrees
         Vector3 kick, lastPos, velocity;
         bool victory, hasPos, planted; Mode mode = Mode.Stand;
+        public bool Idle, Saluting; float ease, salute;   // before the bell: guard down, and a glove up when named
         float fallT, riseT, riseTime; bool floored, rising, impact; Vector3 fallSpot, fallShift;
         Drop drop; float dropTurn; Quaternion dropFrom; Intent lastHit; bool lastBody;   // the punch that lands decides the fall
         float tryU, gaveUp; bool judged, struggles;   // an effort to get up that fails: how far it has got
@@ -49,7 +50,7 @@ namespace Pugnora.Game
         }
 
         public void Dispose() => rig.Dispose();
-        public void Reset() { victory = false; floored = rising = impact = false; lastBody = false; lastHit = Intent.Jab; swing.on = false; guard = duck = slip = lunge = fold = hold = 0; snap = Vector2.zero; kick = velocity = Vector3.zero; Down = false; hasPos = planted = false; mode = Mode.Stand; blend = 1f; }
+        public void Reset() { victory = Idle = Saluting = false; ease = salute = 0; floored = rising = impact = false; lastBody = false; lastHit = Intent.Jab; swing.on = false; guard = duck = slip = lunge = fold = hold = 0; snap = Vector2.zero; kick = velocity = Vector3.zero; Down = false; hasPos = planted = false; mode = Mode.Stand; blend = 1f; }
         /// The engine moved the fighters by itself (a new round): no walking there.
         public void Snap() { hasPos = planted = false; }
 
@@ -255,6 +256,7 @@ namespace Pugnora.Game
         {
             bool hurt = f.Daze > 65f; float tired = 1f - f.Stamina / 100f, tempo = f.SpeedFactor;
             guard = Mathf.MoveTowards(guard, e.GuardActive(who) ? 1f : 0f, dt * 12f);
+            ease = Mathf.MoveTowards(ease, Idle ? 1f : 0f, dt * 2.5f); salute = Mathf.MoveTowards(salute, Saluting ? 1f : 0f, dt * 2.5f);
             duck = Mathf.MoveTowards(duck, e.Time < f.DuckUntil ? 1f : 0f, dt * 9f);
             slip = Mathf.MoveTowards(slip, e.Time < f.SlipUntil ? f.SlipSide : Time.time < flinchUntil ? flinchSide * 0.6f : 0f, dt * 10f);
             snap = Vector2.Lerp(snap, Vector2.zero, dt * 7f); fold = Mathf.MoveTowards(fold, 0, dt * 2.4f);
@@ -303,13 +305,13 @@ namespace Pugnora.Game
             float down = duck + dip, struggle = Mathf.Sin(t * 5.3f) * hold;
             float room = Mathf.InverseLerp(FightEngine.MinGap, FightEngine.MinGap + 0.5f, gapNow);   // chest to chest there is nowhere to bend forward: sink on the knees, hips back
             var hipLocal = new Vector3(slip * 0.11f - gait.SwingSide * 0.025f * gait.Swing + struggle * 0.02f, rig.HipHeight - 0.065f + bounce - down * Mathf.Lerp(0.31f, 0.27f, room) - Mathf.Abs(slip) * 0.05f - (hurt ? 0.05f : 0f) - speed * 0.012f - 0.035f * hold, -down * Mathf.Lerp(0.16f, 0.06f, room) + lunge + 0.02f * hold) + wobble;
-            yaw = Mathf.Lerp(yaw, Mathf.Lerp(24f + twist, 8f, hold), dt * 30f);
+            yaw = Mathf.Lerp(yaw, Mathf.Lerp(24f + twist, 8f, hold) * (1f - 0.8f * ease), dt * 30f);
 
             rig.ResetPose();
             hips.position = Root.TransformPoint(hipLocal);
             rig.Turn("Hips", down * 8f, yaw * 0.6f, -slip * 7f);
             rig.Turn("Spine", Mathf.Lerp(11f + down * Mathf.Lerp(15f, 30f, room) + fold * 26f + heave * 2.5f + strike * (swing.body && swing.on ? 22f : 6f), 21f + struggle * 3f, hold), yaw, Mathf.Lerp(-slip * 24f + (hurt ? Mathf.Sin(t * 2.3f) * 8f : 0f), -9f + struggle * 2f, hold));
-            rig.Turn("Head", 6f + snap.x + down * 4f + fold * 8f + strike * 6f + (hurt ? -8f : 0f) - hold * 2f, yaw * 0.15f - hold * 14f, -slip * 12f + snap.y);
+            rig.Turn("Head", 6f + snap.x + down * 4f + fold * 8f + strike * 6f + (hurt ? -8f : 0f) - hold * 2f - salute * 8f, yaw * 0.15f - hold * 14f, -slip * 12f + snap.y);
 
             // ---- legs ----
             for (int s = 0; s < 2; s++)
@@ -357,6 +359,13 @@ namespace Pugnora.Game
                             pole = new Vector3(side * 0.3f, -1f, -0.3f);
                             break;
                     }
+                }
+                if (ease > 0)
+                {   // no fight yet: hands by their sides, and a boxer being introduced lifts a glove to the house
+                    var low = Root.position + up * (rig.HipHeight - 0.02f) + fwd * 0.09f + right * side * 0.33f;
+                    var elbow = new Vector3(side * 0.3f, 0f, -1f);
+                    if (s == 1) { low = Vector3.Lerp(low, face + up * 0.17f + right * 0.36f + fwd * 0.12f, Ease(salute)); elbow = Vector3.Lerp(elbow, new Vector3(0.6f, -1f, 0f), salute); }   // elbow bent and low: an arm straight up folds the armpit in
+                    goal = Vector3.Lerp(goal, low, Ease(ease)); pole = Vector3.Lerp(pole, elbow, ease);
                 }
                 if (hold > 0.01f)
                 {   // wrapped round the other fighter: one arm over theirs, one under, gloves at their back, elbows out and bent

@@ -141,7 +141,7 @@ namespace Pugnora.Game
                 Foe = new Fighter { Name = foe.Name.ToUpper(), Stats = FighterStats.Styled(foe.Rating, foe.Style) },
                 Config = new FightConfig { Rounds = exTitle ? 12 : rounds, RoundSeconds = 75f, Seed = ++exPlays * 7919 + exMe * 31 + exFoe },
                 AiSkill = aiLevel == 0 ? FightPresenter.Adaptive.OpponentSkill() : AiSkills[aiLevel],
-                Body = exTitle ? BeltOf(d, foe) : null
+                Body = exTitle ? BeltOf(d, foe) : null, Class = (WeightClass)exClass
             };
             exMeLook = LookOf(me); exFoeLook = LookOf(foe);
             if (exFoeLook.Trunks == exMeLook.Trunks) exFoeLook.Trunks = (exFoeLook.Trunks + 3) % Palette.Trunks.Length;
