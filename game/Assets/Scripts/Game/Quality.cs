@@ -2,13 +2,13 @@ using UnityEngine;
 
 namespace Pugnora.Game
 {
-    /// Graphics levels. "Auto" starts at the top and steps down, for good, on a phone that cannot keep up.
+    /// Graphics levels. "Auto" starts at the top each run and steps down on a phone that cannot keep up.
     public static class Quality
     {
         public static int Choice;   // 0 auto, 1 high, 2 medium, 3 low
-        static int longSide, shortSide;
+        static int longSide, shortSide, auto;   // auto: how far Auto has stepped down this run
 
-        public static int Tier => Choice > 0 ? Choice - 1 : PlayerPrefs.GetInt("gfxAuto", 0);   // 0 high, 1 medium, 2 low
+        public static int Tier => Choice > 0 ? Choice - 1 : auto;   // 0 high, 1 medium, 2 low
 
         public static void Apply()
         {
@@ -26,11 +26,11 @@ namespace Pugnora.Game
             Debug.Log($"GFX level {tier} ({(Choice == 0 ? "auto" : "chosen")}): {w}x{h} of {longSide}x{shortSide}");
         }
 
-        /// The frame watch saw a slow spell. ponytail: only ever steps down; picking a level in Settings starts over.
+        /// The frame watch saw a slow spell. ponytail: never steps back up within a run; the next launch starts at the top again.
         public static void StepDown()
         {
             if (Choice != 0 || Tier >= 2) return;
-            PlayerPrefs.SetInt("gfxAuto", Tier + 1); Apply();
+            auto++; Apply();
         }
     }
 

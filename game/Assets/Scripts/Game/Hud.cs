@@ -97,7 +97,7 @@ namespace Pugnora.Game
             }
             Ui.Text(new Rect(x, 588, 120, 48), "Graphics", 17, Ui.Dim);
             int gfx = Ui.Choice(new Rect(x + 130, 588, 470, 48), Quality.Choice, "Auto", "High", "Medium", "Low");
-            if (gfx != Quality.Choice) { Quality.Choice = gfx; PlayerPrefs.SetInt("gfxAuto", 0); Quality.Apply(); }
+            if (gfx != Quality.Choice) { Quality.Choice = gfx; Quality.Apply(); }
             if (BackButton()) { SavePrefs(); state = State.Menu; }
         }
 
