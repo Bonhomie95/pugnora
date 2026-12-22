@@ -23,7 +23,8 @@ namespace Pugnora.Game
         bool victory, hasPos, planted; Mode mode = Mode.Stand;
         float fallT, riseT, riseTime; bool floored, rising, impact; Vector3 fallSpot, fallShift;
         Drop drop; float dropTurn; Quaternion dropFrom; Intent lastHit; bool lastBody;   // the punch that lands decides the fall
-        float tryU; bool judged, struggles;   // an effort to get up that fails: how far it has got
+        float tryU, gaveUp; bool judged, struggles;   // an effort to get up that fails: how far it has got
+        readonly Vector3[] effort = new Vector3[Moves.Count];
         readonly Vector3[] key = new Vector3[Moves.Count];
         struct Swing { public bool on, body; public Intent intent; public float t, windup, recover, tempo; public Vector3 target; public Vector2 aim; }
         Swing swing;
@@ -32,6 +33,8 @@ namespace Pugnora.Game
         public Vector3 ChestPoint => spine.position + Vector3.up * rig.ChestUp;
         /// Up again, waiting out the count.
         public bool Waiting => floored && rising && riseT >= riseTime;
+        /// Across the body as it will lie, which a hook leaves turned from the way they stood.
+        public Vector3 LieRight => dropFrom * Quaternion.Euler(0, dropTurn, 0) * Vector3.right;
         /// True once, the moment a falling body meets the canvas.
         public bool TakeImpact() { bool i = impact; impact = false; return i; }
 
@@ -85,7 +88,7 @@ namespace Pugnora.Game
         /// Legs gone: fall from here the way the punch sends them, moving in off the ropes if they would end up outside them.
         public void OnKnockdown()
         {
-            swing.on = false; floored = true; rising = false; fallT = 0; tryU = 0; judged = struggles = false;
+            swing.on = false; floored = true; rising = false; fallT = 0; tryU = gaveUp = 0; judged = struggles = false;
             drop = lastBody ? Drop.Knee : lastHit == Intent.HookLeft ? Drop.Left : lastHit == Intent.HookRight ? Drop.Right : Drop.Back;
             dropTurn = drop == Drop.Left ? 75f : drop == Drop.Right ? -75f : 0f; dropFrom = Root.rotation;   // a left hook comes from their right and throws them left
             fallSpot = Root.position;
@@ -168,22 +171,30 @@ namespace Pugnora.Game
                 if (before < lands && fallT >= lands) impact = true;
                 Moves.Sample(knee ? Moves.KneeFall : Moves.Fall, fallT, key);
                 if (!judged && f.DownCount >= 1.8f) { judged = true; struggles = f.GetUpAt >= 7.5f; }
+                // tapping changes the odds mid-count, so everything that hangs on them eases across: nothing may jump
+                gaveUp = Mathf.MoveTowards(gaveUp, hopeless ? 1f : 0f, dt * 2f);
                 // two kinds of failure: the slow riser's first effort, early in the count, and the last one of someone who will not make it
                 float p = fallT <= 1.3f ? 0f : hopeless ? (f.DownCount - 5.5f) / 3.5f : struggles ? (f.DownCount - 1.8f) / 1.8f : 0f;
-                tryU = p <= 0f || p >= 1f ? 0f : (knee ? (hopeless ? 0.7f : 0.55f) : (hopeless ? 0.55f : 0.33f)) * (p < 0.65f ? Mathf.SmoothStep(0, 1, p / 0.65f) : 1f - Mathf.Pow((p - 0.65f) / 0.35f, 2f));
-                if (tryU > 0f) Moves.Sample(knee ? Moves.KneeRise : Moves.Rise, tryU, key);   // up it goes, and back down it falls
-                else if (fallT > 1.3f && knee)
+                float aim = p <= 0f || p >= 1f ? 0f : Mathf.Lerp(knee ? 0.55f : 0.33f, knee ? 0.7f : 0.55f, gaveUp) * (p < 0.65f ? Mathf.SmoothStep(0, 1, p / 0.65f) : 1f - Mathf.Pow((p - 0.65f) / 0.35f, 2f));
+                tryU = Mathf.MoveTowards(tryU, aim, dt * (aim > tryU ? 0.5f : 0.7f));   // no faster than a real effort, or a real slump
+                if (fallT > 1.3f && knee)
                 {   // holding the body, blowing; a look up at the referee; or sinking lower when it will not come
-                    float heave = Mathf.Sin(now * 5f), look = Mathf.Clamp01((f.DownCount - 3f) / 2f), sink = hopeless ? Mathf.Clamp01((f.DownCount - 8f) / 1.5f) : 0f;
+                    float heave = Mathf.Sin(now * 5f), look = Mathf.Clamp01((f.DownCount - 3f) / 2f), sink = Mathf.Clamp01((f.DownCount - 8f) / 1.5f) * gaveUp;
                     key[Moves.SpineRot].x += heave * 4f + sink * 26f; key[Moves.HeadRot].x += -look * 34f * (1f - sink) + sink * 20f;
                     key[Moves.Hips].y -= sink * 0.08f; key[Moves.Hips].z += sink * 0.04f;
                 }
                 else if (fallT > 1.3f)
                 {   // lying there: breathing, then lifting the head to find the referee
-                    float look = Mathf.Clamp01((f.DownCount - 3f) / 2f) * (hopeless ? 0.3f : 1f);
+                    float look = Mathf.Clamp01((f.DownCount - 3f) / 2f) * Mathf.Lerp(1f, 0.3f, gaveUp);
                     key[Moves.SpineRot].x += Mathf.Sin(now * 2.2f) * 1.6f;
                     key[Moves.HeadRot] += new Vector3(look * 34f, Mathf.Sin(now * 0.9f) * 9f, 0);
                     key[Moves.HandR].x += Mathf.Sin(now * 0.7f) * 0.03f;
+                }
+                if (tryU > 0f)
+                {   // up it goes, and back down it falls
+                    Moves.Sample(knee ? Moves.KneeRise : Moves.Rise, tryU, effort);
+                    float w = Mathf.Clamp01(tryU / 0.12f);
+                    for (int i = 0; i < Moves.Count; i++) key[i] = Vector3.Lerp(key[i], effort[i], w);
                 }
             }
             float k = rig.HipHeight / 0.97f;

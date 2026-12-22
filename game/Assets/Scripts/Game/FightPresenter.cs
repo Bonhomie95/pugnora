@@ -165,7 +165,7 @@ namespace Pugnora.Game
             var away = fpPos - views[1].HeadPoint; away.y = 0;
             if (!Engine.F[1].Down && away.magnitude < 0.7f) fpPos += away.normalized * Mathf.Min(0.7f - away.magnitude, 0.12f);   // ease off their gloves, but never back behind your own neck, where you would see into it
             fpLook.y = Mathf.Min(fpLook.y, fpPos.y + 0.05f * Vector2.Distance(new Vector2(fpPos.x, fpPos.z), new Vector2(fpLook.x, fpLook.z)));   // ducking, you watch their body: barely any upward tilt, or you stare up under their elbows
-            if (Engine.F[0].Down) { fpPos = views[0].HeadPoint + Vector3.up * 0.1f; fpLook = referee.HeadPoint - Vector3.up * 0.15f; tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // on the canvas, your eyes follow the man counting, wherever the other one has gone
+            if (Engine.F[0].Down) { fpPos = views[0].HeadPoint + Vector3.up * 0.1f; fpLook = referee.HeadPoint - Vector3.up * 0.04f; tpPos += Vector3.up * 0.5f - camDir * 0.5f; }   // on the canvas, your eyes follow the man counting, wherever the other one has gone
             // the count is theirs: come in side-on to whoever is on the canvas and stay with them until they stand
             int down = Engine.F[0].Down ? 0 : Engine.F[1].Down ? 1 : -1;
             bool counting = down >= 0 && (Engine.Phase == Phase.Counting || Engine.Phase == Phase.Over && down == 0);
@@ -175,7 +175,7 @@ namespace Pugnora.Game
                 if (!wasCounting)
                 {   // chosen once, as they fall: side-on to them, from the side you were watching, leaning to mid-ring
                     var from = camPos - focus; from.y = 0; from.Normalize();
-                    var side = views[down].Root.right; if (Vector3.Dot(side, from - focus * 0.6f) < 0) side = -side;
+                    var side = (views[down].LieRight + views[down].Root.right).normalized;   // between how they lie and how they will stand if (Vector3.Dot(side, from - focus * 0.6f) < 0) side = -side;
                     countDir = (side * 0.9f + from * 0.25f - focus * 0.35f).normalized;
                 }
                 tpPos = focus + countDir * 3f + Vector3.up * 1.9f;

@@ -87,6 +87,25 @@ public class MotionStripTests
             }
         }
 
+        // frantic tapping can turn a lost cause into a get-up, and back, in the middle of an effort: the head must never jump
+        foreach (var (flip, to) in new[] { (2.5f, 9.9f), (6.5f, 9.9f), (6.5f, 10.6f) })
+        {
+            Begin(); yield return Run(0.3f); yield return Floor(0);
+            e.F[0].GetUpAt = to > 10f ? 9.9f : 10.5f;
+            var was = View(0, "Head").position; float jump = 0f, since = 0f, when = 0f; bool flipped = false;
+            while (e.Phase == Phase.Counting && e.F[0].Down && e.F[0].DownCount < 9.8f)
+            {
+                if (!flipped && e.F[0].DownCount >= flip) { e.F[0].GetUpAt = to; flipped = true; }
+                yield return null; since += 1f / 30f;
+                var now = View(0, "Head").position;
+                if (since > 1.6f && Vector3.Distance(now, was) > jump) { jump = Vector3.Distance(now, was); when = e.F[0].DownCount; }
+                was = now;
+            }
+            Debug.Log($"TAP odds turned to {to} at {flip}: the head moved {jump:0.000} m in its worst frame, at count {when:0.0}");
+            Assert.IsTrue(flipped, "the odds never turned");
+            Assert.Less(jump, 0.16f, $"the head jumped when the odds turned to {to} at {flip}");
+        }
+
         // your own arms and chest from your own eyes: a woman's kit, at long, mid and the closest range there is,
         // ducking and slipping, and looking down at someone on the canvas
         Begin(women: true); fight.Cam = CamMode.FirstPerson; yield return Run(0.8f);
@@ -113,16 +132,16 @@ public class MotionStripTests
         yield return Floor(1); e.F[1].GetUpAt = 4.5f;
         yield return Strip("fp_down", 16, 0.4f, null, null);
         // your own get-up, mid-ring and trapped in a corner: his face stays in your picture, under the health bars
-        foreach (bool corner in new[] { false, true })
+        foreach (var (corner, punch, body, tag) in new[] { (false, Intent.Cross, false, ""), (true, Intent.Cross, false, "_corner"), (false, Intent.HookRight, false, "_hook"), (true, Intent.HookLeft, false, "_hook_corner"), (false, Intent.Cross, true, "_body") })
         {
             Begin(); fight.Cam = CamMode.FirstPerson; yield return Run(0.8f);
             if (corner) { e.F[1].X = 2.4f; e.F[1].Z = 2.4f; e.F[0].X = 1.7f; e.F[0].Z = 1.7f; }
             else { e.F[0].X = e.F[0].Z = -0.3f; e.F[1].X = e.F[1].Z = 0.3f; }
             yield return Run(1f);
-            yield return Floor(0); e.F[0].GetUpAt = 6f;
+            yield return Floor(0, punch, body); e.F[0].GetUpAt = 6f;
             seen = unseen = 0; Camera.main.aspect = 2.17f;
-            yield return Strip(corner ? "fp_rise_corner" : "fp_rise", 24, 0.4f, t => { if (t >= 0.7f) LookForHim(); }, null);
-            SawHim(corner ? "getting up in a corner" : "getting up");
+            yield return Strip("fp_rise" + tag, 24, 0.4f, t => { if (t >= 0.7f) LookForHim(); }, null);
+            SawHim("getting up" + tag);
         }
         fight.Cam = CamMode.ThirdPerson;
         Debug.Log($"EYES standing in first person the lens got {eyeFar:0.00} m from the head, sideways");
@@ -142,11 +161,12 @@ public class MotionStripTests
 
         // knockdowns through the game's camera, mid-ring and in a corner, yours and theirs, up again and counted out:
         // the one on the canvas stays in the picture and the lens stays inside the ring
-        foreach (var (name, victim, corner, upAt) in new[] { ("down_game", 0, false, 4.5f), ("down_corner", 0, true, 4.5f), ("down_corner_foe", 1, true, 4.5f), ("down_out", 0, false, 20f) })
+        foreach (var (name, victim, corner, upAt, punch, body) in new[] { ("down_game", 0, false, 4.5f, Intent.Cross, false), ("down_corner", 0, true, 4.5f, Intent.Cross, false), ("down_corner_foe", 1, true, 4.5f, Intent.Cross, false), ("down_out", 0, false, 20f, Intent.Cross, false),
+            ("down_hook_game", 0, false, 4.5f, Intent.HookLeft, false), ("down_hook_corner", 1, true, 8f, Intent.HookRight, false), ("down_body_corner", 0, true, 6f, Intent.Cross, true), ("down_body_foe", 1, false, 6f, Intent.Cross, true) })
         {
             Begin(); yield return Run(0.3f);
             if (corner) { e.F[1].X = 2.4f; e.F[1].Z = 2.4f; e.F[0].X = 1.7f; e.F[0].Z = 1.7f; yield return Run(1f); }
-            yield return Floor(victim); e.F[victim].GetUpAt = upAt;
+            yield return Floor(victim, punch, body); e.F[victim].GetUpAt = upAt;
             int off = 0, on = 0; float far = 0;
             Camera.main.aspect = 2.17f;   // the phone's shape, whatever the editor's is
             yield return Strip(name, upAt > 10f ? 24 : 16, 0.5f, t =>
