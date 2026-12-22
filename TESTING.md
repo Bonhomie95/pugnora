@@ -19,7 +19,7 @@
 WASD move, J jab, K cross, H left hook, L right hook, I uppercut (hold Shift for body), Space guard (hold), Q/E dodge, C duck, F clinch, V camera.
 
 ## What to check (tell me what feels wrong)
-- **Voices and sound (turn the volume up):** ring announcer, referee calls and count, coach, punches, crowd, bell. The voices are your phone's own speech voices, with captions. None of the audio has been listened to yet, so say what is missing, late or too loud.
+- **Voices and sound (turn the volume up):** ring announcer, referee calls and count, coach, punches, crowd, bell. The voices are your phone's own speech voices, with captions. Hits should also vibrate. None of the audio or vibration has been heard or felt yet, so say what is missing, late or too strong.
 - **Corner:** do sitting down, the water, ice and cutman, and getting up look right?
 - **Movement:** can you get in, out and around? Does the opponent move enough? Do walking, punching, falling and getting up look human? Does each fall match the punch that caused it?
 - **Referee and clinch:** does he stay out of your way? Do the hold and the break look right, in both camera views?

@@ -32,5 +32,10 @@ public class SoundTests
         bool slow = false;
         for (int i = 0; i < 300 && !slow; i++) slow = watch.Slow(1f / 30f);
         Assert.IsTrue(slow);
+
+        var stall = new FrameWatch();
+        for (int i = 0; i < 240; i++) stall.Slow(1f / 60f);
+        for (int i = 0; i < 75; i++) Assert.IsFalse(stall.Slow(1f / 20f), "a passing stall");
+        for (int i = 0; i < 900; i++) Assert.IsFalse(stall.Slow(1f / 60f));
     }
 }

@@ -36,9 +36,9 @@ namespace Pugnora.Game
 
     public sealed class FrameWatch
     {
-        float grace = 3f, time; int frames;
+        float grace = 3f, time; int frames; bool slowBefore;
 
-        /// True when the last few seconds averaged under 45 frames a second.
+        /// True after two spells running under 45 frames a second: one passing stall must not lower the graphics for good.
         public bool Slow(float dt)
         {
             if (dt > 0.5f) return false;   // back from a pause or a load: not the frame rate
@@ -46,8 +46,9 @@ namespace Pugnora.Game
             time += dt; frames++;
             if (time < 4f) return false;
             bool slow = frames < 45f * time; time = 0; frames = 0;
-            if (slow) grace = 3f;   // let the new level settle before judging it
-            return slow;
+            bool down = slow && slowBefore; slowBefore = slow && !down;
+            if (down) grace = 3f;   // let the new level settle before judging it
+            return down;
         }
     }
 }
