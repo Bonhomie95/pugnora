@@ -157,6 +157,8 @@ namespace Pugnora.Sim
         }
 
         public const float ParryWindow = 0.14f, ParryRearm = 0.35f;
+        /// The doctor stops a fight, at the end of the round, when a fighter carries this many open cuts.
+        public const int MaxCuts = 3;
 
         public void SetGuard(int who, bool up)
         {
@@ -173,8 +175,8 @@ namespace Pugnora.Sim
             if (Phase != Phase.Break || f.CornerUsed) return false;
             f.CornerUsed = true;
             if (c == Corner.Water) f.Stamina = Math.Min(f.Wind, f.Stamina + 30f);
-            else if (c == Corner.Ice) f.Health = Math.Min(100f, f.Health + 8f);
-            else f.Cuts = Math.Max(0, f.Cuts - 1);
+            else if (c == Corner.Ice) { f.Health = Math.Min(100f, f.Health + 8f); f.EyeL *= 0.6f; f.EyeR *= 0.6f; }
+            else if (f.Cuts > 0) f.CutLeft.RemoveAt(f.Cuts - 1);
             return true;
         }
 
@@ -348,8 +350,11 @@ namespace Pugnora.Sim
             else { d.Health -= raw * 0.45f; d.Daze += dazeGain; }
             d.LastHitAt = Time;
             a.Landed++; a.RoundLanded++; a.RoundDamage += raw;
+            bool left = i != Intent.Jab && i != Intent.HookLeft;   // a left hand reaches the right side of the one facing it
+            if (fl.Body) { if (left) d.RibL += raw; else d.RibR += raw; }
+            else if (left) d.EyeL += raw; else d.EyeR += raw;
             Emit(FightEventType.Hit, fl.Who, i, raw, counter, fl.Body);
-            if (!fl.Body && raw > 9f && rng.NextDouble() < 0.06) { d.Cuts++; Emit(FightEventType.Cut, 1 - fl.Who); }
+            if (!fl.Body && raw > 9f && rng.NextDouble() < 0.06) { d.CutLeft.Add(left); Emit(FightEventType.Cut, 1 - fl.Who); }
 
             if (d.Daze >= 100f) { Knockdown(1 - fl.Who); return; }
             if (d.Health <= 0) End(fl.Who, Method.TKO);
@@ -411,7 +416,7 @@ namespace Pugnora.Sim
             ScoreRound();
             Emit(FightEventType.RoundEnd, 0, Intent.None, Round);
             Flights.Clear();
-            if (F[0].Cuts >= 3 || F[1].Cuts >= 3) { End(F[0].Cuts >= 3 ? 1 : 0, Method.TKO); return; }
+            if (F[0].Cuts >= MaxCuts || F[1].Cuts >= MaxCuts) { End(F[0].Cuts >= MaxCuts ? 1 : 0, Method.TKO); Result.OnCuts = true; return; }
             if (Round >= Config.Rounds) { Decide(); return; }
             Phase = Phase.Break; BreakLeft = Config.BreakSeconds;
             F[0].X = F[0].Z = -2.5f; F[1].X = F[1].Z = 2.5f;   // red and blue corners

@@ -52,6 +52,44 @@ public class PoseSheetTests
         return px;
     }
 
+    /// What a long, bad night does to each body: a fresh face beside a marked one, and the ribs.
+    [UnityTest]
+    public IEnumerator DamageSheet()
+    {
+        string dir = System.Environment.GetEnvironmentVariable("PUGNORA_SHOTS");
+        if (string.IsNullOrEmpty(dir)) yield break;
+        Time.captureDeltaTime = 1f / 30f;
+        Bootstrap.BuildArena();
+        if (Camera.main == null) new GameObject("cam").AddComponent<Camera>().tag = "MainCamera";
+        var cam = Camera.main;
+        void Shot(string name, Vector3 from, Vector3 at, float fov)
+        {
+            cam.transform.position = from; cam.transform.LookAt(at); cam.fieldOfView = fov; cam.nearClipPlane = 0.05f;
+            var rt = new RenderTexture(480, 480, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 }; cam.targetTexture = rt; cam.Render(); RenderTexture.active = rt;
+            var t = new Texture2D(480, 480, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 480, 480), 0, 0); t.Apply();
+            File.WriteAllBytes(Path.Combine(dir, $"damage_{name}.png"), t.EncodeToPNG()); cam.targetTexture = null; RenderTexture.active = null;
+        }
+        foreach (var female in new[] { false, true })
+            foreach (var (tag, skin) in new[] { ("C", 0), ("A", 2), ("S", 5) })
+            {
+                var e = new FightEngine(new Fighter { Name = "A", Stats = FighterStats.Uniform(60) }, new Fighter { Name = "B", Stats = FighterStats.Uniform(60) }, new FightConfig { Rounds = 3, Seed = 1, RoundSeconds = 0.5f });
+                while (e.Phase != Phase.Break) e.Update(0.02f);   // arms down, face clear
+                var a = new FighterView("a", new Look { Female = female, Skin = skin, Hair = female ? 7 : 3 }, true);
+                var b = new FighterView("b", new Look { Female = female }, false);
+                string body = (female ? "F" : "M") + tag;
+                for (int hurt = 0; hurt < 2; hurt++)
+                {
+                    if (hurt == 1) { var f = e.F[0]; f.EyeL = 70; f.EyeR = 32; f.RibL = 60; f.RibR = 35; f.CutLeft.AddRange(new[] { true, false, true }); }
+                    for (int i = 0; i < 20; i++) { a.Tick(e, 0, b, Vector3.zero, Vector3.back); yield return null; }
+                    var look = a.HeadPoint - Vector3.up * 0.05f;
+                    Shot(body + (hurt == 1 ? "_hurt" : "_fresh"), look + a.Root.forward * 0.8f + Vector3.up * 0.04f, look, 21f);
+                }
+                Shot(body + "_ribs", a.ChestPoint + a.Root.forward * 1.5f, a.ChestPoint - Vector3.up * 0.12f, 30f);
+                a.Dispose(); b.Dispose();
+            }
+        Time.captureDeltaTime = 0;
+    }
+
     [UnityTest]
     public IEnumerator PoseSheet()
     {

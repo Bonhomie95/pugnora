@@ -57,6 +57,7 @@ namespace Pugnora.Sim
         public Method Method;
         public int Round;
         public float RoundTime;
+        public bool OnCuts;             // the doctor stopped it
         public List<int[]> Cards = new List<int[]>(); // per judge: {total0, total1}
         public override string ToString() =>
             Winner < 0 ? "Draw" : $"{Method} round {Round}";
@@ -73,7 +74,11 @@ namespace Pugnora.Sim
         public bool GuardInput;
         public float SlipUntil, RecoverUntil, StepReadyAt, CounterUntil, ClinchUntil, LastHitAt = -99;
         public int SlipSide;
-        public int Cuts, KnockdownsFight, KnockdownsRound, Thrown, Landed;
+        public int KnockdownsFight, KnockdownsRound, Thrown, Landed;
+        // what the punches leave behind for the eye, by the fighter's own left and right: puffing round each eye, reddened ribs, open cuts
+        public float EyeL, EyeR, RibL, RibR;
+        public readonly List<bool> CutLeft = new List<bool>();   // one per open cut, in the order they opened: true = on the left
+        public int Cuts => CutLeft.Count;
         public int RoundLanded, RoundThrown; public float RoundDamage;
         public bool Down; public float DownCount, GetUpAt;
         public bool Rising; public float UpAt;   // getting to their feet, and the count at which they are on them

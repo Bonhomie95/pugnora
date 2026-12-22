@@ -259,4 +259,30 @@ public class MechanicTests
         var e = New(new FightConfig { Seed = 5, RoundSeconds = 1f }); Run(e, 1.1f); e.F[0].Health = 50;
         Assert.IsTrue(e.CornerWork(0, Corner.Ice)); Assert.IsFalse(e.CornerWork(0, Corner.Ice)); Assert.Greater(e.F[0].Health, 50f);
     }
+
+    [Test] public void PunchesMarkTheSideTheyLandOn()
+    {
+        var e = New(); e.F[1].Stats.Defense = 0; e.F[0].Stats.Technique = 100;
+        void Throw(Intent i) { e.Distance = 0.3f; e.Act(0, i); Run(e, 0.9f); e.F[1].Health = 100; e.F[1].Daze = 0; e.F[0].Stamina = 100; }
+        for (int n = 0; n < 20 && e.F[1].EyeR == 0; n++) Throw(Intent.Jab);
+        Assert.Greater(e.F[1].EyeR, 0f, "a left hand marks their right eye"); Assert.AreEqual(0f, e.F[1].EyeL);
+        for (int n = 0; n < 20 && e.F[1].EyeL == 0; n++) Throw(Intent.Cross);
+        Assert.Greater(e.F[1].EyeL, 0f, "and a right hand their left");
+    }
+
+    [Test] public void CornerTakesDownSwellingAndClosesTheLatestCut()
+    {
+        var e = New(new FightConfig { Seed = 5, Rounds = 3, RoundSeconds = 1f }); Run(e, 1.1f);
+        e.F[0].EyeL = 40; e.F[1].CutLeft.Add(true); e.F[1].CutLeft.Add(false);
+        e.CornerWork(0, Corner.Ice); Assert.Less(e.F[0].EyeL, 30f);
+        e.CornerWork(1, Corner.Cutman); Assert.AreEqual(1, e.F[1].Cuts); Assert.IsTrue(e.F[1].CutLeft[0]);
+    }
+
+    [Test] public void TooManyCutsStopTheFightAtTheBell()
+    {
+        var e = New(new FightConfig { Seed = 5, Rounds = 3, RoundSeconds = 1f });
+        for (int i = 0; i < FightEngine.MaxCuts; i++) e.F[1].CutLeft.Add(true);
+        Run(e, 1.1f);
+        Assert.AreEqual(Phase.Over, e.Phase); Assert.IsTrue(e.Result.OnCuts); Assert.AreEqual(0, e.Result.Winner);
+    }
 }

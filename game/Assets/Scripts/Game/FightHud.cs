@@ -118,6 +118,10 @@ namespace Pugnora.Game
                 if (f.Daze > 5) Ui.SlantBar(new Rect(right ? x + len * 0.6f : x, 72, len * 0.4f, 7), f.Daze / 100f, 0, new Color(0.92f, 0.65f, 1f), new Color(0.55f, 0.2f, 0.92f), right);
                 Ui.Text(new Rect(x + 4, 82, len - 8, 24), f.Name, 18, anchor: right ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft, bold: true, shadow: true);
                 for (int k = 0; k < f.KnockdownsFight && k < 6; k++) Ui.Disc(new Vector2(right ? x + 14 + k * 20 : x + len - 14 - k * 20, 94), 6, Ui.Red);
+                if (f.Cuts == 0) continue;
+                float clear = 8 + Mathf.Min(f.KnockdownsFight, 6) * 20;
+                var tag = new Rect(right ? x + clear : x + len - clear - 70, 83, 70, 22);
+                Ui.Card(tag, new Color(0.5f, 0.02f, 0.04f, 0.92f)); Ui.Text(tag, f.Cuts == 1 ? "CUT" : "CUTS " + f.Cuts, 13, bold: true);
             }
             var plate = new Rect(W / 2 - 74, 8, 148, 76); Ui.Card(plate);
             Ui.Text(new Rect(plate.x, plate.y + 6, plate.width, 20), "ROUND " + e.Round + "/" + e.Config.Rounds, 14, Ui.Dim, bold: true);
@@ -218,6 +222,7 @@ namespace Pugnora.Game
             var panel = new Rect(W / 2 - 350, 190, 700, 290); Ui.Card(panel);
             Ui.Text(new Rect(panel.x, panel.y + 12, panel.width, 40), "YOUR CORNER", 30, Ui.Gold, bold: true);
             Ui.Text(new Rect(panel.x, panel.y + 52, panel.width, 28), "Next round in " + Mathf.CeilToInt(e.BreakLeft), 18, Ui.Dim);
+            if (e.F[0].Cuts >= FightEngine.MaxCuts - 1) Ui.Text(new Rect(panel.x, panel.y + 76, panel.width, 22), "One more cut and the doctor stops the fight.", 15, Ui.Red, bold: true);
             if (e.F[0].CornerUsed) { Ui.Text(new Rect(panel.x, panel.y + 130, panel.width, 60), "Done. Breathe.", 24, bold: true); return; }
             float y = panel.y + 100;
             if (Ui.Button(new Rect(panel.x + 24, y, 206, 150), "WATER\n\n+ stamina", 24)) e.CornerWork(0, Corner.Water);
@@ -232,7 +237,7 @@ namespace Pugnora.Game
             var e = fp.Engine; var r = e.Result; var a = e.F[0]; var b = e.F[1];
             Ui.Backdrop(new Color(0.015f, 0.02f, 0.045f, 0.88f));
             Ui.Text(new Rect(0, 26, W, 96), r.Winner < 0 ? "DRAW" : r.Winner == 0 ? "YOU WIN" : "YOU LOSE", 76, r.Winner == 0 ? Ui.Gold : Color.white, bold: true, shadow: true);
-            Ui.Text(new Rect(0, 122, W, 32), MethodNames[(int)r.Method] + (r.Method <= Method.TKO ? "  •  ROUND " + r.Round : ""), 24, Ui.Dim, bold: true);
+            Ui.Text(new Rect(0, 122, W, 32), MethodNames[(int)r.Method] + (r.OnCuts ? "  •  CUTS" : "") + (r.Method <= Method.TKO ? "  •  ROUND " + r.Round : ""), 24, Ui.Dim, bold: true);
 
             float side = Mathf.Min(420, W / 2 - 120);
             for (int i = 0; i < 2; i++)

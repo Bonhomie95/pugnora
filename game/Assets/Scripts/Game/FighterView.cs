@@ -124,6 +124,7 @@ namespace Pugnora.Game
             }
             if (mode != Mode.Win && blend < 1f) { blend = Mathf.Min(1f, blend + dt * blendRate); rig.BlendFromCapture(blend); }
             rig.Tint(Color.white, flash * 3f);
+            rig.ShowDamage(f, Mathf.Lerp(0.55f, 1f, (e.Round - 1 + e.RoundTime / e.Config.RoundSeconds) / 3f));   // the sheen builds over the rounds
             if (swing.on && !IsPlayer && swing.t < swing.windup) rig.TintGlove(Hand(swing.intent), new Color(1f, 0.15f, 0.05f), 0.3f + 1.2f * swing.t / swing.windup);   // the tell
         }
 

@@ -66,6 +66,8 @@ namespace Pugnora.Game
         Quaternion[] modelRest; Vector3 rootRest, hipsRest;
         public readonly Vector3[] GloveCentre = new Vector3[2];   // glove middle in glove-joint space: 0 left, 1 right
         readonly Renderer[][] gloveRends = new Renderer[2][];
+        readonly List<Material> skins = new List<Material>();   // the bare skin, which is what a fight marks
+        Marks marks;
 
         public BoxerRig(Look look, string name, string body = null)   // body: a named one, else by skin tone
         {
@@ -106,6 +108,7 @@ namespace Pugnora.Game
                 if (human != null && r.name == "Hair_Buzz") { m.SetColor("_Skin", Palette.Flesh[look.Skin % Palette.Flesh.Length]); m.SetFloat("_Through", 0.4f); }
                 if (human != null && src == "Eyes") m.mainTexture = Resources.Load<Texture2D>("Humans/eyes" + look.Eyes % Palette.Eyes.Length);
                 r.sharedMaterial = m; rends.Add(r);
+                if (human != null && src == "Skin") skins.Add(m);
             }
             var headJoint = joints["Head"]; headJoint.localScale = Look.Faces[look.Face % Look.Faces.Length];
             snapRot = new Quaternion[jointNames.Length]; snapLoc = new Vector3[2];
@@ -199,6 +202,20 @@ namespace Pugnora.Game
             mid.rotation = Quaternion.LookRotation(s + dir * d - mid.position, bend) * Quaternion.Inverse(Quaternion.LookRotation(mr * endLocal, restBend)) * mr;
         }
 
+        /// What the fight has done to them so far, and how much they are sweating.
+        public void ShowDamage(Pugnora.Sim.Fighter f, float sweat)
+        {
+            float ribL = Mathf.Clamp01((f.RibL - 8f) / 45f), ribR = Mathf.Clamp01((f.RibR - 8f) / 45f);
+            if (marks == null && skins.Count > 0 && (f.EyeL + f.EyeR > 0f || f.Cuts > 0)) { marks = new Marks(); foreach (var m in skins) marks.Wear(m); }
+            marks?.Show(f.EyeL, f.EyeR, f.CutLeft);
+            foreach (var m in skins)
+            {
+                m.SetFloat("_Sweat", sweat);
+                m.SetVector("_WeltL", new Vector4(0.455f, 0.61f, 0.048f, ribL));   // the lower ribs in the skin texture, their left and right
+                m.SetVector("_WeltR", new Vector4(0.306f, 0.61f, 0.048f, ribR));
+            }
+        }
+
         public void TintGlove(int side, Color c, float amt)
         {
             foreach (var r in gloveRends[side]) { var m = r.sharedMaterial; if (m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", c * amt); } }
@@ -232,6 +249,7 @@ namespace Pugnora.Game
         public void Dispose()
         {
             foreach (var r in rends) if (r != null) Object.Destroy(r.sharedMaterial);
+            marks?.Dispose();
             if (Holder != null) { Holder.SetActive(false); Object.Destroy(Holder); }
         }
 
