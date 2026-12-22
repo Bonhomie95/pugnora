@@ -59,20 +59,20 @@ Every scheme: the left thumb is a move stick (screen directions); bottom right a
 - Lawyer review of fighter and belt names before launch.
 - Pick final art style (stylized realistic recommended for mobile performance).
 
-## Status (2026-12-14)
+## Status (2026-12-21)
 
-Playable end to end. Movement, tap-to-punch, guard/dodge, fighter select with portraits, both cameras, the corner and career fights were checked on the iOS Simulator. 45 EditMode and 6 PlayMode tests pass. Frame rate on real phones is unmeasured.
+Playable end to end. Menus, fights, announcements, the corner and decisions were checked on the iOS Simulator and an Android emulator (60 fps there). 55 EditMode and 10 PlayMode tests pass. Audio has not been listened to, and nothing has run on a physical phone.
 - `Sim`: deterministic fight engine (windups, guard/parry, slips, head/body, stamina and wind, daze, knockdowns with a get-up count, clinching, corner, cuts, 3 judges), punch and foot speed from the Speed stat, tiredness and daze, skill-driven AI, adaptive difficulty.
 - `Controls` + `Game/PlayerInput`: Swipe (default), Buttons, Tactical, keyboard.
 - `Career`: `CareerGame` holds all rules (amateur, tournament, pro, title, defence, sparring, training, injuries, aging, purses, managers, sponsors, level-gated shop, gems, weight moves, retirement to heir/coach), `World` (18 divisions, 3 fictional bodies), full-world save.
-- `Game`: skinned human boxers and a referee, planted footwork and posed punches, falls and get-ups, two cameras, soft ring shadows, IMGUI theme, procedural audio. The scene is built from code, so engine-code stripping must stay off and materials come from `Resources/` (`Base`, `Fade`, `Cutout`); a shader feature no material asset uses is stripped from builds.
+- `Game`: skinned human boxers and a referee, planted footwork and posed punches, falls and get-ups, two cameras, soft ring shadows, IMGUI theme, procedural audio. Announcer, referee and coach speak with the phone's text-to-speech (captioned); corner coaches with stool, water, ice and swab; damage and sweat on the fighters; vibration; graphics levels with automatic step-down. The scene is built from code, so engine-code stripping must stay off and materials come from `Resources/` (`Base`, `Fade`, `Cutout`); a shader feature no material asset uses is stripped from builds.
 
-Not built: real-money gem packs, AdMob rewarded ads, server wallet/receipt validation, online play, recorded audio, motion capture.
+Not built: real-money gem packs, AdMob rewarded ads, server wallet/receipt validation, online play, recorded audio, motion capture. Gems and ads need store products, an AdMob account and the receipt server before any code can be tested.
 
 ## Art pipeline (how the people are made)
 
-`tools/blender/human_boxer.py` (run headless: `Blender -b --factory-startup -P tools/blender/human_boxer.py`, needs the MPFB add-on and its CC0 asset pack) builds six boxer bodies (men and women, three ethnicities) and the referee from MakeHuman, skinned to the game's 16 joints, with our own gloves, trunks, boots, referee kit, hair caps and beards, plus MakeHuman's eyebrows, eyelashes and short, long and ponytail hair. It writes `game/Assets/Resources/Humans/`. `ONLY=REF` or `ONLY=MA,FC` rebuilds a few; `-- <dir>` renders previews.
+`tools/blender/human_boxer.py` (run headless: `Blender -b --factory-startup -P tools/blender/human_boxer.py`, needs the MPFB add-on and its CC0 asset pack) builds six boxer bodies (men and women, three ethnicities) and the referee from MakeHuman, skinned to the game's 16 joints, with our own gloves, trunks, boots, referee kit, hair caps and beards, plus MakeHuman's eyebrows, eyelashes and short, long and ponytail hair. It writes `game/Assets/Resources/Humans/`. The corner coaches reuse the referee body in team colours. `ONLY=REF` or `ONLY=MA,FC` rebuilds a few; `-- <dir>` renders previews.
 
 Motion is posed at runtime, not played from clips: `Game/Gait.cs` keeps feet planted and steps them, `Game/Moves.cs` holds the key poses, `Game/FighterView.cs` and `Game/Referee.cs` drive the joints. `boxer_anim.py`/`BoxerClips.json` are still used for the victory clip only.
 
-Next: store monetisation (IAP, rewarded ads, receipt server), a performance pass on real phones, recorded sound, textured hair for the remaining styles (buzz, fade, afro, mohawk, braids, bun).
+Next: store monetisation (IAP, rewarded ads, receipt server), a performance pass on real phones, recorded sound and voices, textured hair for the remaining styles (buzz, fade, afro, mohawk, braids, bun).

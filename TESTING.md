@@ -11,14 +11,17 @@
 - **Punch:** tap the opponent where you want to hit (head or body). Swipe sideways = hook, up = uppercut, down = duck.
 - **Defend:** hold GUARD, or tap DODGE / DUCK. A ring closing on the red glove means a punch is coming and says what to do.
 - **Clinch:** chest to chest, a CLINCH button appears. Holding on clears your head until the referee pulls you apart. You can do it again after 10 seconds.
+- **Between rounds:** your corner has WATER (+ stamina), ICE (+ health), CUTMAN (closes a cut) and SKIP. Your coach tells you what to fix.
 - **Knockdowns:** tap fast to get up. The referee counts; in third person the camera stays on whoever is down until they stand, and in first person you watch your own count from the canvas, with your eyes on the referee.
-- Pause and camera buttons are top right. Settings has two other control schemes and punch warnings on/off. Tactical holds your guard up for you, so it is much easier than Swipe.
+- Pause and camera buttons are top right. Settings has two other control schemes, punch warnings, vibration, volume and graphics (Auto, High, Medium, Low). Tactical holds your guard up for you, so it is much easier than Swipe.
 
 ## Desktop keys
 WASD move, J jab, K cross, H left hook, L right hook, I uppercut (hold Shift for body), Space guard (hold), Q/E dodge, C duck, F clinch, V camera.
 
 ## What to check (tell me what feels wrong)
-- **Movement:** can you get in, out and around? Does the opponent move enough? Do walking, punching, falling and getting up look human?
+- **Voices and sound (turn the volume up):** ring announcer, referee calls and count, coach, punches, crowd, bell. The voices are your phone's own speech voices, with captions. None of the audio has been listened to yet, so say what is missing, late or too loud.
+- **Corner:** do sitting down, the water, ice and cutman, and getting up look right?
+- **Movement:** can you get in, out and around? Does the opponent move enough? Do walking, punching, falling and getting up look human? Does each fall match the punch that caused it?
 - **Referee and clinch:** does he stay out of your way? Do the hold and the break look right, in both camera views?
 - **Speed:** pick a fast and a slow fighter in Exhibition. Can you feel the difference, and tire and see the hands slow?
 - **Punching:** do punches land where you tapped? Any that should have landed say OUT OF RANGE?
@@ -26,10 +29,10 @@ WASD move, J jab, K cross, H left hook, L right hook, I uppercut (hold Shift for
 - **Screens:** fighter select (faces, ratings, stats), bars, buttons.
 - **Adaptive opponent:** lose a few and win a few in Exhibition; does the level follow you?
 - **Career:** create a fighter (men and women), camp, amateur bouts, turn pro, climb to a title shot, shop (level locks), rankings, manager, move weight class, retire (from 28) to an heir or coach. Close and reopen: it autosaves.
-- **Performance:** frame rate, heat and sound on a real phone (not yet tried on any physical phone).
+- **Performance:** smoothness and heat on a real phone (not yet tried on any physical phone; the Android emulator holds 60 fps). Auto graphics steps down if a phone stays under 45 fps.
 
 ## Not in this build yet
-Real-money gem packs and rewarded ads (need store products, an AdMob account and a receipt-checking server); online play; recorded sound and motion-captured animation.
+Real-money gem packs and rewarded ads (need store products, an AdMob account and a receipt-checking server); online play; recorded sound and voices; motion-captured animation.
 
 ## Automated checks (run headless)
 ```
