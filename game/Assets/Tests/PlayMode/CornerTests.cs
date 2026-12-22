@@ -38,7 +38,8 @@ public class CornerTests
         yield return Frames(70);   // past the cut, sat down, the first sip on its way up
         Assert.IsNotNull(Made("Stool0")); Assert.IsNotNull(Made("Bottle0"), "water is what you get if you do not ask");
         Assert.Less(Hips(), 0.7f, "they are standing"); Look("water");
-        yield return Frames(25); Look("water, lowered");
+        yield return Frames(45); Look("water, lowered");
+        Assert.Greater(Made("Bottle0").transform.up.y, 0.9f, "between sips the bottle comes down, cap up");
 
         fight.Choose(Corner.Ice);
         yield return Frames(20);

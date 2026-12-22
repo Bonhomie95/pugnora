@@ -127,8 +127,8 @@ namespace Pugnora.Game
                 float cycle = s.t % 2.6f, up = Mathf.SmoothStep(0, 1, cycle / 0.5f) * Mathf.SmoothStep(0, 1, (1.9f - cycle) / 0.4f);
                 view.Drink = up;
                 var axis = (Vector3.up * 0.55f - face).normalized;   // from the lips back towards the coach, bottom raised
-                var neck = Vector3.Lerp(chest + Vector3.up * 0.1f, view.Mouth + axis * 0.02f, up);
-                var lie = Vector3.Lerp(Vector3.down, -axis, up).normalized;
+                var neck = Vector3.Lerp(chest - Vector3.up * 0.06f, view.Mouth + axis * 0.02f, up);   // held low and upright between sips
+                var lie = Vector3.Lerp(Vector3.up, -axis, up).normalized;
                 held = s.bottle; held.transform.SetPositionAndRotation(neck - lie * 0.115f, Quaternion.FromToRotation(Vector3.up, lie));
                 work = neck - lie * 0.16f - Vector3.up * 0.03f;
             }
