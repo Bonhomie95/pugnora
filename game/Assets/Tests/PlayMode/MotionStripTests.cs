@@ -64,6 +64,29 @@ public class MotionStripTests
             Report("knockdown " + victim);
         }
 
+        // the other ways down: a shot to the body puts them on a knee, a hook spins them as they go
+        foreach (var (name, punch, body) in new[] { ("down_body", Intent.Cross, true), ("down_hook", Intent.HookRight, false) })
+        {
+            Begin(); yield return Run(0.3f);
+            yield return Floor(0, punch, body);
+            var stood = GameObject.Find("Player").transform.rotation;
+            e.F[0].GetUpAt = body ? 6.5f : 8.8f; var across = Across();   // the late riser tries once and fails first
+            float low = 9f, turned = 0f, tried = 0f, after = 9f;
+            yield return Strip(name, 24, 0.3f, t =>
+            {
+                float c = e.F[0].DownCount, up = View(0, "Head").position.y;
+                if (c > 2.3f && c < 3.2f) tried = Mathf.Max(tried, up); if (c > 3.7f && c < 4.3f) after = Mathf.Min(after, up);
+                if (t < 1f || t > 2f) return;
+                low = Mathf.Min(low, View(0, "Head").position.y); turned = Mathf.Max(turned, Quaternion.Angle(stood, GameObject.Find("Player").transform.rotation));
+            }, () => Close(0, across));
+            if (body) Assert.Greater(low, 0.55f, "a body shot should leave them on a knee, not flat");
+            else
+            {
+                Assert.Less(low, 0.45f, "a hook should put them down"); Assert.Greater(turned, 40f, "a hook should spin them as they fall");
+                Assert.Greater(tried, after + 0.15f, $"a slow riser should try, and fall back ({tried:0.00} then {after:0.00} m)");
+            }
+        }
+
         // your own arms and chest from your own eyes: a woman's kit, at long, mid and the closest range there is,
         // ducking and slipping, and looking down at someone on the canvas
         Begin(women: true); fight.Cam = CamMode.FirstPerson; yield return Run(0.8f);
@@ -186,12 +209,12 @@ public class MotionStripTests
         fight.Scripted = true; e = fight.Engine; lastFoot.Clear();
     }
 
-    IEnumerator Floor(int victim)
+    IEnumerator Floor(int victim, Intent punch = Intent.Cross, bool body = false)
     {
         e.Distance = 0.5f; yield return Run(0.6f);
         for (int tries = 0; tries < 40 && e.Phase == Phase.Fighting; tries++)
         {
-            e.F[victim].Daze = 99.9f; e.F[1 - victim].Stamina = 100; e.Distance = 0.45f; e.Act(1 - victim, Intent.Cross);
+            e.F[victim].Daze = 99.9f; e.F[1 - victim].Stamina = 100; e.Distance = 0.45f; e.Act(1 - victim, punch, 1f, body);
             yield return Run(0.7f);
         }
         Assert.AreEqual(Phase.Counting, e.Phase, "no knockdown");

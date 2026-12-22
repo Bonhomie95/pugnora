@@ -226,8 +226,8 @@ namespace Pugnora.Game
         // ---- posing by body part, in the holder's space: side 0 is the left ----
         static readonly string[] Thigh = { "ThighL", "ThighR" }, Shin = { "ShinL", "ShinR" }, Foot = { "FootL", "FootR" }, Upper = { "UpperArmL", "UpperArmR" }, Fore = { "ForearmL", "ForearmR" }, Glove = { "GloveL", "GloveR" };
 
-        /// Turn a joint from its standing position: pitch leans forward, turn faces right, roll tips left.
-        public void Turn(string joint, float pitch, float turn, float roll) => Joint(joint).rotation = Holder.transform.rotation * Quaternion.Euler(pitch, turn, roll) * ModelRest(joint);
+        /// Turn a joint from its standing position: pitch leans forward, turn faces right, roll tips left; twist turns it about its own length.
+        public void Turn(string joint, float pitch, float turn, float roll, float twist = 0f) => Joint(joint).rotation = Holder.transform.rotation * Quaternion.Euler(pitch, turn, roll) * Quaternion.Euler(0, twist, 0) * ModelRest(joint);
 
         /// Put an ankle on a world point, knee towards pole (holder space).
         public void Leg(int s, Vector3 ankle, Vector3 pole)

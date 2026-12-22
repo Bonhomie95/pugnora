@@ -65,7 +65,7 @@ namespace Pugnora.Game
             {   // beside the fallen boxer's chest, looking them in the eye
                 focus = Flat(fallen.ChestPoint); look = Flat(fallen.HeadPoint); close = true;
                 var aside = Vector3.Dot(fallen.Root.right, Flat(lens - focus)) > 0 ? -fallen.Root.right : fallen.Root.right;   // off the sightline
-                var front = focus + fallen.Root.forward * 0.95f + aside * 0.45f;
+                var front = focus + fallen.Root.forward * 0.95f + aside * (fallen.Waiting ? 0.2f : 0.45f);   // square to them once they are up, to look at them
                 want = e.F[down].Rising && Outside(front) <= 0 ? front   // as they climb, he steps round in front to look them over, ropes allowing
                     : focus + Pick(focus, fallen.Root.right, 0.95f, lens) * 0.95f + fallen.Root.forward * 0.45f;   // a step toward the feet, so he can be seen from the canvas
             }
@@ -90,6 +90,7 @@ namespace Pugnora.Game
                 float angle = Mathf.MoveTowardsAngle(Mathf.Atan2(now.z, now.x) * Mathf.Rad2Deg, Mathf.Atan2(to.z, to.x) * Mathf.Rad2Deg, step / Mathf.Max(0.8f, r) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
                 var p = focus + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * Mathf.MoveTowards(r, to.magnitude, step);
                 if (fallen == null) p = KeepClear(KeepClear(p, pa, room), pb, room);
+                if (fallen != null) p = KeepClear(p, Flat(fallen.HeadPoint), fallen.Waiting ? 0.95f : 1.15f);   // gives way to someone coming up off the canvas, and stays where they can see him
                 Root.position = Vector3.MoveTowards(Root.position, Inside(p), Speed * 1.4f * dt);
             }
             var face = Flat(look - Root.position);
@@ -135,6 +136,11 @@ namespace Pugnora.Game
                     float p = e.F[down].DownCount % 1f, high = p < 0.8f ? Mathf.SmoothStep(0, 1, p / 0.8f) : 1f - (p - 0.8f) / 0.2f;
                     hand = chest + Vector3.Lerp(fwd * 0.55f + right * 0.1f - up * 0.2f, fwd * 0.2f + right * 0.55f + up * 0.45f, high);
                     pole = new Vector3(0.7f, -0.5f, 0);
+                }
+                if (fallen != null && !stopped && s == 0 && fallen.Waiting)
+                {   // the other hand takes a glove to see they can still hold it up
+                    var glove = fallen.Fist(Vector3.Dot(fallen.Fist(0) - fallen.Fist(1), right) < 0 ? 0 : 1);
+                    hand = glove - (glove - chest).normalized * 0.09f; pole = new Vector3(-0.7f, -0.6f, 0);
                 }
                 if (reach > 0)
                 {   // hands in between, on each boxer's shoulder

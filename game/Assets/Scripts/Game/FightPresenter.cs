@@ -145,6 +145,7 @@ namespace Pugnora.Game
             {
                 var (fx, fz) = Engine.Facing(i);
                 views[i].Tick(Engine, i, views[1 - i], Pos(Engine.F[i]), new Vector3(fx, 0, fz));
+                if (views[i].TakeImpact()) { shake = Mathf.Max(shake, 0.16f); Sfx.Play("thud", 0.8f, 0.45f); }   // the canvas takes the fall
             }
             if (cam == null) { referee.Tick(Engine, views[0], views[1], new Vector3(3f, 2f, -3f), Time.deltaTime); return; }
             shake = Mathf.MoveTowards(shake, 0, Time.unscaledDeltaTime * 0.8f);
@@ -187,9 +188,9 @@ namespace Pugnora.Game
             pos += jolt * (1f - camBlend); look += jolt * camBlend;   // at your own eyes it is your sight that jars: the lens stays in your head
             if (!camInit) { camPos = pos; camLook = look; camInit = true; }
             float k = Mathf.Lerp(counting ? 3.5f : 10f, 30f, camBlend);   // an easy swing in for a knockdown
-            bool rising = Engine.F[0].Rising && camBlend >= 1f; var gaze = camLook - camPos;
+            bool floored = Engine.F[0].Down && camBlend >= 1f; var gaze = camLook - camPos;
             camPos = camBlend >= 1f ? pos : Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k);
-            camLook = rising ? camPos + Vector3.Slerp(gaze, look - camPos, Time.unscaledDeltaTime * 6f)   // the gaze rides up with your head, or it lags behind and tips over him
+            camLook = floored ? camPos + Vector3.Slerp(gaze, look - camPos, Time.unscaledDeltaTime * 10f)   // the gaze rides with your head, or it lags behind and loses him
                 : Vector3.Lerp(camLook, look, Time.unscaledDeltaTime * (Engine.F[0].Down ? Mathf.Min(k, 6f) : k));
             cam.transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(camLook - camPos, Vector3.up));   // aimed from where the lens is, so a swing keeps its subject
             referee.Tick(Engine, views[0], views[1], camPos, Time.deltaTime);   // after the lens has moved: he must know which side not to stand on
