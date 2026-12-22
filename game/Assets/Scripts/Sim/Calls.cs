@@ -69,7 +69,8 @@ namespace Pugnora.Sim
                     lines.Add(r.OnCuts ? "The doctor has stopped the fight on cuts" + in_ + "." : "The referee stops the contest" + in_ + ".");
                     lines.Add("The winner by technical knockout, " + winner + "!"); break;
                 default:
-                    if (r.Cards.Count > 0) lines.Add("We go to the scorecards. " + string.Join(". ", r.Cards.Select(c => c[0] == c[1] ? c[0] + " all" : System.Math.Max(c[0], c[1]) + " to " + System.Math.Min(c[0], c[1]) + ", " + names[c[0] > c[1] ? 0 : 1])) + ".");
+                    var read = r.Cards.Select(c => c[0] == c[1] ? c[0] + " all" : System.Math.Max(c[0], c[1]) + " to " + System.Math.Min(c[0], c[1]) + ", " + names[c[0] > c[1] ? 0 : 1]).ToList();
+                    if (read.Count > 0) lines.Add("We go to the scorecards. " + (read.Count == 3 && read.Distinct().Count() == 1 ? "All three judges score it " + read[0] : string.Join(". ", read)) + ".");
                     lines.Add(winner == null ? "This contest is a draw!" : "The winner by " + (r.Method == Method.SD ? "split" : r.Method == Method.MD ? "majority" : "unanimous") + " decision, " + winner + "!");
                     break;
             }

@@ -20,6 +20,8 @@ public class CallsTests
         string draw = Said(new FightResult { Method = Method.Draw, Round = 4, Cards = cards });
         StringAssert.EndsWith("draw!", draw); StringAssert.DoesNotContain("winner", draw);
         StringAssert.Contains("58 to 56, Kai Mercer. 57 all. 59 to 55, Dayo Ferran.", draw);
+        var swept = new System.Collections.Generic.List<int[]> { new[] { 25, 30 }, new[] { 25, 30 }, new[] { 25, 30 } };
+        StringAssert.Contains("All three judges score it 30 to 25, Dayo Ferran.", Said(new FightResult { Winner = 1, Method = Method.UD, Round = 3, Cards = swept }));
         StringAssert.Contains("doctor", Said(new FightResult { Winner = 1, Method = Method.TKO, OnCuts = true, Round = 2 }));
     }
 

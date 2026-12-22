@@ -21,7 +21,9 @@ namespace Pugnora.Game
             if (Application.isEditor) return;   // the editor's window is not a phone's screen
             if (shortSide == 0) { longSide = Mathf.Max(Screen.width, Screen.height); shortSide = Mathf.Min(Screen.width, Screen.height); }
             float s = Mathf.Min(1f, (tier == 0 ? 1080f : tier == 1 ? 900f : 720f) / shortSide);   // a 1280-line phone does not need them all
-            Screen.SetResolution(Mathf.RoundToInt(longSide * s), Mathf.RoundToInt(shortSide * s), FullScreenMode.FullScreenWindow);
+            int w = Mathf.RoundToInt(longSide * s), h = Mathf.RoundToInt(shortSide * s);
+            Screen.SetResolution(w, h, FullScreenMode.FullScreenWindow);
+            Debug.Log($"GFX level {tier} ({(Choice == 0 ? "auto" : "chosen")}): {w}x{h} of {longSide}x{shortSide}");
         }
 
         /// The frame watch saw a slow spell. ponytail: only ever steps down; picking a level in Settings starts over.
