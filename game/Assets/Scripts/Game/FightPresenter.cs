@@ -98,11 +98,15 @@ namespace Pugnora.Game
         /// World point of a fighter's glove, for the incoming-punch ring.
         public Vector3 GloveWorld(int who, Intent i) => views[who].GlovePoint(i);
 
+        readonly FrameWatch frames = new FrameWatch();
+
         void Update()
         {
+            Sfx.Tick(Time.unscaledDeltaTime);
             if (!Active || Engine == null) return;
             if (Paused != wasPaused) { wasPaused = Paused; if (Paused) Voice.Stop(); }
             if (Paused) return;
+            if (!Application.isEditor && frames.Slow(Time.unscaledDeltaTime)) Quality.StepDown();
             if (UnityEngine.Input.GetKeyDown(KeyCode.V)) Cam = Cam == CamMode.ThirdPerson ? CamMode.FirstPerson : CamMode.ThirdPerson;
             Time.timeScale = Time.unscaledTime < hitstopUntil ? 0.05f : Time.unscaledTime < slowUntil ? 0.35f : 1f;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
@@ -155,29 +159,29 @@ namespace Pugnora.Game
                             var thrown = e.Intent == Intent.Uppercut ? Vector3.up * 1.2f : e.Intent == Intent.HookLeft ? Vector3.Cross(Vector3.up, dir) : e.Intent == Intent.HookRight ? Vector3.Cross(dir, Vector3.up) : dir;
                             spray.Burst(views[t].HeadPoint - dir * 0.09f, (thrown + dir * 0.6f).normalized, Mathf.RoundToInt(e.Value * (e.Flag ? 3.5f : 2.6f)), Engine.F[t].Cuts > 0);
                         }
-                        Sfx.Play("thud", Mathf.Clamp01(0.5f + e.Value / 20f), Mathf.Lerp(1.2f, 0.8f, e.Value / 20f));
+                        Sfx.Play(e.Body ? "body" : e.Value > 10f ? "heavy" : "head", Mathf.Clamp01(0.55f + e.Value / 22f), Random.Range(0.92f, 1.08f));
                         shake = Mathf.Max(shake, Mathf.Clamp(e.Value * 0.01f, 0.02f, 0.2f) * (t == 0 ? 1.6f : 1f));
                         if (e.Value > 9f) { hitstopUntil = Time.unscaledTime + 0.06f; Crowd.React(0.4f); }
-                        if (t == 0 && e.Value > 6f) Buzz(this);
+                        if (t == 0 && e.Value > 3f) Buzz(this, e.Value > 10f ? 2 : 1); else if (t == 1 && e.Value > 9f) Buzz(this, 0);
                         var at = (e.Body ? views[t].ChestPoint : views[t].HeadPoint) - dir * 0.15f;
                         Pop(at, e.Flag ? "COUNTER " + Mathf.CeilToInt(e.Value) : Mathf.CeilToInt(e.Value).ToString(), mine ? Ui.Gold : Ui.Red, e.Value > 9f || e.Flag ? 34 : 24, true);
                         Sfx.CrowdLevel(0.25f + Mathf.Min(0.5f, e.Value * 0.03f)); break;
                     }
                 case FightEventType.Blocked:
-                    views[1 - e.Who].BlockReact(); Sfx.Play("block", 0.7f); shake = Mathf.Max(shake, 0.03f);
-                    Pop(views[1 - e.Who].HeadPoint, "BLOCKED", new Color(0.55f, 0.8f, 1f), mine ? 18 : 26); if (!mine) Buzz(this); break;
+                    views[1 - e.Who].BlockReact(); Sfx.Play("block", 0.7f, Random.Range(0.9f, 1.1f)); shake = Mathf.Max(shake, 0.03f);
+                    Pop(views[1 - e.Who].HeadPoint, "BLOCKED", new Color(0.55f, 0.8f, 1f), mine ? 18 : 26); if (!mine) Buzz(this, 0); break;
                 case FightEventType.Parried:
                     views[1 - e.Who].BlockReact(); Sfx.Play("block", 1f, 1.3f); hitstopUntil = Time.unscaledTime + 0.08f;
                     if (!mine) SetBanner("PARRY!", 0.7f); else Pop(views[1].HeadPoint, "PARRIED", Color.white, 20); break;
                 case FightEventType.Evaded:
-                    Sfx.Play("whoosh", 0.35f, 0.8f);
+                    Sfx.Play("whoosh", 0.35f, Random.Range(0.75f, 0.9f));
                     if (!mine && e.Flag) { SetBanner("DODGED!", 0.6f); slowUntil = Time.unscaledTime + 0.35f; }
                     else { if (mine && !e.Flag) views[1].Flinch(e.Intent); Pop(views[1 - e.Who].HeadPoint, mine ? "SLIPPED" : "MISSED", Color.white, 20); }
                     break;
                 case FightEventType.Whiff:
-                    Sfx.Play("whoosh", 0.35f, 0.8f); if (mine) Pop(views[1].HeadPoint, "OUT OF RANGE", new Color(0.8f, 0.8f, 0.85f), 18); break;
+                    Sfx.Play("whoosh", 0.35f, Random.Range(0.75f, 0.9f)); if (mine) Pop(views[1].HeadPoint, "OUT OF RANGE", new Color(0.8f, 0.8f, 0.85f), 18); break;
                 case FightEventType.Knockdown:
-                    SetBanner(e.Who == 1 ? "KNOCKDOWN!" : "YOU'RE DOWN!", 1.6f); slowUntil = Time.unscaledTime + 0.7f; shake = 0.35f; Buzz(this); Sfx.Play("thud", 1f, 0.7f); CountShown = 0; views[e.Who].OnKnockdown(); Crowd.React(1f); break;
+                    SetBanner(e.Who == 1 ? "KNOCKDOWN!" : "YOU'RE DOWN!", 1.6f); slowUntil = Time.unscaledTime + 0.7f; shake = 0.35f; Buzz(this, 2); Sfx.Play("heavy", 1f, 0.85f); CountShown = 0; views[e.Who].OnKnockdown(); Crowd.React(1f); break;
                 case FightEventType.Cut:
                     SetBanner(mine ? "YOU'RE CUT!" : "CUT!", 1.1f); Crowd.React(0.4f); spray.Burst(views[e.Who].HeadPoint, (views[e.Who].Root.position - views[1 - e.Who].Root.position).normalized, 30, true); break;
                 case FightEventType.CountTick: CountShown = (int)e.Value; Sfx.Play("tick"); Call(Calls.Count((int)e.Value)); break;
@@ -192,7 +196,7 @@ namespace Pugnora.Game
                     break;
                 case FightEventType.FightEnd:
                     {
-                        if (e.Who >= 0) views[e.Who].Victory(); Sfx.Play("bell"); Sfx.CrowdLevel(0.7f); Crowd.React(1f); CountShown = -1;
+                        if (e.Who >= 0) views[e.Who].Victory(); Sfx.Play("bells"); Sfx.CrowdLevel(0.7f); Crowd.React(1f); CountShown = -1;
                         var r = Engine.Result;
                         if (r.Method == Method.TKO) Call(r.OnCuts ? "That's enough! The doctor says no more." : "That's it! Stop the fight!");
                         if (Billing.Sparring) break;
@@ -214,7 +218,7 @@ namespace Pugnora.Game
                 var (fx, fz) = Engine.Facing(i);
                 views[i].Idle = intro; views[i].Saluting = named == i; views[i].Seat = Corners.Seat[i];
                 views[i].Tick(Engine, i, views[1 - i], Pos(Engine.F[i]), new Vector3(fx, 0, fz));
-                if (views[i].TakeImpact()) { shake = Mathf.Max(shake, 0.16f); Sfx.Play("thud", 0.8f, 0.45f); }   // the canvas takes the fall
+                if (views[i].TakeImpact()) { shake = Mathf.Max(shake, 0.16f); Sfx.Play("thud", 0.9f); }   // the canvas takes the fall
             }
             if (cam == null) { referee.Tick(Engine, views[0], views[1], new Vector3(3f, 2f, -3f), Time.deltaTime); corners.Tick(Engine, views, new Vector3(3f, 2f, -3f), Time.deltaTime); return; }
             shake = Mathf.MoveTowards(shake, 0, Time.unscaledDeltaTime * 0.8f);
@@ -291,10 +295,10 @@ namespace Pugnora.Game
         }
 
         void OnApplicationPause(bool p) { if (p && Active) { Paused = true; Voice.Stop(); } }
-        static void Buzz(FightPresenter fp) { if (!Haptics || Time.unscaledTime < fp.nextBuzz) return; fp.nextBuzz = Time.unscaledTime + 0.15f;
-#if UNITY_ANDROID || UNITY_IOS
-            Handheld.Vibrate();
-#endif
+        static void Buzz(FightPresenter fp, int strength)
+        {   // a knockdown is never swallowed by the gap kept between taps
+            if (!Haptics || strength < 2 && Time.unscaledTime < fp.nextBuzz) return;
+            fp.nextBuzz = Time.unscaledTime + 0.1f; Haptic.Tap(strength);
         }
 
         public void End() { Active = false; Paused = false; Time.timeScale = 1f; card.Clear(); Voice.Stop(); }

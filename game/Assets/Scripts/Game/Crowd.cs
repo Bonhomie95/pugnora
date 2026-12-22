@@ -39,7 +39,7 @@ namespace Pugnora.Game
         }
 
         /// Something happened worth getting up for: 1 is a knockdown or the end, about 0.4 a big shot.
-        public static void React(float strength) { if (it != null) it.Stir(strength); }
+        public static void React(float strength) { Sfx.Roar(strength); if (it != null) it.Stir(strength); }
 
         void Stir(float strength)
         {

@@ -20,13 +20,14 @@ namespace Pugnora.Game
             FightPresenter.Haptics = PlayerPrefs.GetInt("haptics", 1) == 1; Warnings = PlayerPrefs.GetInt("warn", 1) == 1;
             AudioListener.volume = PlayerPrefs.GetFloat("vol", 1f); rounds = PlayerPrefs.GetInt("rounds", 3);
             game = SaveSystem.Load(Application.persistentDataPath);
+            Quality.Choice = PlayerPrefs.GetInt("gfx", 0); Quality.Apply();
             Voice.Warm();
         }
 
         void SavePrefs()
         {
             PlayerPrefs.SetInt("scheme", (int)fp.Input.Scheme); PlayerPrefs.SetInt("cam", (int)fp.Cam); PlayerPrefs.SetInt("rounds", rounds); PlayerPrefs.SetInt("ai", aiLevel);
-            PlayerPrefs.SetInt("haptics", FightPresenter.Haptics ? 1 : 0); PlayerPrefs.SetInt("warn", Warnings ? 1 : 0); PlayerPrefs.SetFloat("vol", AudioListener.volume); PlayerPrefs.Save();
+            PlayerPrefs.SetInt("haptics", FightPresenter.Haptics ? 1 : 0); PlayerPrefs.SetInt("warn", Warnings ? 1 : 0); PlayerPrefs.SetFloat("vol", AudioListener.volume); PlayerPrefs.SetInt("gfx", Quality.Choice); PlayerPrefs.Save();
         }
 
         void OnGUI()
@@ -94,6 +95,9 @@ namespace Pugnora.Game
                 if (confirmDelete) { SaveSystem.Delete(Application.persistentDataPath); game = null; confirmDelete = false; }
                 else confirmDelete = true;
             }
+            Ui.Text(new Rect(x, 588, 120, 48), "Graphics", 17, Ui.Dim);
+            int gfx = Ui.Choice(new Rect(x + 130, 588, 470, 48), Quality.Choice, "Auto", "High", "Medium", "Low");
+            if (gfx != Quality.Choice) { Quality.Choice = gfx; PlayerPrefs.SetInt("gfxAuto", 0); Quality.Apply(); }
             if (BackButton()) { SavePrefs(); state = State.Menu; }
         }
 

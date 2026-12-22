@@ -1,0 +1,51 @@
+using UnityEngine;
+
+namespace Pugnora.Game
+{
+    /// Graphics levels. "Auto" starts at the top and steps down, for good, on a phone that cannot keep up.
+    public static class Quality
+    {
+        public static int Choice;   // 0 auto, 1 high, 2 medium, 3 low
+        static int longSide, shortSide;
+
+        public static int Tier => Choice > 0 ? Choice - 1 : PlayerPrefs.GetInt("gfxAuto", 0);   // 0 high, 1 medium, 2 low
+
+        public static void Apply()
+        {
+            int tier = Tier;
+            QualitySettings.antiAliasing = tier == 0 ? 4 : tier == 1 ? 2 : 0;
+            QualitySettings.shadows = tier == 2 ? ShadowQuality.Disable : ShadowQuality.All;
+            QualitySettings.shadowResolution = tier == 0 ? ShadowResolution.VeryHigh : ShadowResolution.High;
+            QualitySettings.skinWeights = tier == 2 ? SkinWeights.TwoBones : SkinWeights.FourBones;   // the phone presets cap at two
+            QualitySettings.pixelLightCount = tier == 0 ? 4 : 2;
+            if (Application.isEditor) return;   // the editor's window is not a phone's screen
+            if (shortSide == 0) { longSide = Mathf.Max(Screen.width, Screen.height); shortSide = Mathf.Min(Screen.width, Screen.height); }
+            float s = Mathf.Min(1f, (tier == 0 ? 1080f : tier == 1 ? 900f : 720f) / shortSide);   // a 1280-line phone does not need them all
+            Screen.SetResolution(Mathf.RoundToInt(longSide * s), Mathf.RoundToInt(shortSide * s), FullScreenMode.FullScreenWindow);
+        }
+
+        /// The frame watch saw a slow spell. ponytail: only ever steps down; picking a level in Settings starts over.
+        public static void StepDown()
+        {
+            if (Choice != 0 || Tier >= 2) return;
+            PlayerPrefs.SetInt("gfxAuto", Tier + 1); Apply();
+        }
+    }
+
+    public sealed class FrameWatch
+    {
+        float grace = 3f, time; int frames;
+
+        /// True when the last few seconds averaged under 45 frames a second.
+        public bool Slow(float dt)
+        {
+            if (dt > 0.5f) return false;   // back from a pause or a load: not the frame rate
+            if (grace > 0) { grace -= dt; return false; }
+            time += dt; frames++;
+            if (time < 4f) return false;
+            bool slow = frames < 45f * time; time = 0; frames = 0;
+            if (slow) grace = 3f;   // let the new level settle before judging it
+            return slow;
+        }
+    }
+}
