@@ -1,6 +1,10 @@
 using System;
+using System.IO;
+using System.Linq;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEngine;
 
 public static class BuildScript
 {
@@ -39,6 +43,75 @@ public static class BuildScript
 
     [MenuItem("Pugnora/Build iOS Xcode project")]
     public static void IOS() => Build(BuildTarget.iOS, "Builds/iOS", BuildTargetGroup.iOS);
+
+    // ---------------------------------------------------------------- store builds (tools/release/build.sh drives these)
+    static string Env(string key, string fallback) { var v = Environment.GetEnvironmentVariable(key); return string.IsNullOrEmpty(v) ? fallback : v; }
+
+    /// Version and build number come from the environment so a release never needs a hand edit.
+    static void Stamp()
+    {
+        PlayerSettings.bundleVersion = Env("PUGNORA_VERSION", PlayerSettings.bundleVersion);
+        int build = int.Parse(Env("PUGNORA_BUILD", "1"));
+        PlayerSettings.Android.bundleVersionCode = build; PlayerSettings.iOS.buildNumber = build.ToString();
+        ApplyIcons();
+    }
+
+    [MenuItem("Pugnora/Build Android App Bundle (store)")]
+    public static void AndroidBundle()
+    {
+        // The upload key and its password live outside the repository; tools/release/make_keystore.sh writes this file.
+        string props = Env("PUGNORA_RELEASE_PROPS", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".pugnora/release.properties"));
+        if (!File.Exists(props)) { Console.WriteLine("BUILD Android Failed: no " + props + " (run tools/release/make_keystore.sh once)"); EditorApplication.Exit(1); return; }
+        var kv = File.ReadAllLines(props).Where(l => l.Contains("=")).ToDictionary(l => l.Substring(0, l.IndexOf('=')).Trim(), l => l.Substring(l.IndexOf('=') + 1).Trim());
+        PlayerSettings.Android.useCustomKeystore = true;
+        PlayerSettings.Android.keystoreName = kv["keystore"]; PlayerSettings.Android.keystorePass = kv["password"];
+        PlayerSettings.Android.keyaliasName = kv["alias"]; PlayerSettings.Android.keyaliasPass = kv["password"];
+        PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)int.Parse(Env("PUGNORA_TARGET_SDK", "36"));
+        EditorUserBuildSettings.buildAppBundle = true;
+        Stamp();
+        PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+        PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
+        Build(BuildTarget.Android, "Builds/Pugnora.aab", BuildTargetGroup.Android);
+    }
+
+    [MenuItem("Pugnora/Build iOS Xcode project (store)")]
+    public static void IOSStore()
+    {
+        PlayerSettings.iOS.appleEnableAutomaticSigning = true;
+        PlayerSettings.iOS.appleDeveloperTeamID = Env("PUGNORA_TEAM", "");
+        PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneOnly;   // the menus are laid out for wide phones; an iPad runs it as a phone app
+        Stamp();
+        Build(BuildTarget.iOS, "Builds/iOS-Store", BuildTargetGroup.iOS);
+    }
+
+    /// One picture for every launcher size, plus Android's two-layer adaptive icon. tools/release/icons.py makes the files.
+    [MenuItem("Pugnora/Apply App Icons")]
+    public static void ApplyIcons()
+    {
+        var icon = IconTexture("Assets/Icons/icon_1024.png", false);
+        if (icon == null) { Console.WriteLine("ICONS missing: run tools/release/icons.py"); return; }
+        PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+        var kind = UnityEditor.Android.AndroidPlatformIconKind.Adaptive;
+        var adaptive = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
+        var back = IconTexture("Assets/Icons/adaptive_bg.png", false); var front = IconTexture("Assets/Icons/adaptive_fg.png", true);
+        foreach (var a in adaptive) a.SetTextures(back, front);
+        PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, kind, adaptive);
+        AssetDatabase.SaveAssets();
+    }
+
+    static Texture2D IconTexture(string path, bool alpha)
+    {
+        AssetDatabase.ImportAsset(path);
+        if (AssetImporter.GetAtPath(path) is not TextureImporter t) return null;
+        if (t.textureCompression != TextureImporterCompression.Uncompressed || t.mipmapEnabled || t.npotScale != TextureImporterNPOTScale.None || (t.alphaSource != TextureImporterAlphaSource.None) != alpha)
+        {
+            t.textureCompression = TextureImporterCompression.Uncompressed; t.mipmapEnabled = false; t.npotScale = TextureImporterNPOTScale.None;
+            t.alphaSource = alpha ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None; t.alphaIsTransparency = alpha;
+            t.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+    }
 
     [MenuItem("Pugnora/Build iOS Simulator project")]
     public static void IOSSimulator()

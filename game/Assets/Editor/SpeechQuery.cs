@@ -29,6 +29,7 @@ public static class ClubNetworkPermission
         var file = Path.Combine(path, "Info.plist");
         plist.ReadFromFile(file);
         plist.root.SetString("NSLocalNetworkUsageDescription", "Host or join a Pugnora bout with another player on your Wi-Fi.");
+        plist.root.SetBoolean("ITSAppUsesNonExemptEncryption", false);   // no encryption of our own: skips the export question on every upload
         plist.WriteToFile(file);
     }
 }
