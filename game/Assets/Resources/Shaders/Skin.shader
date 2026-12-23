@@ -9,6 +9,7 @@ Shader "Pugnora/Skin"
         _MainTex ("Skin", 2D) = "white" {}
         _BumpMap ("Relief", 2D) = "bump" {}
         _Sweat ("Sweat", Range(0,1)) = 0.8
+        _Detail ("Microstructure", 2D) = "gray" {}
         _EmissionColor ("Flash", Color) = (0,0,0,0)
         _Marks ("Face marks", 2D) = "black" {}
         _WeltL ("Rib welt left: u, v, radius, strength", Vector) = (0,0,1,0)
@@ -27,8 +28,9 @@ Shader "Pugnora/Skin"
         fixed4 _Color;
         half _Sweat;
         half4 _EmissionColor;
+        sampler2D _Detail;
 
-        struct Input { float2 uv_MainTex; float3 worldNormal; INTERNAL_DATA };
+        struct Input { float2 uv_MainTex; float3 worldNormal; fixed4 color : COLOR; INTERNAL_DATA };
 
         float4 face(float2 uv) { return float4(uv * _Marks_ST.xy + _Marks_ST.zw, 0, 0); }
 
@@ -51,11 +53,12 @@ Shader "Pugnora/Skin"
         half4 LightingSkin(SurfaceOutput s, half3 lightDir, half3 viewDir, half atten)
         {
             half nl = dot(s.Normal, lightDir);
-            half lit = saturate((nl + 0.18) / 1.18);
-            half3 blood = s.Albedo * half3(0.22, 0.035, 0.015) * saturate(1 - abs(nl) * 2.5);
+            half lit = saturate((nl + 0.25) / 1.25);
+            half3 blood = s.Albedo * half3(0.13, 0.032, 0.015) * saturate(1 - abs(nl) * 2.5);
             half nh = saturate(dot(s.Normal, normalize(lightDir + viewDir)));
-            half shine = (pow(nh, 12) * 0.07 + pow(nh, 60) * 0.24 * s.Gloss) * s.Specular;
-            half edge = pow(1 - saturate(dot(s.Normal, viewDir)), 4) * 0.45 * s.Specular;
+            half shine = (pow(nh, 22) * 0.055 + pow(nh, 105) * 0.37 * s.Gloss) * s.Specular;
+            half rim = 1 - saturate(dot(s.Normal, viewDir));
+            half edge = rim * rim * (.08 + rim * .33) * s.Specular;
             half4 c;
             c.rgb = _LightColor0.rgb * atten * (s.Albedo * lit + blood + (shine + edge) * saturate(nl * 3 + 0.3));
             c.a = 1;
@@ -64,11 +67,20 @@ Shader "Pugnora/Skin"
 
         void surf(Input IN, inout SurfaceOutput o)
         {
-            o.Albedo = tex2D(_MainTex, IN.uv_MainTex).rgb * _Color.rgb;
-            o.Normal = normalize(tex2D(_BumpMap, IN.uv_MainTex).xyz * 2 - 1);
-            // no shine where the texture paints hair on the scalp, or the temples turn grey
-            o.Specular = _Sweat * saturate(dot(tex2D(_MainTex, IN.uv_MainTex).rgb, half3(0.3, 0.6, 0.1)) * 30);
-            o.Gloss = 0.35 + 1.3 * grain(IN.uv_MainTex * 240);
+            float2 uv = IN.uv_MainTex;
+            half cavity = IN.color.r;
+            half4 pore = tex2D(_Detail, uv * 22);
+            half4 bead = tex2D(_Detail, uv * 9.3 + .2);
+            half humidity = saturate((_Sweat - .28) * 1.4);
+            half wet = bead.a * humidity;
+            half3 pigment = tex2D(_MainTex, uv).rgb * _Color.rgb;
+            o.Albedo = pigment * lerp(half3(.39,.21,.16), half3(1,1,1), cavity)
+                     * (1 + .18 * (pore.b - .5) + .06 * (bead.b - .5) - wet * .15);
+            half3 normal = tex2D(_BumpMap, uv).xyz * 2 - 1;
+            normal.xy = normal.xy * .76 + (pore.rg - .5) * .24 + (bead.rg - .5) * (.065 + wet * .55);
+            o.Normal = normalize(normal);
+            o.Specular = cavity * (.28 + _Sweat * .81 + wet * .68);
+            o.Gloss = (.22 + .98 * grain(uv * 205)) * (.72 + pore.b * .56) + wet * 2.6;
 
             // what the punches have left: redness, then bruising with the rise it makes, then blood, wet over everything
             float2 f = face(IN.uv_MainTex).xy;
@@ -80,7 +92,7 @@ Shader "Pugnora/Skin"
             o.Albedo = lerp(o.Albedo, half3(0.16, 0.004, 0.003), mark.g);
             o.Specular = max(o.Specular, mark.g);
             o.Gloss = lerp(o.Gloss, 1.5, mark.g);
-            o.Emission = o.Albedo * ShadeSH9(half4(WorldNormalVector(IN, o.Normal), 1)) + _EmissionColor.rgb;
+            o.Emission = o.Albedo * ShadeSH9(half4(WorldNormalVector(IN, o.Normal), 1)) * cavity + _EmissionColor.rgb;
         }
         ENDCG
     }

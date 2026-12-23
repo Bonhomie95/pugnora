@@ -26,7 +26,7 @@ namespace Pugnora.Sim
         public static List<string> Intro(Billing b, int rounds, string blue, string red)
         {
             var lines = new List<string>();
-            string what = Number(rounds) + " rounds" + (b.Class != null ? " of " + b.Class + " boxing" : "");
+            string what = Number(rounds) + (rounds == 1 ? " round" : " rounds") + (b.Class != null ? " of " + b.Class + " boxing" : "");
             lines.Add("Ladies and gentlemen! " + what + "!");
             if (b.Belt != null) lines.Add("For the " + b.Belt + " championship of the world!");
             lines.Add("In the blue corner" + (b.Belt != null && b.Holder == 0 ? ", the champion" : "") + ", " + Name(blue) + "!");
@@ -55,6 +55,18 @@ namespace Pugnora.Sim
             return cards.Count % 2 == 1 ? "Good work. Keep that jab busy." : "Go to the body, bring those hands down.";
         }
 
+        public static readonly string[] Questions = { "How am I doing?", "I'm tired.", "What's the plan?", "I'm ready." };
+        public static string Answer(FightEngine e, int question)
+        {
+            if (question == 1) return "Take a breath. Give yourself some room next round.";
+            if (question == 2) return CornerTip(e.F[0], e.F[1], e.RoundCards);
+            if (question == 3) return e.CanThrowTowel(0) ? "Stay with me. I'll stop it if I need to." : "Good. Now listen for the bell.";
+            int lead = 0;
+            for (int j = 0; j < 6; j += 2)
+                lead += System.Math.Sign(e.RoundCards.Sum(c => c[j] - c[j+1]));
+            return lead > 0 ? "We're ahead on the cards. Stay composed." : lead < 0 ? "We're down on the cards. Make this round count." : "It's tight. Every point matters.";
+        }
+
         public static string CornerAction(Corner c) => c == Corner.Water ? "Small sips. Breathe." : c == Corner.Ice ? "Ice on that. Hold still." : "Let me close that cut.";
 
         public static List<string> Result(FightResult r, Billing b, string blue, string red)
@@ -66,7 +78,7 @@ namespace Pugnora.Sim
             {
                 case Method.KO: lines.Add("The winner by knockout" + in_ + ", " + winner + "!"); break;
                 case Method.TKO:
-                    lines.Add(r.OnCuts ? "The doctor has stopped the fight on cuts" + in_ + "." : "The referee stops the contest" + in_ + ".");
+                    lines.Add(r.Towel ? "The corner has thrown in the towel." : r.OnCuts ? "The doctor has stopped the fight on cuts" + in_ + "." : "The referee stops the contest" + in_ + ".");
                     lines.Add("The winner by technical knockout, " + winner + "!"); break;
                 default:
                     var read = r.Cards.Select(c => c[0] == c[1] ? c[0] + " all" : System.Math.Max(c[0], c[1]) + " to " + System.Math.Min(c[0], c[1]) + ", " + names[c[0] > c[1] ? 0 : 1]).ToList();

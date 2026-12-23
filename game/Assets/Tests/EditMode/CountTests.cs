@@ -39,6 +39,26 @@ public class CountTests
         Assert.IsFalse(down.Down);
     }
 
+    [Test] public void CountBeatsFollowTheClock()
+    {
+        var e = Floor(0, out _);
+        e.F[0].GetUpAt = 12f;
+        int beats = 0;
+        for (int i = 1; i <= 510 && e.Phase == Phase.Counting; i++)
+        {
+            e.Update(.02f);
+            foreach (var ev in e.Events)
+            {
+                if (ev.Type != FightEventType.CountTick) continue;
+                beats++;
+                Assert.AreEqual(beats, ev.Value);
+                Assert.AreEqual(beats, i * .02f, .021f);
+            }
+            e.Events.Clear();
+        }
+        Assert.AreEqual(10, beats);
+    }
+
     [Test] public void TooHurtToRiseIsCountedOut()
     {
         var e = Floor(1, out _);

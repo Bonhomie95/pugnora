@@ -10,8 +10,26 @@ public class SpeechQuery : IPostGenerateGradleAndroidProject
     {
         var file = Path.Combine(path, "src/main/AndroidManifest.xml");
         var xml = File.ReadAllText(file);
-        if (xml.Contains("TTS_SERVICE")) return;
+        if (!xml.Contains("android.permission.INTERNET"))
+            xml = xml.Replace("</manifest>", "  <uses-permission android:name=\"android.permission.INTERNET\" />\n</manifest>");
+        if (xml.Contains("TTS_SERVICE")) { File.WriteAllText(file, xml); return; }
         File.WriteAllText(file, xml.Replace("</manifest>", "  <queries><intent><action android:name=\"android.intent.action.TTS_SERVICE\" /></intent></queries>\n" +
             "  <uses-permission android:name=\"android.permission.VIBRATE\" />\n</manifest>"));   // for the taps in Haptic.cs
     }
 }
+
+#if UNITY_IOS
+public static class ClubNetworkPermission
+{
+    [UnityEditor.Callbacks.PostProcessBuild]
+    public static void Explain(UnityEditor.BuildTarget target, string path)
+    {
+        if (target != UnityEditor.BuildTarget.iOS) return;
+        var plist = new UnityEditor.iOS.Xcode.PlistDocument();
+        var file = Path.Combine(path, "Info.plist");
+        plist.ReadFromFile(file);
+        plist.root.SetString("NSLocalNetworkUsageDescription", "Host or join a Pugnora bout with another player on your Wi-Fi.");
+        plist.WriteToFile(file);
+    }
+}
+#endif

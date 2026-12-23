@@ -8,14 +8,16 @@ namespace Pugnora.Game
     /// with no audio files to ship or to license.
     public static class Sfx
     {
-        public static readonly string[] Names = { "head", "heavy", "body", "block", "whoosh", "thud", "bell", "bells", "tick", "crowd", "roar" };
+        public static readonly string[] Names = { "head", "heavy", "body", "block", "whoosh", "thud", "bell", "bells", "tick", "crowd", "roar", "water", "pulse" };
         const int Rate = 44100, Voices = 8;
+        public static float Effects = 1, Audience = .68f;
         const float Murmur = 0.22f;
         static AudioSource[] pool, cheers; static int next, cheer; static float cheerLevel; static AudioSource crowd;
         static readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
 
         public static void Init(GameObject go)
         {
+            Broadcast.Init(go);
             pool = new AudioSource[Voices];
             for (int i = 0; i < Voices; i++) pool[i] = go.AddComponent<AudioSource>();   // each has its own pitch, so a new sound never bends one still playing
             cheers = new[] { go.AddComponent<AudioSource>(), go.AddComponent<AudioSource>() };
@@ -25,26 +27,31 @@ namespace Pugnora.Game
                 var d = Synth(name);
                 var c = AudioClip.Create(name, d.Length, 1, Rate, false); c.SetData(d, 0); clips[name] = c;
             }
-            crowd.clip = clips["crowd"]; crowd.loop = true; crowd.volume = Murmur; crowd.Play();
+            crowd.clip = clips["crowd"]; crowd.loop = true; crowd.volume = Murmur * Audience; crowd.Play();
         }
 
         public static void Play(string name, float vol = 1f, float pitch = 1f)
         {
-            if (pool == null || !clips.TryGetValue(name, out var c)) return;
-            var s = pool[next = (next + 1) % Voices]; s.Stop(); s.pitch = pitch; s.PlayOneShot(c, vol);
+            if (pool == null || pool[0] == null || !clips.TryGetValue(name, out var c)) return;
+            var s = pool[next = (next + 1) % Voices]; s.Stop(); s.pitch = pitch; s.PlayOneShot(c, vol * Effects);
         }
 
         /// Something worth shouting about: 1 is a knockdown or the end, about 0.4 a big shot.
         public static void Roar(float strength)
         {
-            if (cheers == null || (cheers[cheer].isPlaying && strength <= cheerLevel + 0.2f)) return;
+            if (cheers == null || cheers[0] == null || (cheers[cheer].isPlaying && strength <= cheerLevel + 0.2f)) return;
             cheer = 1 - cheer; cheerLevel = strength;   // the last one dies away on the other source, so nothing clicks
-            var s = cheers[cheer]; s.clip = clips["roar"]; s.volume = Mathf.Clamp01(0.15f + 0.65f * strength); s.pitch = UnityEngine.Random.Range(0.92f, 1.08f); s.Play();
+            var s = cheers[cheer]; s.clip = clips["roar"]; s.volume = Audience * Mathf.Clamp01(0.15f + 0.65f * strength); s.pitch = UnityEngine.Random.Range(0.92f, 1.08f); s.Play();
         }
 
         /// The hall gets louder with the action, and settles again in Tick.
-        public static void CrowdLevel(float v) { if (crowd != null) crowd.volume = Mathf.Max(crowd.volume, Mathf.Clamp01(v)); }
-        public static void Tick(float dt) { if (crowd != null) crowd.volume = Mathf.MoveTowards(crowd.volume, Murmur, dt * 0.12f); }
+        public static void Gym(bool quiet)
+        {
+            if (crowd != null) crowd.mute = quiet;
+            if (cheers != null) foreach (var source in cheers) if (source != null) source.mute = quiet;
+        }
+        public static void CrowdLevel(float v) { if (crowd != null) crowd.volume = Mathf.Max(crowd.volume, Audience * Mathf.Clamp01(v)); }
+        public static void Tick(float dt) { if (crowd != null) crowd.volume = Mathf.MoveTowards(crowd.volume, Murmur * Audience, dt * .22f); }
 
         // ---------------------------------------------------------------- synthesis
 
@@ -55,6 +62,13 @@ namespace Pugnora.Game
             float Hiss() => (float)(r.NextDouble() * 2 - 1);
             switch (name)
             {
+                case "pulse":
+                    return Mix(.41f, .8f, (Sweep(.41f, 124, 49, .045f), 1f, Hit(19)),
+                        (Sweep(.41f, 94, 56, .22f), .48f, t => Mathf.Exp(-Mathf.Abs(t - .155f) * 35f)));
+                case "water":
+                    return Mix(.56f, .56f, (Band(r, .56f, 3200, 1.1f), .32f, t => Mathf.Sin(t * 5.61f)),
+                        (Sweep(.56f, 370, 790, .4f), .19f, t => Mathf.Pow(Mathf.Max(0, Mathf.Sin(t * 53f)), 9) * Mathf.Sin(t * 5.61f)),
+                        (Low(r, .56f, 630), .7f, t => Mathf.Exp(-Mathf.Abs(t - .35f) * 17f)));
                 case "head":
                     return Mix(0.22f, 0.75f, (Band(r, 0.22f, 2600, 0.9f), 0.8f, Hit(85)), (Band(r, 0.22f, 950, 1.4f), 0.7f, Hit(38)), (Sweep(0.22f, 200, 95, 0.03f), 0.6f, Hit(26)));
                 case "heavy":

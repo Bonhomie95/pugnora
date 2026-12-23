@@ -8,6 +8,7 @@ Shader "Pugnora/Kit"
         _Accent ("Second colour", Color) = (1,1,1,1)
         _MainTex ("Marks", 2D) = "black" {}
         _Glossiness ("Satin", Range(0,1)) = 0.3
+        _Detail ("Microstructure", 2D) = "gray" {}
         _EmissionColor ("Flash", Color) = (0,0,0,0)
     }
     SubShader
@@ -22,6 +23,7 @@ Shader "Pugnora/Kit"
         fixed4 _Color, _Accent;
         half _Glossiness;
         half4 _EmissionColor;
+        sampler2D _Detail;
 
         struct Input { float2 uv_MainTex; };
 
@@ -29,7 +31,11 @@ Shader "Pugnora/Kit"
         {
             half3 mark = tex2D(_MainTex, IN.uv_MainTex).rgb;
             o.Albedo = lerp(_Color.rgb, _Accent.rgb, mark.r) * mark.g;
-            o.Smoothness = _Glossiness;
+            half thread = tex2D(_Detail, IN.uv_MainTex * float2(8, 26)).b;
+            half crease = tex2D(_Detail, IN.uv_MainTex * float2(3.3,.48)).b;
+            o.Albedo *= (.80 + .20 * thread + .16 * crease);
+            o.Smoothness = _Glossiness * (.65 + .44 * crease + .22 * thread);
+            o.Metallic = .09;
             o.Emission = _EmissionColor.rgb;
         }
         ENDCG

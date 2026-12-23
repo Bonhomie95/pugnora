@@ -9,7 +9,7 @@ namespace Pugnora.Game
     public sealed partial class Hud
     {
         readonly float[] ghost = { 100, 100 }, ghostHold = new float[2], seenHealth = { 100, 100 };
-        bool quitConfirm; Look hudMe, hudFoe;
+        bool quitConfirm, towelConfirm; Look hudMe, hudFoe;
         public static bool Warnings = true;
 
         static readonly string[] PadNames = { "GUARD", "DODGE", "DODGE", "DUCK", "JAB", "CROSS", "L HOOK", "R HOOK", "UPPER", "CLINCH" };
@@ -43,38 +43,83 @@ namespace Pugnora.Game
         void DrawFight(float W)
         {
             var e = fp.Engine; if (e == null) return;
-            if (e.Phase == Phase.Over && state != State.Result) { state = State.Result; resultAt = Time.unscaledTime; }
+            if (e.Phase == Phase.Over && fp.ResultAt > 0 && Time.unscaledTime >= fp.ResultAt && state != State.Result) { PayResult(e.Result); state = State.Result; resultAt = Time.unscaledTime; }
             var a = e.F[0]; var input = fp.Input; input.HudRects.Clear();
 
-            if (e.Phase != Phase.Over && a.Daze > 60) Ui.Backdrop(new Color(0.45f, 0.1f, 0.7f, (a.Daze - 60) / 150f));
-            DrawPopups();
-            if (e.Phase == Phase.Fighting && !fp.Paused && !fp.Introducing) { DrawWarning(e); DrawControls(e); }
-            if (fp.Introducing) Ui.Text(new Rect(0, 690, W, 34), "TAP TO SKIP", 18, Ui.Dim, bold: true, shadow: true);
-            DrawBars(W, e);
-            // a lower third for the introductions, under the call to get up during a count, out of the way otherwise
-            if (state != State.Result && !fp.Paused) DrawCaption(W, fp.Introducing ? 630 : e.Phase == Phase.Counting ? 608 : 112);
-
-            if (!fp.CornerShot && Time.unscaledTime < fp.BannerUntil && !fp.Paused)
-                Ui.Text(new Rect(0, e.Phase == Phase.Counting ? 100 : 170, W, 100), fp.Banner, 66, Ui.Gold, bold: true, shadow: true);   // over the crowd during a count
-            if (fp.CountShown > 0 && !fp.Paused)
+            if (e.Phase != Phase.Over && a.Daze > 60)
             {
-                var at = new Vector2(190, 520);   // where the stick sits: nothing to move during a count, and it hides nobody
+                float haze = (a.Daze - 60) / 100f;
+                if (arcade) Ui.Backdrop(new Color(.45f,.1f,.7f,haze * .67f));
+                else
+                {
+                    var red = new Color(.32f,.025f,.015f,haze);
+                    Ui.Fade(new Rect(-200,-60,W+400,275), red);
+                    Ui.Fade(new Rect(-200,505,W+400,275), red, true);
+                }
+            }
+            if (arcade) DrawPopups();
+            if (e.Phase == Phase.Fighting && !fp.Paused && !fp.Introducing) { DrawWarning(e); DrawControls(e); }
+            if (fp.Introducing && !fp.Paused) Ui.Text(new Rect(0, 674, W, 34), "TAP TO SKIP", 18, Ui.Dim, bold: true, shadow: true);
+            if (arcade) DrawBars(W,e);
+            else if (!fp.Introducing && e.Phase != Phase.Over) DrawScore(W,e);
+            if (state != State.Result && !fp.Paused)
+            {
+                bool banner = !fp.CornerShot && Time.unscaledTime < fp.BannerUntil;
+                if (!arcade) DrawBroadcast(W, e, banner);
+                else if (banner)
+                    Ui.Text(new Rect(0, e.Phase == Phase.Counting ? 100 : 170, W, 100), fp.Banner, 66, Ui.Gold, bold: true, shadow: true);
+                DrawCaption(W, fp.Introducing ? 630 : e.Phase == Phase.Counting ? 608 : fp.CornerShot ? 454 : 112);
+            }
+            if (fp.CountShown > 0 && state != State.Result && !fp.Paused)
+            {
+                var at = new Vector2(190, e.Phase == Phase.Fighting ? 265 : 520);   // where the stick sits: nothing to move during a count, and it hides nobody
+                float tick = e.Phase == Phase.Counting ? (a.Down ? a : e.F[1]).DownCount : 0;
+                float pulse = tick > 0 && !InterfaceMotion.Reduced ? Mathf.Clamp01(1 - (tick - Mathf.Floor(tick)) * 4f) : 0;
+                Ui.Ring(at, 89 + 13 * (1-pulse), .025f, new Color(1,.76f,.32f,pulse));
                 Ui.Disc(at, 82, new Color(0.03f, 0.04f, 0.08f, 0.75f)); Ui.Ring(at, 86, 0.07f, Ui.Gold);
                 Ui.Text(new Rect(at.x - 80, at.y - 65, 160, 130), fp.CountShown.ToString(), 92, Ui.Gold, bold: true, shadow: true);
             }
             if (e.Phase == Phase.Counting && a.Down && !a.Rising) Ui.Text(new Rect(0, 645, W, 50), "TAP FAST TO GET UP!", 34, bold: true, shadow: true);
-            if (e.Phase == Phase.Break) DrawCorner(W, e);
+            if (e.Phase == Phase.Break && !fp.Paused) DrawCorner(W, e);
             if (e.Phase == Phase.Over) return;
 
             if (!fp.Paused)
             {
                 var pause = new Rect(W - 140, 112, 58, 44); var eye = new Rect(W - 72, 112, 58, 44);   // clear of the heads and damage numbers
-                if (IconButton(pause, Icon.Pause)) { fp.Paused = true; quitConfirm = false; }
+                if (IconButton(pause, Icon.Pause)) { fp.Paused = true; quitConfirm = towelConfirm = false; }
                 if (IconButton(eye, Icon.Eye)) fp.Cam = fp.Cam == CamMode.FirstPerson ? CamMode.ThirdPerson : CamMode.FirstPerson;
                 input.HudRects.Add(ToScreen(pause)); input.HudRects.Add(ToScreen(eye));
                 Tutorial(W, e);
             }
             else DrawPause(W);
+        }
+
+        // Keep the space between the fighters clear, including at first-person range.
+        void DrawBroadcast(float w, FightEngine e, bool banner)
+        {
+            int named = fp.Announced;
+            string line;
+            Color stripe = Ui.Gold;
+            if (named >= 0)
+            {
+                line = e.F[named].Name.ToUpperInvariant();
+                stripe = named == 0 ? Ui.Blue : Ui.Red;
+            }
+            else if (banner) line = fp.Banner;
+            else if (fp.Popups.Count > 0 && e.Phase == Phase.Fighting)
+            {
+                var last = fp.Popups[fp.Popups.Count - 1];
+                if (Time.unscaledTime - last.T0 > .5f) return;
+                if (last.Burst && !last.Text.StartsWith("COUNTER")) return;
+                line = last.Burst ? "COUNTER" : last.Text;
+                stripe = last.Color;
+            }
+            else return;
+            float width = named >= 0 ? Mathf.Min(530,w - 80) : 216;
+            var box = new Rect((w-width)*.5f, named >= 0 ? 556 : 553, width, named >= 0 ? 62 : 38);
+            Ui.Fill(box, new Color(.018f,.027f,.048f,.91f));
+            Ui.Fill(new Rect(box.x,box.y,6,box.height),stripe);
+            Ui.Text(box,line,named >= 0 ? (line.Length > 22 ? 22 : 31) : 19,Color.white,bold:true);
         }
 
         static bool IconButton(Rect r, Icon icon)
@@ -104,6 +149,44 @@ namespace Pugnora.Game
             if (tex != null) GUI.DrawTextureWithTexCoords(new Rect(r.x + 2, r.y + 2, r.width - 4, r.height - 4), tex, new Rect(0, 1f - 240f / 280f, 1, 240f / 280f));
         }
 
+        // Grey trails show recent damage. Gold is stamina. Each dot is a knockdown.
+        void DrawScore(float w, FightEngine e)
+        {
+            float length = Mathf.Min(374,w * .5f - 108);
+            var black = new Color(.017f,.026f,.047f,.87f);
+            for (int i = 0; i < 2; i++)
+            {
+                var f = e.F[i]; bool right = i == 1;
+                float x = right ? w - length - 16 : 16;
+                Ui.Fill(new Rect(x,14,length,76),black);
+                Ui.Fill(new Rect(right ? x+length-6 : x,14,6,76),right ? Ui.Red : Ui.Blue);
+                float left = x+16, track = length-32;
+                var text = new Rect(left,16,track-65,29);
+                if (right) text.x += 65;
+                Ui.Text(text,f.Name,f.Name.Length > 18 ? 15 : 18,Color.white,right ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft,true);
+                if (f.Cuts > 0) Ui.Text(new Rect(right ? left : left+track-65,16,65,29),"CUT "+f.Cuts,14,Ui.Red,bold:true);
+                void Meter(float y, float height, float value, Color colour)
+                {
+                    float width = track*Mathf.Clamp01(value);
+                    Ui.Fill(new Rect(right ? left+track-width : left,y,width,height),colour);
+                }
+                Meter(47,11,1,new Color(.13f,.15f,.2f));
+                Meter(47,11,ghost[i]/100f,Ui.Dim);
+                Meter(47,11,f.Health/100f,f.Health < 25 ? Ui.Red : new Color(.76f,.93f,.89f));
+                Meter(64,6,f.Wind/100f,new Color(.32f,.23f,.11f));
+                Meter(64,6,f.Stamina/100f,Ui.Gold);
+                if (f.Daze > 5) Meter(76,5,f.Daze/150f,Ui.Red);
+                for (int k=0;k<Mathf.Min(6,f.KnockdownsFight);k++)
+                    Ui.Disc(new Vector2(right ? left+5+k*12 : left+track-5-k*12,79),3.5f,Ui.Red);
+            }
+            var box = new Rect(w*.5f-74,14,148,76);
+            Ui.Fill(box,black);
+            bool rest = e.Phase == Phase.Break;
+            int remaining = Mathf.CeilToInt(Mathf.Max(0,rest ? e.BreakLeft : e.Config.RoundSeconds-e.RoundTime));
+            Ui.Text(new Rect(box.x,18,148,22),rest ? "CORNER" : "ROUND  "+e.Round+" / "+e.Config.Rounds,15,Ui.Gold,bold:true);
+            Ui.Text(new Rect(box.x,37,148,47),remaining/60+":"+(remaining%60).ToString("00"),36,remaining<=10 && !rest ? Ui.Red : Color.white,bold:true);
+        }
+
         void DrawBars(float W, FightEngine e)
         {
             float len = W / 2 - 204;
@@ -128,15 +211,15 @@ namespace Pugnora.Game
             }
             var plate = new Rect(W / 2 - 74, 8, 148, 76); Ui.Card(plate);
             Ui.Text(new Rect(plate.x, plate.y + 6, plate.width, 20), "ROUND " + e.Round + "/" + e.Config.Rounds, 14, Ui.Dim, bold: true);
-            float left = Mathf.Max(0, e.Config.RoundSeconds - e.RoundTime);
+            int left = Mathf.CeilToInt(Mathf.Max(0, e.Config.RoundSeconds - e.RoundTime));
             bool brk = e.Phase == Phase.Break;
-            Ui.Text(new Rect(plate.x, plate.y + 28, plate.width, 42), brk ? "BREAK" : Mathf.FloorToInt(left / 60) + ":" + (Mathf.FloorToInt(left) % 60).ToString("00"),
+            Ui.Text(new Rect(plate.x, plate.y + 28, plate.width, 42), brk ? "BREAK" : (left / 60) + ":" + (left % 60).ToString("00"),
                 brk ? 28 : 36, !brk && left < 10f ? Ui.Red : Color.white, bold: true);
         }
 
         void DrawCaption(float W, float y)
         {
-            if (Time.unscaledTime >= fp.CaptionUntil || fp.Caption.Length == 0) return;
+            if ((!Broadcast.Captions && fp.Speaker != "YOU" && fp.Speaker != "COACH") || Time.unscaledTime >= fp.CaptionUntil || fp.Caption.Length == 0) return;
             float w = Mathf.Min(860, W - 320); var box = new Rect((W - w) / 2, y, w, 30);
             Ui.Card(box, new Color(0.02f, 0.03f, 0.07f, 0.8f));
             Ui.Text(new Rect(box.x + 16, box.y, 130, box.height), fp.Speaker, 13, Ui.Gold, TextAnchor.MiddleLeft, true);
@@ -168,6 +251,12 @@ namespace Pugnora.Game
             var sp = Camera.main.WorldToScreenPoint(fp.GloveWorld(1, fl.Intent)); if (sp.z < 0) return;
             var p = GuiPoint(sp); float k = Mathf.Clamp01(fl.Remaining / Mathf.Max(0.01f, fl.Total));
             var col = k < 0.35f ? new Color(1f, 0.92f, 0.35f) : new Color(1f, 0.3f, 0.2f);
+            if (!arcade)
+            {
+                col.a = .82f;
+                Ui.Ring(p, 24 + 38 * k, .055f, col);
+                return;
+            }
             Ui.Ring(p, 34, 0.08f, new Color(1, 1, 1, 0.55f));
             Ui.Ring(p, 34 + 76 * k, 0.1f, col);
             string hint = fl.Intent == Intent.Uppercut || fl.Body ? "BLOCK" : fl.Intent == Intent.HookLeft || fl.Intent == Intent.HookRight ? "DUCK" : "DODGE";
@@ -206,6 +295,7 @@ namespace Pugnora.Game
             {
                 var t = GuiPoint(input.TapAt); float k = age / 0.4f;
                 var col = input.TapBody ? new Color(1f, 0.6f, 0.2f, 1f - k) : new Color(1f, 0.92f, 0.55f, 1f - k);
+                if (!arcade) { Ui.Ring(t, 12 + 19 * k, .08f, col); return; }
                 Ui.Ring(t, 18 + 46 * k, 0.12f, col); Ui.Disc(t, 8, col);
                 Ui.Text(new Rect(t.x - 60, t.y + 20, 120, 24), input.TapBody ? "BODY" : "HEAD", 17, col, bold: true, shadow: true);
             }
@@ -214,33 +304,54 @@ namespace Pugnora.Game
         void DrawPause(float W)
         {
             Ui.Backdrop(new Color(0.02f, 0.03f, 0.06f, 0.75f));
-            var panel = new Rect(W / 2 - 240, 130, 480, 460); Ui.Card(panel);
+            using var sheet = new InterfaceMotion.Layer(InterfaceMotion.Progress(0,.22f),0,14,.96f,W*.5f,360);
+            var panel = new Rect(W / 2 - 240, 96, 480, 514); Ui.Card(panel);
             float x = panel.x + 40;
-            Ui.Text(new Rect(panel.x, panel.y + 14, panel.width, 50), "PAUSED", 38, Ui.Gold, bold: true);
+            Ui.Text(new Rect(panel.x, panel.y + 14, panel.width, 50), fp.Link == null ? "PAUSED" : "LIVE  •  CLOCK RUNNING", 31, Ui.Gold, bold: true);
             if (Ui.Button(new Rect(x, panel.y + 76, 400, 72), "RESUME", 28, true)) { fp.Paused = false; quitConfirm = false; }
             if (Ui.Button(new Rect(x, panel.y + 162, 400, 52), "CAMERA:  " + (fp.Cam == CamMode.FirstPerson ? "1st person" : "3rd person"), 18)) fp.Cam = fp.Cam == CamMode.FirstPerson ? CamMode.ThirdPerson : CamMode.FirstPerson;
             if (Ui.Button(new Rect(x, panel.y + 224, 400, 52), "CONTROLS:  " + fp.Input.Scheme, 18)) fp.Input.Scheme = (Scheme)(((int)fp.Input.Scheme + 1) % 3);
             Ui.Text(new Rect(panel.x + 24, panel.y + 282, panel.width - 48, 80), Help(fp.Input.Scheme), 14, Ui.Dim);
-            bool career = bout != null && bout.Kind != FightKind.Sparring;
-            if (Ui.DangerButton(new Rect(x, panel.y + 374, 400, 56), career && quitConfirm ? "TAP AGAIN: COUNTS AS A LOSS" : "QUIT FIGHT", 18))
+            if (fp.Engine.CanThrowTowel(0) && Towel(new Rect(x, panel.y + 444,400,52))) return;
+            bool career = fp.Link != null || bout != null && bout.Kind != FightKind.Sparring;
+            if (Ui.DangerButton(new Rect(x, panel.y + 374, 400, 56), career && quitConfirm ? fp.Link != null ? "LEAVE BOTH PLAYERS’ ROOM?" : "TAP AGAIN: COUNTS AS A LOSS" : "QUIT FIGHT", 18))
             {
                 if (career && !quitConfirm) quitConfirm = true;
                 else { quitConfirm = false; QuitFight(); }
             }
         }
 
-        /// Along the bottom, so the corner itself stays in view.
-        void DrawCorner(float W, FightEngine e)
+        bool Towel(Rect r)
         {
-            var me = e.F[0]; float x = W / 2 - 316;
-            if (fp.SecondsOut) return;
-            Ui.Text(new Rect(0, 586, W, 30), "YOUR CORNER  •  next round in " + Mathf.CeilToInt(e.BreakLeft), 19, Ui.Gold, bold: true, shadow: true);
-            if (me.Cuts >= FightEngine.MaxCuts - 1) Ui.Text(new Rect(0, 558, W, 26), "One more cut and the doctor stops the fight.", 15, Ui.Red, bold: true, shadow: true);
-            if (Ui.Button(new Rect(x + 656, 622, 120, 76), "SKIP", 20)) e.SkipBreak();
-            if (me.CornerUsed) return;
-            if (Ui.Button(new Rect(x, 622, 200, 76), "WATER\n+ stamina", 21)) fp.Choose(Corner.Water);
-            if (Ui.Button(new Rect(x + 216, 622, 200, 76), "ICE\n+ health", 21)) fp.Choose(Corner.Ice);
-            if (Ui.Button(new Rect(x + 432, 622, 200, 76), "CUTMAN\nclose a cut (" + me.Cuts + ")", 21, enabled: me.Cuts > 0)) fp.Choose(Corner.Cutman);
+            if (!Ui.DangerButton(r, towelConfirm ? "CONFIRM TKO LOSS" : "THROW IN TOWEL", 16)) return false;
+            if (!towelConfirm) { towelConfirm = true; return false; }
+            towelConfirm = false;
+            fp.Retire();
+            return true;
+        }
+
+        void DrawCorner(float w, FightEngine e)
+        {
+            if (fp.SecondsOut) { towelConfirm = false; return; }
+            var me = e.F[0];
+            float x = w * .5f - 414;
+            Ui.Fade(new Rect(-200,415,w+400,350),new Color(.008f,.011f,.034f,.96f),true);
+            if (!fp.ChatUsed && e.BreakLeft > 6 && fp.CornerShot)
+                for (int i = 0; i < Calls.Questions.Length; i++)
+                    if (Ui.Button(new Rect(x + i * 210, 498,198,51),Calls.Questions[i],17)) fp.Ask(i);
+            string title = "YOUR CORNER   /   " + Mathf.CeilToInt(e.BreakLeft) + "s";
+            if (me.CornerUsed) title += "   •   " + me.CornerChoice.ToString().ToUpper() + " APPLIED";
+            if (me.Cuts >= 2) title += "   •   CUTS AT RISK";
+            Ui.Text(new Rect(x,559,828,38),title,19,Ui.Gold,bold:true,shadow:true);
+            bool hurt = e.CanThrowTowel(0);
+            float bw = hurt ? 179 : 210;
+            for (int i = 0; i < 3; i++)
+            {
+                string label = i == 0 ? "WATER\n+ stamina" : i == 1 ? "ICE\n+ health" : "CUTMAN\n" + me.Cuts + " cuts";
+                if (Ui.Button(new Rect(x + i * (bw+8),609,bw,78),label,18,me.CornerChoice == (Corner)i,!me.CornerUsed && (i != 2 || me.Cuts > 0))) fp.Choose((Corner)i);
+            }
+            if (hurt) Towel(new Rect(x+562,609,184,78));
+            if (fp.Link == null && Ui.Button(new Rect(x + (hurt ? 754 : 656),609,hurt ? 74 : 170,78),"SKIP",16)) e.SkipBreak();
         }
 
         float resultAt;
@@ -249,12 +360,15 @@ namespace Pugnora.Game
         {
             var e = fp.Engine; var r = e.Result; var a = e.F[0]; var b = e.F[1];
             Ui.Backdrop(new Color(0.015f, 0.02f, 0.045f, 0.88f));
-            Ui.Text(new Rect(0, 26, W, 96), r.Winner < 0 ? "DRAW" : r.Winner == 0 ? "YOU WIN" : "YOU LOSE", 76, r.Winner == 0 ? Ui.Gold : Color.white, bold: true, shadow: true);
-            Ui.Text(new Rect(0, 122, W, 32), MethodNames[(int)r.Method] + (r.OnCuts ? "  •  CUTS" : "") + (r.Method <= Method.TKO ? "  •  ROUND " + r.Round : ""), 24, Ui.Dim, bold: true);
+            InterfaceMotion.Lights(W,false);
+            using (new InterfaceMotion.Layer(InterfaceMotion.Progress(0,.39f),0,-14,1.24f,W*.5f,75))
+                Ui.Text(new Rect(0, 26, W, 96), r.Winner < 0 ? "DRAW" : r.Winner == 0 ? "YOU WIN" : "YOU LOSE", 76, r.Winner == 0 ? Ui.Gold : Color.white, bold: true, shadow: true);
+            Ui.Text(new Rect(0, 122, W, 32), MethodNames[(int)r.Method] + (r.Towel ? "  •  TOWEL" : "") + (r.OnCuts ? "  •  CUTS" : "") + (r.Method <= Method.TKO ? "  •  ROUND " + r.Round : ""), 24, Ui.Dim, bold: true);
 
             float side = Mathf.Min(420, W / 2 - 120);
             for (int i = 0; i < 2; i++)
             {
+                using var boxer = InterfaceMotion.Reveal(.05f,i == 0 ? -51 : 51,0);
                 var face = new Rect(i == 0 ? W / 2 - side - 30 : W / 2 + side - 160, 172, 190, 190);
                 if (r.Winner == i) Ui.Highlight(new Rect(face.x - 5, face.y - 5, face.width + 10, face.height + 10));
                 DrawFace(face, i == 0 ? hudMe : hudFoe, i == 0 ? Ui.Blue : Ui.Red);
@@ -265,16 +379,22 @@ namespace Pugnora.Game
             Row(table, 1, Percent(a), "ACCURACY", Percent(b));
             Row(table, 2, b.KnockdownsFight.ToString(), "KNOCKDOWNS", a.KnockdownsFight.ToString());
             Row(table, 3, Mathf.RoundToInt(a.Health).ToString(), "HEALTH LEFT", Mathf.RoundToInt(b.Health).ToString());
-            for (int j = 0; j < r.Cards.Count; j++) Ui.Text(new Rect(0, 410 + j * 28, W, 28), "Judge " + (j + 1) + "     " + r.Cards[j][0] + " - " + r.Cards[j][1], 18, Ui.Dim);
+            for (int j = 0; j < r.Cards.Count; j++)
+                using (InterfaceMotion.Reveal(.31f + j*.08f,0,12)) Ui.Text(new Rect(0, 410 + j * 28, W, 28), "Judge " + (j + 1) + "     " + r.Cards[j][0] + " - " + r.Cards[j][1], 18, Ui.Dim);
             // thumbs are still on the controls when a fight ends, and two at once read as one tap in the middle
             DrawCaption(W, 688);
-            if (Time.unscaledTime - resultAt < 1f) return;
+            if (earned > 0)
+            {
+                string score = match == EventMode.Versus && room.Series ? "    /    SERIES  "+room.Wins+" – "+room.Losses : "";
+                Ui.Text(new Rect(0,499,W,34),(champion ? "CUP CHAMPION    /    " : "")+"+"+earned+" COINS"+score,20,Ui.Gold,bold:true);
+            }
+            if (Time.unscaledTime - resultAt < 1f || EventResult(W,r)) return;
             if (bout != null)
             {
                 if (Ui.Button(new Rect(W / 2 - 170, 540, 340, 80), "CONTINUE", 30, true)) { fp.End(); FinishCareerFight(r.Winner, r.Method); }
                 return;
             }
-            if (exBout.Body != null && r.Winner == 0) Ui.Text(new Rect(0, 498, W, 36), "You take the " + World.Short(exBout.Body) + " title!", 26, Ui.Gold, bold: true);
+            if (exBout.Body != null && r.Winner == 0) Ui.Text(new Rect(0, 156, W, 28), "You take the " + World.Short(exBout.Body) + " title!", 16, Ui.Gold, bold: true);
             if (Ui.Button(new Rect(W / 2 - 320, 540, 300, 80), "REMATCH", 28, true)) { fp.End(); exBout.Config.Seed += 101; BeginBout(exBout, exMeLook, exFoeLook, FightPresenter.AutoLevel); }
             if (Ui.Button(new Rect(W / 2 + 20, 540, 300, 80), "FIGHTERS", 28)) { fp.End(); state = State.Exhibition; }
             if (Ui.Button(new Rect(W / 2 - 90, 636, 180, 50), "MENU", 18)) { fp.End(); state = State.Menu; }
@@ -284,6 +404,7 @@ namespace Pugnora.Game
 
         static void Row(Rect table, int row, string left, string name, string right)
         {
+            using var entry = InterfaceMotion.Reveal(.1f + row*.06f,0,12);
             float y = table.y + 14 + row * 42;
             Ui.Text(new Rect(table.x + 14, y, 96, 36), left, 24, anchor: TextAnchor.MiddleLeft, bold: true);   // wide enough for "100%"
             Ui.Text(new Rect(table.x + 96, y, table.width - 192, 36), name, 14, Ui.Dim, bold: true);
@@ -293,6 +414,10 @@ namespace Pugnora.Game
         void QuitFight()
         {
             fp.End();
+            if (match != EventMode.Regular)
+            {
+                room?.Dispose(); room = null; match = EventMode.Regular; state = State.Menu; return;
+            }
             if (bout == null) { state = State.Exhibition; return; }
             if (bout.Kind == FightKind.Sparring) { bout = null; game.Message = "Sparring cut short."; state = State.Career; return; }
             FinishCareerFight(1, Method.TKO);   // walking out of a real fight is a loss

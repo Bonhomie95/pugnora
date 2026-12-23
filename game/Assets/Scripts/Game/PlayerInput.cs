@@ -56,14 +56,24 @@ namespace Pugnora.Game
 
         public void Reset() { tracks.Clear(); StickActive = false; StickValue = Vector2.zero; GuardHeld = false; TapTime = -9f; queued = Intent.None; }
 
+        public ClubLink Remote;
+        bool Act(FightEngine e, Intent action, float power = 1, bool body = false)
+        {
+            if (Remote == null) return e.Act(0, action, power, body);
+            bool evade = action == Intent.Duck || action == Intent.SlipLeft || action == Intent.SlipRight;
+            if (evade ? !e.CanDodge(0) : !e.CanAct(0)) return false;
+            Remote.Control(action, power, body);
+            return true;
+        }
+
         public void Tick(FightEngine e, bool uiBlocksInput)
         {
             var me = e.F[0];
-            if (e.Phase == Phase.Counting && me.Down) { if (AnyTapDown()) e.Mash(0); Reset(); me.Advance = me.Strafe = 0; return; }
+            if (e.Phase == Phase.Counting && me.Down) { if (AnyTapDown()) { if (Remote == null) e.Mash(0); else Remote.Control(mash:true); } Reset(); me.Advance = me.Strafe = 0; return; }
             if (e.Phase != Phase.Fighting) { e.SetGuard(0, false); Reset(); me.Advance = me.Strafe = 0; return; }
             bool keyGuard = false; Vector2 keys = Vector2.zero;
             KeyboardTick(e, ref keys, ref keyGuard);
-            if (queued != Intent.None && (Time.unscaledTime - queuedAt > BufferSeconds || e.Act(0, queued, queuedPower, queuedBody))) queued = Intent.None;
+            if (queued != Intent.None && (Time.unscaledTime - queuedAt > BufferSeconds || Act(e, queued, queuedPower, queuedBody))) queued = Intent.None;
             if (uiBlocksInput) return;
 
             ptrs.Clear();
@@ -110,7 +120,7 @@ namespace Pugnora.Game
         {
             foreach (var r in HudRects) if (r.Contains(pos)) return;
             var tr = new Track { start = pos, t0 = Time.unscaledTime, pad = -1, role = Role.Strike };
-            if (e.CanClinch(0) && Near(pads[9], pos)) { PadHit[9] = Time.unscaledTime; e.Act(0, Intent.Clinch); return; }
+            if (e.CanClinch(0) && Near(pads[9], pos)) { PadHit[9] = Time.unscaledTime; Act(e, Intent.Clinch); return; }
             int count = Scheme == Scheme.Buttons ? 9 : 4;
             for (int i = 0; i < count; i++)
             {
@@ -142,7 +152,7 @@ namespace Pugnora.Game
         /// Act now, or remember it for a moment so a quick follow-up or a dodge is never swallowed.
         void Do(FightEngine e, Intent i, float power = 1f, bool body = false)
         {
-            if (e.Act(0, i, power, body)) { queued = Intent.None; return; }
+            if (Act(e, i, power, body)) { queued = Intent.None; return; }
             queued = i; queuedPower = power; queuedBody = body; queuedAt = Time.unscaledTime;
         }
 
@@ -190,7 +200,7 @@ namespace Pugnora.Game
                 if (Input.GetKeyDown(KeyCode.Q)) Do(e, Intent.SlipLeft);
                 if (Input.GetKeyDown(KeyCode.E)) Do(e, Intent.SlipRight);
                 if (Input.GetKeyDown(KeyCode.C)) Do(e, Intent.Duck);
-                if (Input.GetKeyDown(KeyCode.F)) e.Act(0, Intent.Clinch);
+                if (Input.GetKeyDown(KeyCode.F)) Act(e, Intent.Clinch);
                 move = new Vector2((Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0), (Input.GetKey(KeyCode.W) ? 1 : 0) - (Input.GetKey(KeyCode.S) ? 1 : 0));
             }
             catch (System.InvalidOperationException) { guard = false; } // new Input System only: keyboard unavailable

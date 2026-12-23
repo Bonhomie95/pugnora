@@ -32,22 +32,32 @@ public class CornerTests
         IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
         void Look(string what) { if (!string.IsNullOrEmpty(dir)) shots.Add(Shot()); }
 
+        Assert.IsNull(Made("Coach0")); Assert.IsNull(Made("Coach1"));
         for (int i = 0; i < 2000 && e.Phase != Phase.Break; i++) yield return null;
         Assert.AreEqual(Phase.Break, e.Phase);
         Assert.IsNull(Made("Stool0"), "the stool is not in yet: they are still walking back");
         yield return Frames(70);   // past the cut, sat down, the first sip on its way up
+        Assert.IsNotNull(Made("Coach0")); Assert.IsNotNull(Made("Coach1"));
         Assert.IsNotNull(Made("Stool0")); Assert.IsNotNull(Made("Bottle0"), "water is what you get if you do not ask");
         Assert.Less(Hips(), 0.7f, "they are standing"); Look("water");
         yield return Frames(45); Look("water, lowered");
         Assert.Greater(Made("Bottle0").transform.up.y, 0.9f, "between sips the bottle comes down, cap up");
 
+        fight.Ask(1);
+        Assert.AreEqual("YOU",fight.Speaker);
+        Assert.AreEqual(Calls.Questions[1],fight.Caption);
+        yield return Frames(40);
+        Assert.AreEqual("COACH",fight.Speaker);
+        Assert.AreEqual(Calls.Answer(e,1),fight.Caption);
         fight.Choose(Corner.Ice);
         yield return Frames(20);
         Assert.IsNotNull(Made("Ice0")); Assert.IsNull(Made("Bottle0")); Look("ice");
+        Assert.IsNotNull(Made("Coach0")); Assert.IsNotNull(Made("Coach1"));
         for (int i = 0; i < 2000 && e.Phase == Phase.Break; i++) yield return null;
         yield return Frames(3);
         Assert.IsNull(Made("Stool0")); Assert.IsNull(Made("Ice0")); Assert.Greater(Hips(), 0.8f, "up for the next round");
 
+        Assert.IsNull(Made("Coach0")); Assert.IsNull(Made("Coach1"));
         for (int i = 0; i < 2000 && e.Phase != Phase.Break; i++) yield return null;
         e.F[0].CutLeft.Add(true); e.F[0].CutLeft.Add(false);
         yield return Frames(40);
@@ -59,6 +69,21 @@ public class CornerTests
         yield return Frames(66);   // 2.2s on: the stool is out, they are on their feet, the corner is still in shot
         Assert.AreEqual(Phase.Break, e.Phase); Assert.IsNull(Made("Stool0")); Assert.Greater(Hips(), 0.8f); Look("seconds out");
 
+        e.F[0].Health = 20;
+        fight.Retire();
+        yield return Frames(18);
+        Assert.IsTrue(e.Result.Towel);
+        Assert.AreEqual(1,e.Result.Winner);
+        Assert.IsNull(Made("Coach0"));
+        var towel = Made("Corner towel");
+        Assert.IsNotNull(towel);
+        var mesh = towel.GetComponent<MeshFilter>().sharedMesh;
+        Assert.Greater(mesh.bounds.center.y,.5f);
+        Look("towel in flight");
+        yield return Frames(26);
+        Assert.Less(mesh.bounds.max.y,.08f);
+        Assert.Greater(mesh.bounds.min.y,0);
+        Look("towel landed");
         if (shots.Count > 0) Sheet(shots, Path.Combine(dir, "corner.png"));
         fight.End();
         foreach (var made in SceneManager.GetActiveScene().GetRootGameObjects())

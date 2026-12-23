@@ -69,26 +69,11 @@ namespace Pugnora.Game
             if (GameObject.Find("RingSpot") != null) return;   // a second arena would double every light
             var cam = Camera.main;
             if (cam == null) { var c = new GameObject("Main Camera"); cam = c.AddComponent<Camera>(); c.tag = "MainCamera"; c.AddComponent<AudioListener>(); }
+            if (Object.FindFirstObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
             cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.03f, 0.03f, 0.06f);
             Box("Floor", new Vector3(0, -0.75f, 0), new Vector3(60, 1, 60), new Color(0.06f, 0.055f, 0.07f), gloss: 0f);
-            Box("Canvas", new Vector3(0, -0.05f, 0), new Vector3(7.2f, 0.1f, 7.2f), new Color(0.17f, 0.25f, 0.4f));
-            Box("Apron", new Vector3(0, -0.12f, 0), new Vector3(8.4f, 0.1f, 8.4f), new Color(0.6f, 0.1f, 0.1f));
-            var dark = new Color(0.15f, 0.15f, 0.2f);
-            foreach (var (x, z, pad) in new[] { (-3.4f, -3.4f, new Color(0.1f, 0.25f, 0.8f)), (3.4f, -3.4f, dark), (-3.4f, 3.4f, dark), (3.4f, 3.4f, new Color(0.8f, 0.1f, 0.1f)) })
-            {
-                Box("Post", new Vector3(x, 0.7f, z), new Vector3(0.12f, 0.7f, 0.12f), dark, PrimitiveType.Cylinder);   // cylinders are 2 units tall
-                Box("Pad", new Vector3(x * 0.985f, 0.85f, z * 0.985f), new Vector3(0.24f, 0.42f, 0.24f), pad, PrimitiveType.Capsule);
-            }
-            Box("Logo", new Vector3(0, 0.001f, 0), new Vector3(2.2f, 0.002f, 2.2f), new Color(0.75f, 0.55f, 0.15f), PrimitiveType.Cylinder);
-            Box("LogoCore", new Vector3(0, 0.003f, 0), new Vector3(1.9f, 0.002f, 1.9f), new Color(0.19f, 0.27f, 0.42f), PrimitiveType.Cylinder);
-            for (int i = 0; i < 3; i++)
-            {
-                float y = 0.5f + i * 0.35f; var col = i == 1 ? Color.white : new Color(0.85f, 0.1f, 0.1f);
-                Box("RopeN", new Vector3(0, y, -3.4f), new Vector3(6.8f, 0.04f, 0.04f), col);
-                Box("RopeS", new Vector3(0, y, 3.4f), new Vector3(6.8f, 0.04f, 0.04f), col);
-                Box("RopeE", new Vector3(3.4f, y, 0), new Vector3(0.04f, 0.04f, 6.8f), col);
-                Box("RopeW", new Vector3(-3.4f, y, 0), new Vector3(0.04f, 0.04f, 6.8f), col);
-            }
+            Box("Apron", new Vector3(0, -.17f, 0), new Vector3(8.4f, .2f, 8.4f), new Color(.058f,.067f,.105f));
+            cam.gameObject.AddComponent<RingsideLens>();
             Crowd.Build();
             var spot = new GameObject("RingSpot").AddComponent<Light>(); spot.type = LightType.Spot; spot.range = 22; spot.spotAngle = 82; spot.intensity = 1.5f;
             spot.color = new Color(1f, 0.96f, 0.9f); spot.transform.position = new Vector3(0, 6.5f, 0); spot.transform.rotation = Quaternion.Euler(90, 0, 0);
@@ -99,10 +84,11 @@ namespace Pugnora.Game
             RenderSettings.customReflectionTexture = Hall(); RenderSettings.reflectionIntensity = 1f;
             // the key light grounds the boxers with soft shadows; phone quality tiers have them off, so set them here
             var key = Sun("Key", new Color(1f, 0.93f, 0.85f), 0.95f, 50, -28);   // steep, like the lights over a ring
-            key.shadows = LightShadows.Soft; key.shadowStrength = 0.7f; key.shadowBias = 0.03f; key.shadowNormalBias = 0.35f;
+            key.shadows = LightShadows.Soft; key.shadowStrength = 0.81f; key.shadowBias = 0.03f; key.shadowNormalBias = 0.35f;
             QualitySettings.shadowDistance = 9f;
             QualitySettings.shadowProjection = ShadowProjection.CloseFit; QualitySettings.shadowCascades = 1;
-            Sun("Rim", new Color(0.6f, 0.68f, 1f), 0.8f, 22, 152);
+            var rim = Sun("Rim", new Color(.6f,.68f,1f), .8f, 26, 142);
+            Venue.Build(key, rim, spot);
         }
     }
 }

@@ -45,7 +45,7 @@ namespace Pugnora.Sim
         public int Rounds = 6;
         public float RoundSeconds = 90f;
         public float BreakSeconds = 10f;
-        public float SecondsPerCount = 0.7f;
+        public float SecondsPerCount = 1f;
         public int Seed = 1;
         public bool ThreeKnockdownRule = true;
         public float StartDistance = 0.6f;   // where each round starts, in reach units
@@ -57,6 +57,7 @@ namespace Pugnora.Sim
         public Method Method;
         public int Round;
         public float RoundTime;
+        public bool Towel;
         public bool OnCuts;             // the doctor stopped it
         public List<int[]> Cards = new List<int[]>(); // per judge: {total0, total1}
         public override string ToString() =>

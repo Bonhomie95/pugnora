@@ -9,6 +9,7 @@ namespace Pugnora.Game
     {
         const float Edge = 3.1f, Watch = 1.75f, Speed = 2.7f;   // how near the ropes; metres from the boxers' midpoint; top speed
         public readonly Transform Root;
+        readonly FootShadows shadows;
         readonly BoxerRig rig; readonly Gait gait = new Gait();
         readonly Transform hips, spine, head;
         public Vector3 HeadPoint => head.position;
@@ -18,6 +19,7 @@ namespace Pugnora.Game
         public Referee()
         {
             rig = new BoxerRig(new Look { Skin = 1, Hair = 2, HairColor = 7 }, "Referee", "REF");
+            shadows = new FootShadows(rig);
             Root = rig.Holder.transform; hips = rig.Joint("Hips"); spine = rig.Joint("Spine"); head = rig.Joint("Head");
         }
 
@@ -114,7 +116,10 @@ namespace Pugnora.Game
                 var to = fallen.HeadPoint - (Root.position + Vector3.up * (rig.HipHeight + 0.6f));
                 nod = Mathf.Lerp(nod, Mathf.Clamp(Mathf.Atan2(-to.y, Flat(to).magnitude) * Mathf.Rad2Deg, 0f, 45f), bend);
             }
-            rig.Turn("Head", nod, 0, 0);
+            float beat = fallen == null ? 0 : fallen.Down ? e.F[down].DownCount % 1f : 0;
+            float call = fallen != null && e.F[down].DownCount >= 1 ? Mathf.Exp(-beat * 5f) : Mathf.Clamp01(boxT * 1.4f);
+            rig.Turn("Head", nod + call * 4f, 0, 0);
+            rig.Express(dt, .06f + .82f * call, bend * .35f, 0, 0, fallen?.HeadPoint ?? (a.HeadPoint + b.HeadPoint) / 2);
             for (int s = 0; s < 2; s++)
             {
                 float side = s == 0 ? -1f : 1f;
@@ -122,6 +127,7 @@ namespace Pugnora.Game
                 rig.Sole(s, 0, gait.Feet[s].yaw);
             }
 
+            shadows.Pose();
             // hands
             var fwd = Root.forward; var right = Root.right; var up = Vector3.up;
             var chest = Root.position + up * (rig.HipHeight + 0.32f - bend * 0.2f);
@@ -133,7 +139,7 @@ namespace Pugnora.Game
                 var pole = new Vector3(side * 0.5f, -0.25f, -1f);
                 if (fallen != null && !stopped && s == 1)
                 {   // the count: the arm swings up and out, clear of his face, and chops down over the boxer on every number
-                    float p = e.F[down].DownCount % 1f, high = p < 0.8f ? Mathf.SmoothStep(0, 1, p / 0.8f) : 1f - (p - 0.8f) / 0.2f;
+                    float high = Mathf.SmoothStep(0, 1, (beat - .1f) / .57f) * Mathf.SmoothStep(1, 0, (beat - .71f) / .29f);
                     hand = chest + Vector3.Lerp(fwd * 0.55f + right * 0.1f - up * 0.2f, fwd * 0.2f + right * 0.55f + up * 0.45f, high);
                     pole = new Vector3(0.7f, -0.5f, 0);
                 }
@@ -159,7 +165,21 @@ namespace Pugnora.Game
                     hand = Vector3.Lerp(hand, chest + up * 0.5f + fwd * 0.16f + right * (side * 0.34f * Mathf.Cos(waveT * 9f)), w);
                     pole = Vector3.Lerp(pole, new Vector3(side, -0.2f, 0), w);
                 }
+                int count = fallen == null ? 0 : Mathf.FloorToInt(e.F[down].DownCount);
+                bool counting = count > 0 && !stopped && (s == 1 || count > 5 && !fallen.Waiting);
+                if (s == 0 && counting)
+                {
+                    hand = chest + fwd * .38f - right * .32f + up * .09f;
+                    pole = new Vector3(-.6f,-1,0);
+                }
                 rig.Arm(s, hand, pole);
+                rig.Fingers(s, counting ? Mathf.Clamp(count - (s == 1 ? 0 : 5), 0, 5) : 5, 1f);
+                if (counting)
+                {
+                    var wrist = rig.Joint(s == 0 ? "GloveL" : "GloveR");
+                    var turn = Root.rotation * Quaternion.Euler(-151, s == 0 ? 76 : -76, 0) * rig.ModelRest(wrist.name);
+                    wrist.rotation = Quaternion.Slerp(wrist.rotation, turn, s == 0 ? .95f : Mathf.SmoothStep(0, .92f, beat / .45f) * (1 - Mathf.SmoothStep(0, 1, (beat - .72f) / .25f)));
+                }
             }
         }
 

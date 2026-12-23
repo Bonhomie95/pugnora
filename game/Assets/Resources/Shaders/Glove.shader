@@ -7,6 +7,7 @@ Shader "Pugnora/Glove"
         _Color ("Leather", Color) = (0.7,0.05,0.05,1)
         _Side ("Which way the back of the hand faces (x)", Float) = 1
         _Glossiness ("Shine", Range(0,1)) = 0.6
+        _Detail ("Microstructure", 2D) = "gray" {}
         _EmissionColor ("Flash", Color) = (0,0,0,0)
     }
     SubShader
@@ -21,6 +22,7 @@ Shader "Pugnora/Glove"
         float _Side;
         half _Glossiness;
         half4 _EmissionColor;
+        sampler2D _Detail;
 
         struct Input { float3 at; };
 
@@ -49,14 +51,19 @@ Shader "Pugnora/Glove"
             float lace = within(out_ + 0.020) * within(abs(p.z) - 0.022) * within(p.y - 0.046) * within(-0.030 - p.y);
             float zig = max(near(frac((p.y + p.z * 0.9) / 0.017) - 0.5, 0.13), near(frac((p.y - p.z * 0.9) / 0.017) - 0.5, 0.13));
 
-            half3 leather = _Color.rgb * (0.92 + 0.16 * hash(floor(p * 700)));
+            float2 uv = (p.yz + p.x * float2(.63,.45)) * 10;
+            half4 grain = tex2D(_Detail, uv);
+            half ripple = tex2D(_Detail, uv * float2(.18,.036)).b - .5;
+            float stitch = near(p.y + .123 - .3 * p.z, .00065) * within(abs(frac((p.z + p.x) * 172) - .5) - .32);
+            half3 leather = _Color.rgb * (.78 + .25 * grain.b + .12 * ripple + stitch * .46);
             leather *= 1 - 0.6 * seam;
             half3 white = half3(0.72, 0.72, 0.70);
             leather = lerp(leather, white, badge);
             leather = lerp(leather, _Color.rgb, mark);
             leather = lerp(leather, white, lace * zig);
             o.Albedo = leather;
-            o.Smoothness = _Glossiness * (1 - 0.5 * seam);
+            o.Smoothness = (_Glossiness + .15 * (grain.b - .5) + .07 * ripple) * (1 - .52 * seam - .22 * stitch);
+            o.Metallic = .04;
             o.Emission = _EmissionColor.rgb;
         }
         ENDCG

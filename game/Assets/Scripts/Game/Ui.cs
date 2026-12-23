@@ -16,13 +16,13 @@ namespace Pugnora.Game
         enum Look { Button, Primary, Selected, Disabled, Panel, Tint, Danger }
         static readonly Dictionary<long, Texture2D> shapes = new Dictionary<long, Texture2D>();
         static readonly Dictionary<int, Texture2D> icons = new Dictionary<int, Texture2D>(), solids = new Dictionary<int, Texture2D>();
-        static Font head, body; static GUIStyle label, field, blank; static Texture2D vignette, fade, glow;
+        static Font head, body; static GUIStyle label, field, blank; static Texture2D vignette, fade, glow, shine;
 
         // The project is linear for the 3D lighting, and the menu shader takes a tint as a linear value, so tinted shapes came out
         // much paler than written (mint health bars, a navy instead of near-black backdrop). Tints are converted on the way in;
         // flat fills use a texel of the colour instead, because an 8-bit linear tint turns near-black into green-black.
         static bool Linear => QualitySettings.activeColorSpace == ColorSpace.Linear;
-        static Color Tint(Color c) => Linear ? c.linear : c;
+        static Color Tint(Color c) { c.a *= GUI.color.a; return Linear ? c.linear : c; }
 
         // On iOS (seen in the Simulator) that shader also gamma-encodes textures by hand although the screen encodes too, so buttons
         // and portraits wash out. Not guessed from the platform: the first menu frame paints a mid-grey square and reads it back,
@@ -66,6 +66,7 @@ namespace Pugnora.Game
             blank = new GUIStyle();
             vignette = Make(64, 64, (x, y) => { float dx = x / 63f - 0.5f, dy = y / 63f - 0.42f; return new Color(0, 0, 0, Mathf.Clamp01((dx * dx + dy * dy) * 1.9f - 0.08f)); });
             fade = Make(1, 32, (x, y) => new Color(1, 1, 1, y / 31f));   // white, clear at the bottom to solid at the top
+            shine = Make(96,64,(x,y) => new Color(1,1,1,Mathf.Max(0,1-Mathf.Abs(x-30-y*.55f)/30)));
             glow = Make(128, 128, (x, y) => { float dx = x / 63.5f - 1f, dy = y / 63.5f - 1f; return new Color(1, 1, 1, Mathf.Pow(Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy)), 1.4f)); });
         }
 
@@ -126,6 +127,7 @@ namespace Pugnora.Game
                     var s = new Color(shadow.r, shadow.g, shadow.b, sa);
                     return inside >= 1 ? c : Color.Lerp(s, c, inside);
                 });
+                tex.Apply(false,true);
                 shapes[key] = tex;
             }
             var old = GUI.color; GUI.color = new Color(old.r, old.g, old.b, old.a * alpha);
@@ -138,7 +140,7 @@ namespace Pugnora.Game
             if (Event.current.type != EventType.Repaint) return;
             Color32 p = c; p.a = 255; int key = p.r << 16 | p.g << 8 | p.b;
             if (!solids.TryGetValue(key, out var t)) { t = Picture(1, 1, new[] { p }); t.Apply(); solids[key] = t; }
-            var o = GUI.color; GUI.color = new Color(1, 1, 1, c.a); GUI.DrawTexture(r, t); GUI.color = o;
+            var o = GUI.color; GUI.color = new Color(1, 1, 1, c.a * o.a); GUI.DrawTexture(r, t); GUI.color = o;
         }
         /// Cover the whole screen, including outside the safe area, with darkened corners.
         public static void Backdrop(Color c)
@@ -189,11 +191,23 @@ namespace Pugnora.Game
         {
             var draw = enabled && Pressed(r) ? new Rect(r.x + 2, r.y + 2, r.width - 4, r.height - 4) : r;   // press in
             Shape(draw, look);
+            if (look == Look.Primary && !InterfaceMotion.Reduced && Event.current.type == EventType.Repaint)
+            {
+                float pass = Mathf.Repeat(InterfaceMotion.Age + r.y * .0006f, 4.6f);
+                if (pass < 1.3f)
+                {
+                    float u = pass / 1.3f;
+                    var old = GUI.color;
+                    GUI.color = new Color(1,1,1,old.a * .21f * Mathf.Sin(u * Mathf.PI));
+                    GUI.DrawTexture(new Rect(draw.x + (draw.width - draw.height)*u,draw.y+3,draw.height,draw.height-6),shine);
+                    GUI.color = old;
+                }
+            }
             Text(new Rect(draw.x + 8, draw.y, draw.width - 16, draw.height), s, size,
                 look == Look.Primary ? Ink : look == Look.Disabled ? new Color(0.45f, 0.49f, 0.6f) : look == Look.Selected ? Gold : Color.white, bold: true);
             if (!enabled) return false;
             bool hit = GUI.Button(r, GUIContent.none, blank);
-            if (hit) Sfx.Play("tick", 0.5f);
+            if (hit) { InterfaceMotion.Touch(Event.current.mousePosition); Sfx.Play("tick", 0.5f); }
             return hit;
         }
 
@@ -238,9 +252,12 @@ namespace Pugnora.Game
         /// Row of mutually exclusive choices; returns the selected index.
         public static int Choice(Rect r, int selected, params string[] options)
         {
+            int before = selected;
             float w = (r.width - 10 * (options.Length - 1)) / options.Length;
             for (int i = 0; i < options.Length; i++)
                 if (Button(new Rect(r.x + i * (w + 10), r.y, w, r.height), options[i], w < 100 ? 15 : 18, i == selected ? Look.Selected : Look.Button, true)) selected = i;   // small buttons, small text
+            if (selected != before) InterfaceMotion.Pick(r,before,selected);
+            InterfaceMotion.Underline(r,selected,w);
             return selected;
         }
 

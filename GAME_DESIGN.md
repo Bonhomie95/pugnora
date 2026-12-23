@@ -59,20 +59,35 @@ Every scheme: the left thumb is a move stick (screen directions); bottom right a
 - Lawyer review of fighter and belt names before launch.
 - Pick final art style (stylized realistic recommended for mobile performance).
 
-## Status (2026-12-21)
+## Status (2026-12-22)
 
-Playable end to end. Menus, fights, announcements, the corner and decisions were checked on the iOS Simulator and an Android emulator (60 fps there). 55 EditMode and 10 PlayMode tests pass. Audio has not been listened to, and nothing has run on a physical phone.
+The active build includes exhibition and career fights, a training club, and a championship arena. Physical device frame rate and thermal behaviour still need measurement.
+
 - `Sim`: deterministic fight engine (windups, guard/parry, slips, head/body, stamina and wind, daze, knockdowns with a get-up count, clinching, corner, cuts, 3 judges), punch and foot speed from the Speed stat, tiredness and daze, skill-driven AI, adaptive difficulty.
 - `Controls` + `Game/PlayerInput`: Swipe (default), Buttons, Tactical, keyboard.
 - `Career`: `CareerGame` holds all rules (amateur, tournament, pro, title, defence, sparring, training, injuries, aging, purses, managers, sponsors, level-gated shop, gems, weight moves, retirement to heir/coach), `World` (18 divisions, 3 fictional bodies), full-world save.
-- `Game`: skinned human boxers and a referee, planted footwork and posed punches, falls and get-ups, two cameras, soft ring shadows, IMGUI theme, procedural audio. Announcer, referee and coach speak with the phone's text-to-speech (captioned); corner coaches with stool, water, ice and swab; damage and sweat on the fighters; vibration; graphics levels with automatic step-down. The scene is built from code, so engine-code stripping must stay off and materials come from `Resources/` (`Base`, `Fade`, `Cutout`); a shader feature no material asset uses is stripped from builds.
+- `Game`: skinned human boxers and a referee, planted footwork and posed punches, falls and get-ups, two cameras, soft ring shadows, IMGUI theme, procedural audio. The PA, official, coach and commentator use local speech clips with optional device speech for names. Corner props include a stool, water, ice and swab. The game tracks damage and sweat on the fighters; vibration; graphics levels with automatic step-down. The scene is built from code, so engine-code stripping must stay off and materials come from `Resources/` (`Base`, `Fade`, `Cutout`); a shader feature no material asset uses is stripped from builds.
 
-Not built: real-money gem packs, AdMob rewarded ads, server wallet/receipt validation, online play, recorded audio, motion capture. Gems and ads need store products, an AdMob account and the receipt server before any code can be tested.
+## Club and local play
+
+The home menu opens Career, Quick Fight, Exhibition, 1 v 1, Tournaments, Sparring, Daily Challenge, Club Upgrades and Settings. The club record is saved in local preferences. Club bonuses apply in Quick Fight, solo tournaments and gym sparring. Career keeps its own progression. Friend matches give both boxers equal stats. The daily challenge rotates opponents at UTC midnight with fixed ratings.
+
+The daily format draws on [EA's description of timed solo challenges](https://www.ea.com/games/ufc/ufc-5/news/ufc-5-game-modes). [Undisputed's multiplayer update](https://www.playundisputed.com/news/undisputed-update20patchnotes) describes limiting fighter stats for competitive balance. Pugnora uses a shared starting rating of 73 for both human players.
+
+`ClubLink` accepts a single peer on a trusted LAN. The room code helps pair the two devices. It provides no encryption or account authentication. `RingsideFrame` sends the host's simulation state to the guest with fighter indices, scores and positions rotated for the local view. Guest controls go back to the host for resolution. Knockouts, corner retirements, scorecards and round transitions follow the host clock. Both devices must stay connected. There is no public matchmaking service.
+
+`Broadcast.txt` contains the spoken lines and their asset keys. `tools/speech/render.py` renders them locally with Kokoro-82M. Set `REBUILD=1` to regenerate existing WAVs. Unity ships the clips and script, so the speech model and Python are unnecessary at runtime. The referee interrupts analysis and the coach leaves before each round starts. Fighter questions are text and the coach answers aloud. A corner retirement produces a cloth toss, a TKO and a dedicated announcement.
 
 ## Art pipeline (how the people are made)
 
 `tools/blender/human_boxer.py` (run headless: `Blender -b --factory-startup -P tools/blender/human_boxer.py`, needs the MPFB add-on and its CC0 asset pack) builds six boxer bodies (men and women, three ethnicities) and the referee from MakeHuman, skinned to the game's 16 joints, with our own gloves, trunks, boots, referee kit, hair caps and beards, plus MakeHuman's eyebrows, eyelashes and short, long and ponytail hair. It writes `game/Assets/Resources/Humans/`. The corner coaches reuse the referee body in team colours. `ONLY=REF` or `ONLY=MA,FC` rebuilds a few; `-- <dir>` renders previews.
 
-Motion is posed at runtime, not played from clips: `Game/Gait.cs` keeps feet planted and steps them, `Game/Moves.cs` holds the key poses, `Game/FighterView.cs` and `Game/Referee.cs` drive the joints. `boxer_anim.py`/`BoxerClips.json` are still used for the victory clip only.
+`Game/Gait.cs` handles planted feet and stepping, `Game/Moves.cs` holds key poses, and `Game/FighterView.cs` and `Game/Referee.cs` drive the joints at runtime. `boxer_anim.py`/`BoxerClips.json` are still used for the victory clip only.
 
-Next: store monetisation (IAP, rewarded ads, receipt server), a performance pass on real phones, recorded sound and voices, textured hair for the remaining styles (buzz, fade, afro, mohawk, braids, bun).
+The PHM2 export includes per-vertex occlusion, facial landmarks, sparse expression and face shape offsets, and individual finger curls on the official. `expressions.py` matches MPFB targets to the exported topology. `paint.py` builds surface detail. Keep all seven files in sync with the reader in `Humans.cs`. Regenerating the visual assets does not require migrating career saves.
+
+`Venue` changes the room, lights and crowd audio between sessions. `RingsideLens` softens distant objects using depth and bypasses the effect on Low. The main menu and character editor animate the same rigs used in fights. `InterfaceMotion` runs on unscaled time, so the results and pause menus work during slow motion.
+
+`TrainingRoom` runs the bag simulation separately from career progression. Skill drills and Balanced Camp apply the existing training rules once on completion. Quick Finish takes the same path, while cancelling spends no session.
+
+Remaining presentation work includes measuring frame times on real phones, testing audio on physical speakers and headphones, and adding hair detail for close shots.

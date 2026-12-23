@@ -27,6 +27,7 @@ namespace Pugnora.Game
         static readonly Color[] Soles = { new Color(0.07f, 0.06f, 0.06f), new Color(0.75f, 0.74f, 0.72f), new Color(0.3f, 0.17f, 0.09f) };
 
         static Crowd it;
+        Material lettering; Font typeface;
         static Figure[][,] people;   // [person][pose, detail]
         readonly GameObject[] calm = new GameObject[Sections], up = new GameObject[Sections];
         readonly float[] from = new float[Sections], to = new float[Sections];
@@ -39,7 +40,7 @@ namespace Pugnora.Game
         }
 
         /// Something happened worth getting up for: 1 is a knockdown or the end, about 0.4 a big shot.
-        public static void React(float strength) { Sfx.Roar(strength); if (it != null) it.Stir(strength); }
+        public static void React(float strength) { if (Venue.Training) return; Sfx.Roar(strength); if (it != null) it.Stir(strength); }
 
         void Stir(float strength)
         {
@@ -224,7 +225,7 @@ namespace Pugnora.Game
         {
             var font = Resources.Load<Font>("Fonts/Head");
             var paint = new Material(Resources.Load<Shader>("Shaders/Sign")) { mainTexture = font.material.mainTexture, hideFlags = HideFlags.HideAndDontSave };
-            Font.textureRebuilt += f => { if (f == font && paint != null) paint.mainTexture = font.material.mainTexture; };   // the menus share this font
+            typeface = font; lettering = paint; Font.textureRebuilt += FontChanged;
             var gold = new Color(0.9f, 0.7f, 0.24f); var white = new Color(0.68f, 0.7f, 0.78f);
             for (int side = 0; side < 4; side++)
             {
@@ -233,8 +234,15 @@ namespace Pugnora.Game
                     Sign(font, paint, k == 0 ? "PUGNORA" : "FIGHT NIGHT", round * new Vector3(k * 3.3f, Ground + 0.3f, -5.1f), round * Quaternion.Euler(0, 180f, 0), 0.032f, k == 0 ? gold : white);
             }
             // the name on the canvas, faint, inside the ring of the logo
-            Sign(font, paint, "PUGNORA", new Vector3(0, 0.006f, 0), Quaternion.Euler(90f, 0, 0), 0.026f, new Color(0.9f, 0.7f, 0.24f, 0.5f));
+            Sign(font, paint, "PUGNORA", new Vector3(0, 0.006f, 0), Quaternion.Euler(90f, 0, 0), 0.038f, new Color(.91f,.8f,.59f,.65f));
         }
+
+        void FontChanged(Font f)
+        {
+            if (f == typeface && lettering != null) lettering.mainTexture = f.material.mainTexture;
+        }
+
+        void OnDestroy() => Font.textureRebuilt -= FontChanged;
 
         void Sign(Font font, Material paint, string text, Vector3 at, Quaternion turn, float size, Color colour)
         {

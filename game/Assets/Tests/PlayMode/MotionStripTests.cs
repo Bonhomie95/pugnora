@@ -17,6 +17,18 @@ public class MotionStripTests
     readonly Dictionary<string, Vector3> lastFoot = new Dictionary<string, Vector3>();
     float drift, planted, eyeFar, refNear = 9f; int refFrames, refBlocking, refOutside, refFront, eyeFrames, eyeSeen;
 
+    readonly List<Renderer> hidden = new();
+    [TearDown]
+    public void ResetScene()
+    {
+        foreach (var rope in hidden) if (rope != null) rope.enabled = true;
+        hidden.Clear();
+        if (fight != null) { fight.End(); fight.Scripted = false; }
+        if (cam != null) UnityEngine.Object.DestroyImmediate(cam.gameObject);
+        if (Camera.main != null) Camera.main.ResetAspect();
+        Time.captureDeltaTime = 0;
+    }
+
     [UnityTest]
     public IEnumerator Motion()
     {
@@ -26,7 +38,7 @@ public class MotionStripTests
         fight = UnityEngine.Object.FindFirstObjectByType<FightPresenter>();
         cam = new GameObject("StripCamera").AddComponent<Camera>(); cam.enabled = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.03f, 0.03f, 0.06f);
         cam.nearClipPlane = 0.05f;
-        foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.name.StartsWith("Rope")) r.enabled = false;   // ropes would cross the strips
+        foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.enabled && r.name.StartsWith("Rope")) { hidden.Add(r); r.enabled = false; }   // ropes would cross the strips
         Begin();
 
         // footwork: walk in, back off, circle, then stop; then the same again as a very quick fighter
@@ -312,16 +324,33 @@ public class MotionStripTests
         while (n < frames)
         {
             drive?.Invoke(t);
+            // Read the actual frame once skinning and rigid glove transforms
+            // have both been updated. A manual Render here can mix two poses.
+            bool capture = t + 1f / 30f >= next;
+            if (capture)
+            {
+                aim?.Invoke();
+                if (aim != null)
+                {
+                    foreach (var r in Ref().GetComponentsInChildren<Renderer>()) r.enabled = false;
+                    lens.enabled = true;
+                }
+                lens.targetTexture = rt;
+            }
             yield return null; Track(); if (aim == null) WatchReferee(); t += 1f / 30f;
             if (aim == null && fight.Cam == CamMode.FirstPerson && e.Phase != Phase.Over && !e.F[0].Down && e.Time > e.F[0].ClinchUntil + 1f)
             { var off = Camera.main.transform.position - View(0, "Head").position; off.y = 0; eyeFar = Mathf.Max(eyeFar, off.magnitude); }
-            if (t < next) continue;
-            next += every; aim?.Invoke();
-            foreach (var r in Ref().GetComponentsInChildren<Renderer>()) r.enabled = aim == null && !(r.name.StartsWith("Hair_") && r.name != "Hair_Short");
-            lens.targetTexture = rt; lens.Render(); RenderTexture.active = rt; shot.ReadPixels(new Rect(0, 0, W, H), 0, 0); shot.Apply(); RenderTexture.active = null; lens.targetTexture = null;
-            foreach (var r in Ref().GetComponentsInChildren<Renderer>()) r.enabled = true;
+            if (!capture) continue;
+            next += every;
+            RenderTexture.active = rt; shot.ReadPixels(new Rect(0, 0, W, H), 0, 0); shot.Apply(); RenderTexture.active = null; lens.targetTexture = null;
+            if (aim != null)
+            {
+                lens.enabled = false;
+                foreach (var r in Ref().GetComponentsInChildren<Renderer>()) r.enabled = true;
+            }
             sheet.SetPixels(n % Cols * W, sheet.height - (n / Cols + 1) * H, W, H, shot.GetPixels()); n++;
         }
         File.WriteAllBytes(Path.Combine(dir, name + ".png"), sheet.EncodeToPNG());
+        UnityEngine.Object.Destroy(rt); UnityEngine.Object.Destroy(shot); UnityEngine.Object.Destroy(sheet);
     }
 }

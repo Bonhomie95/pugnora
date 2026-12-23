@@ -5,7 +5,7 @@ using Pugnora.Controls;
 namespace Pugnora.Sim
 {
     /// Deterministic, UnityEngine-free fight simulation. Drive with Act()/SetGuard()/Fighter.Advance+Strafe and Update(dt).
-    public sealed class FightEngine
+    public sealed partial class FightEngine
     {
         public const float RingHalf = 2.95f;              // how far a fighter's centre can get from the middle
         public const float MinGap = 0.75f, Span = 0.8f;   // metres; Distance 0..1 maps to MinGap..MinGap+Span
@@ -170,6 +170,20 @@ namespace Pugnora.Sim
 
         /// The corner is done early: just time for the round to be called.
         public void SkipBreak() { if (Phase == Phase.Break) BreakLeft = Math.Min(BreakLeft, 3.2f); }
+
+        public bool CanThrowTowel(int who)
+        {
+            if ((uint)who > 1 || (Phase != Phase.Fighting && Phase != Phase.Break)) return false;
+            var f = F[who];
+            return f.Health <= 30 || f.KnockdownsFight >= 2 || f.Cuts >= 2;
+        }
+
+        public bool ThrowTowel(int who)
+        {
+            if (!CanThrowTowel(who)) return false;
+            Finish(new FightResult { Winner = 1 - who, Method = Method.TKO, Towel = true, Round = Round, RoundTime = RoundTime });
+            return true;
+        }
 
         /// One choice per break.
         public bool CornerWork(int who, Corner c)

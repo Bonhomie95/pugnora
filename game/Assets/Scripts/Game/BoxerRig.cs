@@ -68,6 +68,42 @@ namespace Pugnora.Game
         readonly Renderer[][] gloveRends = new Renderer[2][];
         readonly List<Material> skins = new List<Material>();   // the bare skin, which is what a fight marks
         Marks marks;
+        public readonly Vector3 Mouth, Eye;
+        readonly List<(SkinnedMeshRenderer skin, int blink, int breath, int sip, int strain)> expressions = new();
+        Material eyes;
+        SkinnedMeshRenderer hands;
+        readonly int[,] curl = new int[2,5];
+        float nextBlink, blinkAge = 1f;
+        int blinks;
+        Vector2 gaze;
+
+        // A brief involuntary closure after contact, staggered blinks, and independent
+        // eye tracking. The same rig is used by the corner teams and the official.
+        public void Express(float dt, float breath, float strain, float sip, float squint, Vector3 focus)
+        {
+            nextBlink -= dt;
+            if (nextBlink <= 0f)
+            {
+                blinkAge = 0f;
+                nextBlink = 2.1f + Mathf.Repeat(++blinks * 1.832f + HipHeight * 74f, 3.1f);
+            }
+            blinkAge += dt;
+            float close = Mathf.Min(Mathf.SmoothStep(0, 1, blinkAge / 0.058f), Mathf.SmoothStep(1, 0, (blinkAge - 0.075f) / 0.105f));
+            foreach (var e in expressions)
+            {
+                if (e.blink >= 0) e.skin.SetBlendShapeWeight(e.blink, Mathf.Max(close, squint) * 98f);
+                if (e.breath >= 0) e.skin.SetBlendShapeWeight(e.breath, Mathf.Clamp01(breath) * 39f);
+                if (e.sip >= 0) e.skin.SetBlendShapeWeight(e.sip, sip * 56f);
+                if (e.strain >= 0) e.skin.SetBlendShapeWeight(e.strain, strain * 63f);
+            }
+            if (eyes == null) return;
+            var h = Joint("Head");
+            var dir = Quaternion.Inverse(h.rotation * Quaternion.Inverse(ModelRest("Head"))) * (focus - h.position).normalized;
+            var aim = Vector2.ClampMagnitude(new Vector2(dir.x, dir.y), 0.27f);
+            gaze = Vector2.Lerp(gaze, aim, 1f - Mathf.Exp(-dt * 20f));
+            eyes.SetVector("_Gaze", new Vector4(gaze.x, gaze.y, 0, 0));
+        }
+
 
         public BoxerRig(Look look, string name, string body = null, Color? shirt = null)   // body: a named one, else by skin tone; shirt: a corner team's, with no bow tie
         {
@@ -104,13 +140,37 @@ namespace Pugnora.Game
                 var m = strand ? new Material(Resources.Load<Material>(card ? "Cutout" : "Fade")) { color = c, mainTexture = Resources.Load<Texture2D>("Humans/" + src) }
                         : human != null ? Made(human, src, r.name, c, trunks) : Bootstrap.M(c);
                 if (strand && !card) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                if (!strand && m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.6f : src.Contains("Eye") || src.Contains("Iris") ? 0.7f : src == "Skin" && human != null ? 0.2f : src == "Hair" || src == "Stubble" ? 0.08f : src == "Shirt" || src == "Trousers" ? 0.1f : 0.22f);
+                if (!strand && m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", src.Contains("Gloves") ? 0.51f : src == "Trunks" ? 0.41f : src.Contains("Eye") || src.Contains("Iris") ? 0.7f : src == "Skin" && human != null ? 0.2f : src == "Hair" || src == "Stubble" ? 0.08f : src == "Shirt" || src == "Trousers" ? 0.1f : 0.22f);
                 if (human != null && src == "Skin") { m.SetFloat("_Sweat", body == "REF" ? 0.15f : 0.7f); var flesh = Palette.Flesh[look.Skin % Palette.Flesh.Length]; m.color = new Color(flesh.r / human.Tone.r, flesh.g / human.Tone.g, flesh.b / human.Tone.b); }   // one texture, any skin tone
-                if (human != null && r.name == "Hair_Buzz") { m.SetColor("_Skin", Palette.Flesh[look.Skin % Palette.Flesh.Length]); m.SetFloat("_Through", 0.4f); }
+                if (human != null && (r.name == "Hair_Buzz" || r.name == "Hair_Fade")) { m.SetColor("_Skin", Palette.Flesh[look.Skin % Palette.Flesh.Length]); m.SetFloat("_Through", r.name == "Hair_Buzz" ? 0.40f : 0.10f); }
                 if (human != null && src == "Eyes") m.mainTexture = Resources.Load<Texture2D>("Humans/eyes" + look.Eyes % Palette.Eyes.Length);
+                if (m.HasProperty("_Detail")) m.SetTexture("_Detail", SurfaceDetail.Tile);
                 r.sharedMaterial = m; rends.Add(r);
                 if (human != null && src == "Skin") skins.Add(m);
             }
+            if (human != null)
+            {
+                Mouth = human.Mouth; Eye = human.Eye;
+                foreach (var rend in rends)
+                {
+                    if (rend.name == "Eyes") eyes = rend.sharedMaterial;
+                    if (!(rend is SkinnedMeshRenderer sk) || sk.sharedMesh.blendShapeCount == 0) continue;
+                    var mesh = sk.sharedMesh;
+                    if (rend.name == "Arms")
+                    {
+                        hands = sk;
+                        for (int s = 0; s < 2; s++)
+                            for (int j = 0; j < 5; j++)
+                                curl[s,j] = mesh.GetBlendShapeIndex((s == 0 ? "CurlL" : "CurlR") + j);
+                        continue;
+                    }
+                    int identity = mesh.GetBlendShapeIndex("Face" + look.Face);
+                    if (identity >= 0) sk.SetBlendShapeWeight(identity, 90f);
+                    expressions.Add((sk, mesh.GetBlendShapeIndex("Blink"), mesh.GetBlendShapeIndex("Breath"), mesh.GetBlendShapeIndex("Sip"), mesh.GetBlendShapeIndex("Strain")));
+                }
+            }
+            else { Mouth = new Vector3(0, -0.036f, 0.118f); Eye = new Vector3(0.031f, 0.042f, 0.092f); }
+            nextBlink = 1.5f + Mathf.Repeat(look.Skin * 0.727f + (name == "Player" ? 0f : 1.18f), 2.3f);
             var headJoint = joints["Head"]; headJoint.localScale = Look.Faces[look.Face % Look.Faces.Length];
             snapRot = new Quaternion[jointNames.Length]; snapLoc = new Vector3[2];
             modelRest = new Quaternion[jointNames.Length];
@@ -131,6 +191,7 @@ namespace Pugnora.Game
         static Material Made(Humans.Body human, string src, string piece, Color c, Color trunks)
         {
             var who = human.Skin.Substring("skin_".Length);
+            if (src == "Eyes") return new Material(Resources.Load<Shader>("Shaders/Eyes")) { color = c };
             if (src == "Skin")
             {
                 var skin = new Material(Resources.Load<Shader>("Shaders/Skin")) { color = c, mainTexture = Resources.Load<Texture2D>("Humans/" + human.Skin) };
@@ -156,7 +217,8 @@ namespace Pugnora.Game
             {
                 var hair = new Material(Resources.Load<Shader>("Shaders/Hair")) { color = c };
                 hair.SetFloat("_Curl", piece == "Hair_Afro" ? 1f : 0f);
-                if (piece.StartsWith("Beard")) { hair.SetFloat("_Fill", 0.92f); hair.SetFloat("_Fray", 0.0045f); }        // small shapes need a narrow soft edge
+                if (piece.StartsWith("Beard")) { hair.SetFloat("_Fill", 0.92f); hair.SetFloat("_Fray", .012f); hair.SetFloat("_Through", .14f);
+                    hair.SetColor("_Skin", human.Tone); }        // small shapes need a narrow soft edge
                 return hair;
             }
             return Bootstrap.M(c);
@@ -247,6 +309,16 @@ namespace Pugnora.Game
             Reach(Joint(Upper[s]), fore, fore.InverseTransformPoint(Joint(Glove[s]).TransformPoint(GloveCentre[s])), fist, Holder.transform.TransformDirection(pole), Vector3.back);
         }
 
+        public void Fingers(int hand, int extended, float grip)
+        {
+            if (hands == null) return;
+            for (int j = 0; j < 5; j++)
+            {
+                int slot = curl[hand,j];
+                if (slot >= 0) hands.SetBlendShapeWeight(slot, j < extended ? 0 : grip * 100f);
+            }
+        }
+
         public void Dispose()
         {
             foreach (var r in rends) if (r != null) Object.Destroy(r.sharedMaterial);
@@ -261,7 +333,7 @@ namespace Pugnora.Game
                 string n = r.name; bool head = n.StartsWith("Head") || n.StartsWith("Hair_") || n.StartsWith("Beard_") || n == "Eyes" || n == "Brows" || n == "Lashes";
                 bool seen = !fp || (arms && !head && !n.StartsWith("CuffTape"));   // from your own eyes your arms grow out of your shoulders; what is hidden still casts its shadow
                 r.shadowCastingMode = seen ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
-                if (n.StartsWith("GloveMesh") || n.StartsWith("Cuff")) r.transform.localScale = Vector3.one * (fp ? 0.62f : 1f);
+                if (n.StartsWith("GloveMesh") || n.StartsWith("Cuff")) r.transform.localScale = Vector3.one * (fp ? 0.78f : 1f);
             }
         }
 

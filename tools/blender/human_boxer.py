@@ -17,6 +17,7 @@ OUT = os.path.join(HERE, "../../game/Assets/Resources/Humans")
 sys.path.insert(0, HERE)
 import numpy as np
 import paint
+import expressions
 
 TARGETS = os.path.expanduser("~/Library/Application Support/Blender/5.2/extensions/user_default/mpfb/data/targets")
 # what a training camp adds to MakeHuman's average body, and the face of someone in a fight
@@ -140,6 +141,7 @@ def person(gender, race, height, muscle=0.9, weight=0.55, age=0.5, fighter=True)
         m.show_viewport = False
     dg = bpy.context.evaluated_depsgraph_get()
     full = body.evaluated_get(dg).to_mesh()
+    locations = [body.matrix_world @ v.co for v in full.vertices]
     def teeth(name):
         group = body.vertex_groups[name].index
         return [body.matrix_world @ v.co for v in full.vertices if any(g.group == group for g in v.groups)]
@@ -193,7 +195,14 @@ def person(gender, race, height, muscle=0.9, weight=0.55, age=0.5, fighter=True)
         piece = Mesh(name, {**FINE[gender], **CARDS[gender]}[name][2], "Head")
         piece.faces = two_sided(fitted(obj)[1])
         extras[name] = piece
-    return Verts(verts), faces, joints, eye_verts, eye_faces, extras
+    verts = Verts(verts)
+    # MPFB offsets use decimetres. Derive their scale from the unmasked body.
+    unit = height / (max(v.co.z for v in me.vertices) - min(v.co.z for v in me.vertices))
+    if unit > 0.4:
+        unit *= 0.1
+    binding = expressions.bind(locations, verts, faces, place, race, TARGETS, unit)
+    hands = expressions.fingers(body, rig, verts, me.vertices, place) if not fighter else None
+    return verts, faces, joints, eye_verts, eye_faces, extras, (*binding, hands)
 
 
 # ---------------------------------------------------------------- kit
@@ -377,7 +386,15 @@ def gloves(joints, side, sx, size=1.0):
     parts = [((0, -0.002, -0.088), (0.072, 0.086, 0.100)), ((0, -0.022, -0.122), (0.064, 0.066, 0.064)),
              ((0, 0.004, -0.040), (0.050, 0.056, 0.062))] + thumb
     parts = [(tuple(c * size for c in centre), tuple(r * size for r in radii)) for centre, radii in parts]
-    pts, polys = blob(parts, 0.0055, 0.3)
+    pts, polys = blob(parts, 0.004, 0.26)
+    for p in pts:
+        # Compress the facing knuckle pad and pinch the rolled seam along its perimeter.
+        depth = (-p.z + 0.3 * p.y) / size
+        pinch = 1 - 0.029 * math.exp(-((depth - 0.128) / 0.0035)**2)
+        p.x *= pinch
+        p.y *= pinch
+        if p.z < -0.15 * size:
+            p.z = -0.15 * size + (p.z + 0.15 * size) * 0.72
     cuff = tube([(0.052, 0.022, 0.025), (0.062, 0.043, 0.045), (0.050, 0.050, 0.053), (0.010, 0.053, 0.057), (-0.035, 0.055, 0.060)])
     tape = tube([(0.034, 0.0535, 0.057), (0.012, 0.056, 0.060)])
     joint = "Glove" + side
@@ -437,9 +454,12 @@ def kit(gender, verts, faces, joints):
     def loose(v):          # fighting trunks hang away from the thighs, most on the outside, near the hem
         h = clamp01((hips_z - v.p.z) / (hips_z - hem))
         outer = max(0.0, v.n.x if v.p.x > 0 else -v.n.x)
-        return 0.004 + 0.010 * clamp01((waist - v.p.z) / 0.05) + h * (0.008 + 0.028 * outer)      # the elastic on top hugs the waist
+        angle = math.atan2(v.p.y - j["ThighL"].y, abs(v.p.x) - j["ThighL"].x)
+        pleat = math.sin(angle * 11 + h * 2) + 0.4 * math.sin(angle * 17 - h * 3)
+        return 0.004 + 0.016 * clamp01((waist - v.p.z) / 0.05) + h * (0.016 + 0.032 * outer) + pleat * 0.005 * h      # the elastic on top hugs the waist
 
     cloth = relaxed(faces, lambda v: v.dom in legs and hem - 0.04 < v.p.z < waist - 0.02, 12)
+    cloth = finer([f for f in cloth if any(in_legs(v) and hem - 0.08 < v.p.z < waist + 0.08 for v, _ in f)])
     out = [band("Trunks", "Trunks", cloth, in_legs, hem, waist, loose),
            band("Waistband", "Shoes", cloth, in_legs, waist - 0.042, waist + 0.006, lambda v: loose(v) + 0.003, lips=(1,)),
            band("Hem", "Shoes", cloth, in_legs, hem - 0.002, hem + 0.028, lambda v: loose(v) + 0.003)]
@@ -513,7 +533,7 @@ def referee_kit(verts, faces, joints):
     above = relaxed(flat, lambda v: v.dom in torso and low(v) > -0.02 and v.p.z < collar + 0.02, 14)
     out = [band("Trousers", "Trousers", below, lambda v: v.dom in legs, hem, waist, slack),
            band("Belt", "Dark", below, lambda v: v.dom in legs, waist - 0.038, waist + 0.006, lambda v: slack(v) + 0.006),
-           clip("Shirt", "Shirt", above, lambda v: v.dom in torso, (low, lambda v: collar - v.p.z), lambda v: v.p + v.n * (0.009 if v.dom in upper else 0.013)),
+           clip("Shirt", "Shirt", above, lambda v: v.dom in torso, (low, lambda v: collar - v.p.z), lambda v: v.p + v.n * (0.014 if v.dom in upper else 0.018)),
            clip("Collar", "Shirt", above, lambda v: v.dom in torso, (lambda v: v.p.z - (collar - 0.028), lambda v: collar + 0.006 - v.p.z), lambda v: v.p + v.n * 0.018)]
 
     body, arm_mesh = Mesh("Body", "Skin"), Mesh("Arms", "Skin")
@@ -521,7 +541,7 @@ def referee_kit(verts, faces, joints):
     sunk = {}
 
     def covered(v):
-        if v.dom in upper: return v.p.z > sleeve + 0.015
+        if v.dom in upper: return v.p.z > sleeve + 0.006
         if v.dom in bare: return False
         if v.dom in ("FootL", "FootR"): return v.p.z < 0.1
         return hem + 0.015 < v.p.z < collar - 0.015
@@ -649,7 +669,7 @@ def head_features(gender, verts, faces, joints, eye_verts):
                       faces_=fine_faces, lip=0.0, fade=0.034).faces          # rounding down to the scalp: a raised lip reads as a hat brim
     out = [afro, cap("Hair_Buzz", lambda d, z, x: 0.0030, sheer=lambda d, z: 0.0095),
            cap("Hair_Short", lambda d, z, x: 0.0004),   # the scalp under the strand cards of the same name, kept well below them
-           cap("Hair_Fade", lambda d, z, x: 0.0018 + 0.026 * smooth(0.248, 0.280, z), sheer=lambda d, z: 0.0034 + 0.014 * smooth(0.215, 0.272, z))]
+           cap("Hair_Fade", lambda d, z, x: 0.0010 + 0.015 * smooth(0.221, 0.294, z), faces_=fine_faces, sheer=lambda d, z: 0.004 + 0.014 * smooth(0.190, 0.264, z))]
     if gender == "M":
         out.append(cap("Hair_Mohawk", lambda d, z, x: 0.0018 + 0.048 * max(0.0, 1.0 - (x / 0.030) ** 2) * smooth(0.232, 0.275, z) * (0.55 + 0.45 * smooth(0, 70, d)), faces_=fine_faces))
 
@@ -690,6 +710,9 @@ def head_features(gender, verts, faces, joints, eye_verts):
             clip("", "", head_faces, on_head, (lambda v: -line(v) - 0.006, lambda v: line(v) + 0.03, lambda v: (35 - deg(v)) * 0.0015), lambda v: v.p).faces,
             # temples, around the ears, nape: only what is drawn darker than skin goes (ears stay; brows and face are left out)
             clip("", "", head_faces, on_head, (lambda v: zr(v) - keyed(((40, 0.215), (55, 0.17), (70, 0.12), (180, 0.10)), deg(v)), lambda v: (deg(v) - 40) * 0.0015), lambda v: v.p).faces)
+    for layer in out:
+        if layer.name in ("Hair_Fade", "Hair_Buzz", "Hair_Bun", "Hair_Afro", "Hair_Mohawk", "Hair_Braids"):
+            fibres(layer, 1350, .0045 if layer.name != "Hair_Afro" else .008, False)
     if gender == "F":
         return out, bare
 
@@ -698,7 +721,7 @@ def head_features(gender, verts, faces, joints, eye_verts):
     jaw_low = lambda d: keyed(((0, 0.050), (60, 0.078), (80, 0.112), (92, 0.160)), d)
     under = (lambda v: jaw_top(deg(v)) - zr(v), lambda v: zr(v) - jaw_low(deg(v)), front)
     chin = (lambda v: keyed(((0, 0.101), (18, 0.104), (26, 0.085)), deg(v)) - zr(v), lambda v: zr(v) - 0.050, lambda v: (27 - deg(v)) * 0.0015)
-    lip = lambda v: 0.1262 - 7.0 * (abs(v.p.x) / k) ** 2
+    lip = lambda v: 0.126 - 11.0 * (abs(v.p.x) / k) ** 2
     stache = (lambda v: 2 * (zr(v) - lip(v) + 0.0065), lambda v: 2 * (lip(v) + 0.0065 - zr(v)), lambda v: 2 * (0.030 - abs(v.p.x) / k), lambda v: (60 - deg(v)) * 0.0015)
 
     def beard(name, material, fields, thick):
@@ -708,10 +731,40 @@ def head_features(gender, verts, faces, joints, eye_verts):
         return clip(name, material, head_faces, on_head, fields, move)
 
     out += [beard("Beard_Stubble", "Stubble", under, lambda z: 0.0004),
-            beard("Beard_Full", "Hair", under, lambda z: 0.004 + 0.008 * smooth(0.11, 0.075, z)),
-            beard("Beard_Goatee", "Hair", chin, lambda z: 0.0065),
-            beard("Beard_Mustache", "Hair", stache, lambda z: 0.0038)]
+            beard("Beard_Full", "Hair", under, lambda z: 0.002 + 0.005 * smooth(0.11, 0.075, z)),
+            beard("Beard_Goatee", "Hair", chin, lambda z: 0.0035),
+            beard("Beard_Mustache", "Hair", stache, lambda z: 0.0019)]
+    for layer in out[-3:]:
+        fibres(layer, 390 if layer.name.endswith("Mustache") else 830, .0046, True)
     return out, bare
+
+
+def fibres(layer, count, length, beard):
+    """Tapered, two-sided clumps over the close crop. Sample by triangle area,
+    not vertex count, so a finely modelled lip doesn't attract a denser coat."""
+    import random
+    rand = random.Random(73)
+    tris, area = [], []
+    for face in layer.faces:
+        for i in range(1, len(face)-1):
+            a, b, c = face[0], face[i], face[i+1]
+            tris.append((a, b, c))
+            area.append((b[0].p - a[0].p).cross(c[0].p - a[0].p).length)
+    for tri in rand.choices(tris, weights=area, k=count):
+        u, v = rand.random(), rand.random()
+        if u+v > 1:
+            u, v = 1-u, 1-v
+        weights = (u, v, 1-u-v)
+        pos = sum((w * t.p for w, (t, _) in zip(weights, tri)), Vector())
+        n = sum((w * t.n for w, (t, _) in zip(weights, tri)), Vector()).normalized()
+        tex = tuple(sum(w * uv[i] for w, (_, uv) in zip(weights, tri)) for i in (0, 1))
+        flow = Vector((rand.uniform(-.35,.35), .27, -1)) if beard else Vector((rand.uniform(-.6,.6), .65, .35))
+        tip = (flow + n * rand.uniform(.4, 1.15)).normalized() * (length * rand.uniform(.52, 1.4))
+        across = n.cross(tip).normalized() * rand.uniform(.00022, .00078)
+        root = pos - n * .0004
+        vertices = [Vert(p, n, {"Head": 1.0}) for p in (root - across, root + across, root + tip)]
+        face = [(v, (tex[0], tex[1] + j*.001)) for j, v in enumerate(vertices)]
+        layer.faces.extend([face, face[::-1]])
 
 
 # ---------------------------------------------------------------- file
@@ -791,16 +844,19 @@ def average(img, faces):
     return [t / n for t in total]
 
 
-def write(path, joints, meshes, head_up, chest_up, skin_name, skin_average):
+def write(path, joints, meshes, head_up, chest_up, skin_name, skin_average, binding):
     with open(path, "wb") as f:
-        f.write(b"PHM1" + struct.pack("<B", len(JOINTS)))
+        f.write(b"PHM2" + struct.pack("<B", len(JOINTS)))
         for name, parent in JOINTS:
             text(f, name)
             f.write(struct.pack("<b3f", INDEX[parent] if parent else -1, *unity(joints[name])))
         f.write(struct.pack("<2f", head_up, chest_up))
+        f.write(struct.pack("<3f", *unity(joints["Mouth"] - joints["Head"])))
         text(f, skin_name)
         f.write(struct.pack("<3fH", *skin_average, len(meshes)))
         for m in meshes:
+            if m.name in ("Brows", "Lashes"):
+                m.joint = None
             text(f, m.name)
             text(f, m.material)
             f.write(struct.pack("<b", INDEX[m.joint] if m.joint else -1))
@@ -832,13 +888,14 @@ def write(path, joints, meshes, head_up, chest_up, skin_name, skin_average):
                     w = list(v.w.items())[:4] + [("Root", 0.0)] * (4 - len(v.w))
                     f.write(struct.pack("<4B4B", *[INDEX[n] for n, _ in w], *[round(x * 255) for _, x in w]))
             f.write(struct.pack("<I", len(tris)) + struct.pack(f"<{len(tris)}H", *tris))
+            expressions.write(f, m, verts, binding)
 
 
 def build(tag, height):
     gender, race = tag[0], RACES[tag[1]]
     g = "male" if gender == "M" else "female"
     age = "middleage" if tag[1] == "C" else "young"
-    verts, faces, joints, eye_verts, eye_faces, extras = person(gender, race, height, muscle=0.92 if gender == "M" else 0.8, weight=0.52 if gender == "M" else 0.47)
+    verts, faces, joints, eye_verts, eye_faces, extras, binding = person(gender, race, height, muscle=0.92 if gender == "M" else 0.8, weight=0.52 if gender == "M" else 0.47)
     meshes = kit(gender, verts, faces, joints)
     eyes = Mesh("Eyes", "Eyes", "Head")
     eyes.faces = eye_faces
@@ -846,14 +903,14 @@ def build(tag, height):
     features, (above, forehead, sideburns) = head_features(gender, verts, faces, joints, eye_verts)
     meshes += features + list(extras.values())
     skin_name = "skin_" + tag.lower()
-    img = texture(skin_name, f"{DATA}/skins/{age}_" + SKINS[tag[1]].format(g=g), 1024)
+    img = texture(skin_name, f"{DATA}/skins/{age}_" + SKINS[tag[1]].format(g=g), paint.SKIN_SIZE)
     arms = {"UpperArmL", "UpperArmR", "ForearmL", "ForearmR"}
     bare = [f for f in faces if not all(v.dom.startswith("Glove") for v, _ in f)]
     of_arm = lambda f: all(v.dom in arms for v, _ in f)
     factor, normal = paint.muscle([f for f in bare if not of_arm(f)], [f for f in bare if of_arm(f)], verts, joints, gender == "F")
-    px = np.array(img.pixels[:], dtype=np.float32).reshape(1024, 1024, 4)
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(paint.SKIN_SIZE, paint.SKIN_SIZE, 4)
     paint.scalp(px[..., :3], above, forehead, sideburns)
-    px[..., :3] *= factor[..., None]
+    px[..., :3] *= factor.repeat(2, 0).repeat(2, 1)[..., None]
     img.pixels = px.ravel()
     img.save()
     picture("nrm_" + tag.lower(), normal)
@@ -863,14 +920,14 @@ def build(tag, height):
     crown = max(v.p.z for v in verts)
     head_up = (crown - joints["Head"].z) * 0.42
     chest_up = (joints["UpperArmL"].z - 0.11) - joints["Spine"].z
-    write(os.path.join(OUT, f"{tag}.bytes"), joints, meshes, head_up, chest_up, skin_name, tone)
+    write(os.path.join(OUT, f"{tag}.bytes"), joints, meshes, head_up, chest_up, skin_name, tone, binding)
     print("BUILT", tag, "height", round(crown, 3), "hips", round(joints["Hips"].z, 3), "ankle", round(joints["FootL"].z, 3),
           "headUp", round(head_up, 3), "tone", [round(c, 2) for c in tone], "verts", sum(len({v for f in m.faces for v, _ in f}) for m in meshes))
     return joints, meshes
 
 
 def build_referee():
-    verts, faces, joints, eye_verts, eye_faces, extras = person("M", "caucasian", 1.79, muscle=0.55, weight=0.58, age=0.62, fighter=False)
+    verts, faces, joints, eye_verts, eye_faces, extras, binding = person("M", "caucasian", 1.79, muscle=0.55, weight=0.58, age=0.62, fighter=False)
     meshes = referee_kit(verts, faces, joints)
     eyes = Mesh("Eyes", "Eyes", "Head")
     eyes.faces = eye_faces
@@ -880,7 +937,7 @@ def build_referee():
     tone = average(img, [f for m in meshes if m.name == "Arms" for f in m.faces])
     crown = max(v.p.z for v in verts)
     head_up, chest_up = (crown - joints["Head"].z) * 0.42, (joints["UpperArmL"].z - 0.11) - joints["Spine"].z
-    write(os.path.join(OUT, "REF.bytes"), joints, meshes, head_up, chest_up, "skin_mc", tone)
+    write(os.path.join(OUT, "REF.bytes"), joints, meshes, head_up, chest_up, "skin_mc", tone, binding)
     print("BUILT REF height", round(crown, 3), "hips", round(joints["Hips"].z, 3), "tone", [round(c, 2) for c in tone])
     return meshes
 

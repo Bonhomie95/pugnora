@@ -35,8 +35,8 @@ Shader "Pugnora/Crowd"
             #endif
                 v2f o;
                 o.pos = UnityWorldToClipPos(world);
-                o.col = albedo * (float3(0.05, 0.06, 0.1) + float3(1.0, 0.92, 0.82) * facing * reach * (0.4 + 0.35 * _CrowdExcite))
-                      + float3(0.012, 0.02, 0.05) * rim * reach;
+                o.col = albedo * (float3(.008,.014,.03) + float3(.74,.78,.92) * facing * reach * (.135 + .12 * _CrowdExcite))
+                      + float3(.009,.022,.055) * rim * reach + float3(.001,.003,.008);
                 return o;
             }
 

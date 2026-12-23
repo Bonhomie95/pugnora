@@ -1,0 +1,84 @@
+pa_welcome|Ladies and gentlemen, welcome to fight night!
+pa_blue|Introducing the fighter in the blue corner!
+pa_red|And across the ring, in the red corner!
+pa_belt|For the championship of the world!
+pa_final|The final round!
+pa_ko|The winner by knockout!
+pa_tko|The winner by technical knockout!
+pa_draw|This contest is a draw!
+pa_decision|The winner by unanimous decision!
+pa_split|The winner by split decision!
+pa_majority|The winner by majority decision!
+pa_score|We go to the judges' scorecards.
+pa_hold|And still, champion of the world!
+pa_new|And we have a new world champion!
+pa_doctor|The doctor has stopped the fight on cuts.
+pa_stopped|The referee stops the contest.
+pa_towel|The corner has thrown in the towel.
+ref_box|Box!
+ref_time|Time!
+ref_break|Break!
+ref_towel|The towel is in. It's over!
+ref_stop|That's it! Stop the fight!
+ref_doctor|That's enough! The doctor says no more.
+coach_drink|Small sips. Breathe.
+coach_ice|Ice on that. Hold still.
+coach_cut|Let me close that cut.
+coach_stop|You've taken enough. Let's call it.
+coach_worse|That cut's getting worse. Keep your hands up!
+coach_hurt|You're hurt. Tie them up and move your feet!
+coach_ahead|You've got them hurt. Go and finish it!
+coach_down|Forget the knockdown. Stay tight and win this round.
+coach_theycut|They're cut. Work that eye!
+coach_breathe|Breathe. Stop wasting punches.
+coach_wind|Elbows in! They're killing you downstairs.
+coach_behind|You're behind on the cards. You need this round.
+coach_jab|Jab first. Stop loading up.
+coach_good|Good work. Keep that jab busy.
+coach_body|Go to the body, bring those hands down.
+coach_gas|Take a breath. Give yourself some room next round.
+coach_win|We're ahead on the cards. Stay composed.
+coach_lose|We're down on the cards. Make this round count.
+coach_level|It's tight. Every point matters.
+coach_ok|Good. Now listen for the bell.
+coach_worry|Stay with me. I'll stop it if I need to.
+mic_open|Both corners look focused. Here we go!
+mic_counter|What a counter! Timed that beautifully.
+mic_cross|That one got through clean.
+mic_block|Good defense. Nothing getting through there.
+mic_hook|A big hook gets the crowd on its feet!
+mic_body|Another shot downstairs. That's going to add up.
+mic_clean|Right on the button!
+mic_miss|Just outside the reach of that one.
+mic_slip|Lovely movement, out of trouble.
+mic_exchange|Neither fighter wants to give up the middle.
+mic_late|Ten seconds left in the round!
+mic_tired|The pace is starting to tell.
+mic_down|Down!
+mic_cut|There's a cut. The corner will have to look at that.
+mic_last|This is the last round. Who wants it more?
+mic_recover|Back on their feet. The crowd loves it!
+ref_1|One!
+ref_2|Two!
+pa_2|Round two!
+ref_3|Three!
+pa_3|Round three!
+ref_4|Four!
+pa_4|Round four!
+ref_5|Five!
+pa_5|Round five!
+ref_6|Six!
+pa_6|Round six!
+ref_7|Seven!
+pa_7|Round seven!
+ref_8|Eight!
+pa_8|Round eight!
+ref_9|Nine!
+pa_9|Round nine!
+ref_10|Ten! Out!
+pa_10|Round ten!
+pa_11|Round eleven!
+pa_12|Round twelve!
+pa_13|Round thirteen!
+pa_14|Round fourteen!
+pa_15|Round fifteen!

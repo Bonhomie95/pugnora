@@ -17,13 +17,13 @@ namespace Pugnora.Game
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
         static readonly Vector3 KneeFwdL = V(-0.3f, 0, 1), KneeFwdR = V(0.4f, 0, 1), KneeUpL = V(-0.2f, 1, 0.2f), KneeUpR = V(0.3f, 1, 0.2f), KneeDownR = V(0.2f, -0.6f, 1),
-            ElbowDownL = V(-0.6f, -1, 0), ElbowDownR = V(0.6f, -1, 0), ElbowUpL = V(-1, 0.6f, 0), ElbowUpR = V(1, 0.6f, 0), ElbowBackL = V(-0.3f, 0.2f, -1), ElbowBackR = V(0.3f, 0.2f, -1);
+            ElbowDownL = V(-0.6f, -1, 0), ElbowDownR = V(0.6f, -1, 0), ElbowUpL = V(-1, 0.6f, 0), ElbowUpR = V(1, 0.6f, 0), MatL = V(-1, 0, -0.3f), MatR = V(1, 0, -0.3f), ElbowBackL = V(-0.3f, 0.2f, -1), ElbowBackR = V(0.3f, 0.2f, -1);
 
         /// Flat on the back.
         static readonly Vector3[] Flat = {
             V(0, 0.13f, -0.6f), V(-90, 0, 0), V(-90, 0, 0), V(-92, 12, 0),
             V(-0.2f, 0.085f, -0.02f), V(0.3f, 0.09f, 0.26f), V(0, -12, 0), V(-55, 28, 0),
-            V(-0.68f, 0.08f, -0.86f), V(0.62f, 0.08f, -1.02f), KneeUpL, KneeFwdR, ElbowUpL, ElbowUpR };
+            V(-0.51f, 0.106f, -0.51f), V(0.45f, 0.106f, -0.48f), KneeUpL, KneeFwdR, MatL, MatR };
 
         /// The stance, as the get-up ends in it.
         static readonly Vector3[] Stance = {
@@ -35,18 +35,18 @@ namespace Pugnora.Game
         public static readonly Key[] Fall = {
             new Key(0f,    V(0, 0.9f, -0.02f), V(0, 0, 0), V(2, -5, 0), V(-28, 0, 8), V(-0.15f, 0.08f, 0.2f), V(0.17f, 0.08f, -0.2f), V(0, 12, 0), V(0, 40, 0), V(-0.22f, 1.25f, 0.28f), V(0.24f, 1.22f, 0.2f), KneeFwdL, KneeFwdR, ElbowDownL, ElbowDownR),
             new Key(0.16f, V(0, 0.78f, -0.08f), V(-4, 0, 0), V(-8, -10, 5), V(-40, 14, 14), V(-0.15f, 0.08f, 0.2f), V(0.17f, 0.08f, -0.2f), V(0, 12, 0), V(0, 40, 0), V(-0.34f, 0.94f, 0.18f), V(0.38f, 0.9f, 0.08f), V(-0.6f, 0, 1), V(0.7f, 0, 1), ElbowDownL, ElbowDownR),
-            new Key(0.36f, V(0, 0.52f, -0.33f), V(-26, 0, 0), V(-30, -8, 8), V(-14, 8, 10), V(-0.17f, 0.08f, 0.18f), V(0.2f, 0.08f, -0.18f), V(0, 12, 0), V(0, 40, 0), V(-0.66f, 1.04f, -0.12f), V(0.72f, 0.82f, -0.05f), KneeUpL, KneeUpR, ElbowDownL, ElbowDownR),
-            new Key(0.56f, V(0, 0.17f, -0.52f), V(-48, 0, 0), V(-44, 0, 3), V(8, 0, 0), V(-0.18f, 0.09f, 0.14f), V(0.22f, 0.11f, -0.1f), V(0, 0, 0), V(0, 35, 0), V(-0.64f, 0.55f, -0.68f), V(0.66f, 0.36f, -0.6f), KneeUpL, KneeUpR, ElbowUpL, ElbowUpR),
-            new Key(0.76f, V(0, 0.12f, -0.6f), V(-86, 0, 0), V(-92, 0, 0), V(-72, 0, 0), V(-0.2f, 0.34f, 0.1f), V(0.25f, 0.42f, 0.02f), V(-35, -10, 0), V(-35, 30, 0), V(-0.68f, 0.09f, -0.9f), V(0.68f, 0.09f, -0.94f), KneeUpL, KneeUpR, ElbowUpL, ElbowUpR),
-            new Key(0.92f, V(0, 0.18f, -0.6f), V(-84, 0, 0), V(-80, 0, 0), V(-54, 0, 0), V(-0.22f, 0.16f, 0.12f), V(0.28f, 0.13f, 0.2f), V(-10, -12, 0), V(-40, 28, 0), V(-0.68f, 0.16f, -0.86f), V(0.64f, 0.17f, -0.96f), KneeUpL, KneeFwdR, ElbowUpL, ElbowUpR),
-            new Key(1.08f, V(0, 0.125f, -0.6f), V(-90, 0, 0), V(-91, 0, 0), V(-98, 6, 0), V(-0.21f, 0.09f, 0.04f), V(0.3f, 0.09f, 0.24f), V(0, -12, 0), V(-52, 28, 0), V(-0.68f, 0.08f, -0.86f), V(0.62f, 0.08f, -1.01f), KneeUpL, KneeFwdR, ElbowUpL, ElbowUpR),
+            new Key(0.36f, V(0, 0.52f, -0.33f), V(-26, 0, 0), V(-30, -8, 8), V(-14, 8, 10), V(-0.17f, 0.08f, 0.18f), V(0.2f, 0.08f, -0.18f), V(0, 12, 0), V(0, 40, 0), V(-0.47f, 0.77f, -0.04f), V(0.47f, 0.71f, -0.07f), KneeUpL, KneeUpR, ElbowDownL, ElbowDownR),
+            new Key(0.56f, V(0, 0.17f, -0.52f), V(-48, 0, 0), V(-44, 0, 3), V(8, 0, 0), V(-0.18f, 0.09f, 0.14f), V(0.22f, 0.11f, -0.1f), V(0, 0, 0), V(0, 35, 0), V(-0.53f, 0.34f, -0.28f), V(0.5f, 0.28f, -0.32f), KneeUpL, KneeUpR, MatL, MatR),
+            new Key(0.76f, V(0, 0.12f, -0.6f), V(-86, 0, 0), V(-92, 0, 0), V(-72, 0, 0), V(-0.2f, 0.34f, 0.1f), V(0.25f, 0.42f, 0.02f), V(-35, -10, 0), V(-35, 30, 0), V(-0.55f, 0.11f, -0.52f), V(0.49f, 0.115f, -0.5f), KneeUpL, KneeUpR, MatL, MatR),
+            new Key(0.92f, V(0, 0.18f, -0.6f), V(-84, 0, 0), V(-80, 0, 0), V(-54, 0, 0), V(-0.22f, 0.16f, 0.12f), V(0.28f, 0.13f, 0.2f), V(-10, -12, 0), V(-40, 28, 0), V(-0.53f, 0.14f, -0.49f), V(0.46f, 0.13f, -0.47f), KneeUpL, KneeFwdR, MatL, MatR),
+            new Key(1.08f, V(0, 0.125f, -0.6f), V(-90, 0, 0), V(-91, 0, 0), V(-98, 6, 0), V(-0.21f, 0.09f, 0.04f), V(0.3f, 0.09f, 0.24f), V(0, -12, 0), V(-52, 28, 0), V(-0.51f, 0.106f, -0.51f), V(0.45f, 0.106f, -0.48f), KneeUpL, KneeFwdR, MatL, MatR),
             new Key(1.3f, Flat) };
 
         /// 0 = flat, 1 = standing: lift the head, roll onto the right hip and elbow, push up, onto a knee with both gloves down,
         /// head hanging, then look at the referee, and drive up off the knee.
         public static readonly Key[] Rise = {
             new Key(0f, Flat),
-            new Key(0.11f, V(0, 0.13f, -0.6f), V(-90, 0, 0), V(-74, 0, 0), V(-32, 8, 0), V(-0.2f, 0.09f, -0.14f), V(0.26f, 0.09f, -0.04f), V(0, -8, 0), V(0, 30, 0), V(-0.4f, 0.1f, -0.76f), V(0.4f, 0.11f, -0.8f), KneeUpL, KneeUpR, ElbowBackL, ElbowBackR),
+            new Key(0.11f, V(0, 0.13f, -0.6f), V(-90, 0, 0), V(-74, 0, 0), V(-32, 8, 0), V(-0.2f, 0.09f, -0.14f), V(0.26f, 0.09f, -0.04f), V(0, -8, 0), V(0, 30, 0), V(-0.39f, 0.18f, -0.46f), V(0.48f, 0.11f, -0.54f), KneeUpL, KneeUpR, MatL, MatR),
             new Key(0.25f, V(0.03f, 0.15f, -0.6f), V(-72, 0, 0), V(-52, 12, 0), V(-6, 12, 0), V(-0.02f, 0.1f, -0.14f), V(0.32f, 0.09f, -0.1f), V(0, 20, 0), V(0, 45, 0), V(0.3f, 0.32f, -0.66f), V(0.54f, 0.09f, -0.82f), V(0.3f, 1, 0.3f), V(1, 0.2f, 0.4f), ElbowUpL, V(0.5f, -0.6f, -1), V(40, 52, 28)),
             new Key(0.39f, V(0.05f, 0.22f, -0.56f), V(-18, 30, -16), V(20, 42, -12), V(24, 22, 0), V(-0.12f, 0.09f, -0.08f), V(0.36f, 0.12f, -0.6f), V(0, 18, 0), V(30, 70, 0), V(0.14f, 0.13f, -0.18f), V(0.54f, 0.09f, -0.66f), KneeUpL, V(1, 0, 0.5f), ElbowBackL, ElbowUpR),
             new Key(0.53f, V(0.02f, 0.43f, -0.46f), V(28, 10, -2), V(60, 10, 0), V(46, 4, 0), V(-0.15f, 0.085f, -0.02f), V(0.2f, 0.14f, -0.86f), V(0, 8, 0), V(62, 28, 0), V(-0.08f, 0.09f, 0.14f), V(0.26f, 0.09f, -0.04f), KneeFwdL, KneeDownR, ElbowDownL, ElbowDownR),

@@ -8,24 +8,46 @@ namespace Pugnora.Game
     /// Menu, settings and screen flow. Fight screen in FightHud.cs, fighter select in SelectScreen.cs, career in CareerScreens.cs.
     public sealed partial class Hud : MonoBehaviour
     {
-        enum State { Menu, Settings, Exhibition, Fight, Result, Create, Career }
-        State state = State.Menu; FightPresenter fp; int rounds = 3; bool confirmDelete;
+        enum State { Menu, Settings, Exhibition, Fight, Result, Create, Career, Drill, Club, Room, Cups, Daily }
+        bool mixing;
+        State state = State.Menu; FightPresenter fp; int rounds = 3; bool confirmDelete, arcade;
         static readonly string[] MethodNames = { "", "KNOCKOUT", "TECHNICAL KNOCKOUT", "UNANIMOUS DECISION", "SPLIT DECISION", "MAJORITY DECISION", "DRAW" };
 
         void Awake()
         {
             fp = GetComponent<FightPresenter>();
+            InterfaceMotion.Reduced = PlayerPrefs.GetInt("reducedMotion",0) == 1;
+            arcade = PlayerPrefs.GetInt("arcade", 0) == 1;
             fp.Input.Scheme = (Scheme)PlayerPrefs.GetInt("scheme", 0); fp.Cam = (CamMode)PlayerPrefs.GetInt("cam", 0);
             aiLevel = Mathf.Clamp(PlayerPrefs.GetInt("ai", 0), 0, AiNames.Length - 1); FightPresenter.AutoLevel = aiLevel == 0;
             FightPresenter.Haptics = PlayerPrefs.GetInt("haptics", 1) == 1; Warnings = PlayerPrefs.GetInt("warn", 1) == 1;
             AudioListener.volume = PlayerPrefs.GetFloat("vol", 1f); rounds = PlayerPrefs.GetInt("rounds", 3);
             game = SaveSystem.Load(Application.persistentDataPath);
             Quality.Choice = PlayerPrefs.GetInt("gfx", 0); Quality.Apply();
-            Voice.Warm();
+            LoadClub();
+            Broadcast.Ring = PlayerPrefs.GetFloat("ring",1);
+            Broadcast.Commentary = PlayerPrefs.GetFloat("commentary",.91f);
+            Broadcast.Corner = PlayerPrefs.GetFloat("corner",1);
+            Broadcast.Captions = PlayerPrefs.GetInt("captions",1)==1;
+            Broadcast.DeviceNames = PlayerPrefs.GetInt("names",0)==1;
+            Sfx.Audience = PlayerPrefs.GetFloat("audience",.68f);
+            Sfx.Effects = PlayerPrefs.GetFloat("effects",1);
+            FightPresenter.AutoTowel = PlayerPrefs.GetInt("autoTowel",0)==1;
+            if (Broadcast.DeviceNames) Voice.Warm();
         }
 
         void SavePrefs()
         {
+            PlayerPrefs.SetFloat("ring",Broadcast.Ring);
+            PlayerPrefs.SetFloat("commentary",Broadcast.Commentary);
+            PlayerPrefs.SetFloat("corner",Broadcast.Corner);
+            PlayerPrefs.SetFloat("effects",Sfx.Effects);
+            PlayerPrefs.SetFloat("audience",Sfx.Audience);
+            PlayerPrefs.SetInt("captions",Broadcast.Captions ? 1 : 0);
+            PlayerPrefs.SetInt("names",Broadcast.DeviceNames ? 1 : 0);
+            PlayerPrefs.SetInt("autoTowel",FightPresenter.AutoTowel ? 1 : 0);
+            PlayerPrefs.SetInt("reducedMotion",InterfaceMotion.Reduced ? 1 : 0);
+            PlayerPrefs.SetInt("arcade", arcade ? 1 : 0);
             PlayerPrefs.SetInt("scheme", (int)fp.Input.Scheme); PlayerPrefs.SetInt("cam", (int)fp.Cam); PlayerPrefs.SetInt("rounds", rounds); PlayerPrefs.SetInt("ai", aiLevel);
             PlayerPrefs.SetInt("haptics", FightPresenter.Haptics ? 1 : 0); PlayerPrefs.SetInt("warn", Warnings ? 1 : 0); PlayerPrefs.SetFloat("vol", AudioListener.volume); PlayerPrefs.SetInt("gfx", Quality.Choice); PlayerPrefs.Save();
         }
@@ -34,51 +56,141 @@ namespace Pugnora.Game
         {
             Ui.Begin();
             float W = Ui.W;
+            int section = state == State.Career ? (pending != null ? 10 : tab) : state == State.Fight && fp.Paused ? 1 : 0;
+            InterfaceMotion.Begin((int)state * 16 + section);
             switch (state)
             {
+                case State.Club: DrawClub(W); break;
+                case State.Cups: DrawCups(W); break;
+                case State.Room: DrawRoom(W); break;
+                case State.Daily: DrawDaily(W); break;
                 case State.Menu: DrawMenu(W); break;
                 case State.Settings: DrawSettings(W); break;
                 case State.Exhibition: DrawExhibition(W); break;
                 case State.Create: DrawCreate(W); break;
                 case State.Career: DrawCareer(W); break;
+                case State.Drill: DrawDrill(W); break;
                 default: DrawFight(W); if (state == State.Result) DrawResult(W); break;
             }
+            if (state != State.Fight || fp.Paused) InterfaceMotion.Feedback();
             fp.UiBlocks = state != State.Fight;
         }
 
-        void Title(float W, string s) { Ui.Backdrop(Ui.Back); Ui.Text(new Rect(0, 24, W, 60), s, 40, Ui.Gold, bold: true); }
+        void Title(float W, string s)
+        {
+            Ui.Backdrop(Ui.Back);
+            InterfaceMotion.Lights(W,false);
+            using var heading = InterfaceMotion.Reveal(0,0,-19);
+            Ui.Text(new Rect(0, 10, W, 60), s, 40, Ui.Gold, bold: true);
+        }
         bool BackButton() => Ui.Button(new Rect(20, 650, 160, 52), "BACK");
+
+        FaceOff faceOff;
+
+        void MenuCamera()
+        {
+            // Only the title screen in the playable scene owns the main camera.
+            if (state != State.Menu || fp.Active || gameObject.scene.name != "Main")
+            {
+                faceOff?.Dispose();
+                faceOff = null;
+                return;
+            }
+            if (faceOff == null)
+            {
+                var mine = game != null ? PlayerLook(game.P) : new Look { Skin = 3, Hair = 3, Beard = 1, Trunks = 1, Face = 2 };
+                var other = mine.Female ? Look.For("Sorara Okoye", true) : new Look { Skin = 1, Hair = 3, HairColor = 2, Beard = 3, Face = 1 };
+                if (other.GloveColor == mine.GloveColor) other.Trunks = mine.Trunks == 0 ? 1 : 0;
+                faceOff = new FaceOff(mine, other, Camera.main);
+            }
+            faceOff.Tick(Time.deltaTime);
+        }
 
         void DrawMenu(float W)
         {
-            Ui.Backdrop(new Color(0.02f, 0.028f, 0.058f, 0.93f));
-            // two faces of the game either side of the title
-            var mine = game != null ? PlayerLook(game.P) : Look.For("Koya Brandt", false);
-            var other = Look.For(mine.Female ? "Sorara Okoye" : "Dayo Ferran", mine.Female);   // men face men, women face women
-            float ph = 520, pw = ph * Portraits.Width / Portraits.Height, inset = Mathf.Max(0, W / 2 - 230 - pw);
-            Showcase(new Rect(inset * 0.5f, 752 - ph, pw, ph), mine, Ui.Blue);   // bleeds past the bottom safe inset
-            Showcase(new Rect(W - inset * 0.5f - pw, 752 - ph, pw, ph), other, Ui.Red);
+            Ui.Fade(new Rect(-200,-80,W+400,350),new Color(.008f,.011f,.034f,.82f));
+            Ui.Fade(new Rect(-200,380,W+400,440),new Color(.008f,.011f,.034f,.93f),true);
 
-            Ui.Text(new Rect(0, 80, W, 130), "PUGNORA", 100, Ui.Gold, bold: true, shadow: true);
-            Ui.Text(new Rect(0, 206, W, 30), "TRAIN.  FIGHT.  BECOME CHAMPION.", 19, Ui.Dim, bold: true);
-            float x = W / 2 - 200;
-            if (Ui.Button(new Rect(x, 280, 400, 92), game == null ? "NEW CAREER" : "CONTINUE CAREER", 30, true)) state = game == null ? State.Create : State.Career;
-            if (Ui.Button(new Rect(x, 392, 400, 76), "EXHIBITION", 28)) state = State.Exhibition;
-            if (Ui.Button(new Rect(x, 488, 400, 60), "SETTINGS", 20)) { confirmDelete = false; state = State.Settings; }
-            if (game != null) Ui.Text(new Rect(0, 570, W, 30), game.P.Name + (game.P.Amateur ? "  •  amateur " + game.P.AmateurWins + "-" + game.P.AmateurLosses : "  •  " + game.P.Wins + "-" + game.P.Losses + "-" + game.P.Draws + "  •  rank #" + game.Rank), 18, Ui.Dim);
+            InterfaceMotion.Lights(W,true);
+            float mid = W / 2, width = Mathf.Clamp(W*.435f,480,584), x = mid-width*.5f;
+            using (new InterfaceMotion.Layer(InterfaceMotion.Progress(0,.58f),0,-32,1.17f,mid,112))
+                Ui.Text(new Rect(0, 30, W, 120), "PUGNORA", 94, Ui.Gold, bold: true, shadow: true);
+            float streak = 80 * InterfaceMotion.Progress(.14f,.56f);
+            Ui.Fill(new Rect(mid-157-streak,163,streak,3),Ui.Blue);
+            Ui.Fill(new Rect(mid+157,163,streak,3),Ui.Red);
+            using (InterfaceMotion.Reveal(.08f))
+                Ui.Text(new Rect(0, 149, W, 30), "TRAIN.  FIGHT.  BECOME CHAMPION.", 16, Color.white,bold:true,shadow:true);
+            using (InterfaceMotion.Reveal(.10f,0,24))
+            {
+                float pulse = .5f + .5f * Mathf.Sin(InterfaceMotion.TimeAtRest * 2.2f);
+                Ui.Glow(new Rect(x-76,153,width+152,186),new Color(1,.56f,.14f,.32f+.14f*pulse));
+                if (Ui.Button(new Rect(x,208,width,77),game == null ? "NEW CAREER" : "CONTINUE CAREER",28,true))
+                    state = game == null ? State.Create : State.Career;
+            }
+            bool Tile(int row, int col, string title)
+            {
+                using var enter = InterfaceMotion.Reveal(.13f+row*.045f+col*.025f,col==0 ? -26 : 26,13);
+                float span=(width-14)*.5f;
+                return Ui.Button(new Rect(x+col*(span+14),299+row*76,span,63),title,19);
+            }
+            if (Tile(0,0,"QUICK FIGHT")) Solo(EventMode.Quick);
+            if (Tile(0,1,"EXHIBITION")) state=State.Exhibition;
+            if (Tile(1,0,"1 V 1    /    WI-FI")) OpenRoom(false,false);
+            if (Tile(1,1,"TOURNAMENTS")) state=State.Cups;
+            if (Tile(2,0,"SPARRING")) Solo(EventMode.Spar);
+            if (Tile(2,1,"DAILY CHALLENGE")) state=State.Daily;
+            if (Tile(3,0,"CLUB UPGRADES")) state=State.Club;
+            if (Tile(3,1,"SETTINGS")) { mixing=confirmDelete=false; state=State.Settings; }
+            using var stats = InterfaceMotion.Reveal(.36f);
+            Ui.Text(new Rect(0, 603, W, 35),club.Coins+" COINS     /     "+club.Wins+" W   "+club.Losses+" L   "+club.Draws+" D     /     "+club.Cups+(club.Cups==1 ? " CUP" : " CUPS"),18,Ui.Gold,bold:true,shadow:true);
+            if (game != null) Ui.Text(new Rect(0,644,W,30),game.P.Name+"    /    CAREER    /    "+(game.P.Amateur ? "AMATEUR" : "RANK #"+game.Rank),16,Color.white,shadow:true);
         }
 
-        static void Showcase(Rect r, Look look, Color team)
+        void SoundOptions(float w)
         {
-            Ui.Glow(new Rect(r.x - r.width * 0.25f, r.y, r.width * 1.5f, r.height * 1.2f), new Color(team.r, team.g, team.b, 0.5f));
-            var tex = Portraits.Get(look); if (tex != null) GUI.DrawTexture(r, tex, ScaleMode.ScaleToFit, true);
+            float x=w/2-310;
+            float Mix(int i,string label,float value)
+            {
+                float y=102+i*50;
+                Ui.Text(new Rect(x,y,215,46),label,18,Ui.Dim,TextAnchor.MiddleLeft);
+                Ui.Text(new Rect(x+562,y,62,46),Mathf.RoundToInt(value*100)+"%",16,Ui.Gold);
+                return Ui.Slider(new Rect(x+202,y+10,355,26),value);
+            }
+            AudioListener.volume=Mix(0,"Master",AudioListener.volume);
+            Broadcast.Ring=Mix(1,"Announcer & referee",Broadcast.Ring);
+            Broadcast.Commentary=Mix(2,"Commentary",Broadcast.Commentary);
+            Broadcast.Corner=Mix(3,"Coach",Broadcast.Corner);
+            Sfx.Effects=Mix(4,"Ring & menu effects",Sfx.Effects);
+            Sfx.Audience=Mix(5,"Audience",Sfx.Audience);
+            bool Toggle(int row,string label,bool v,string off,string on)
+            {
+                float y=416+row*60;
+                Ui.Text(new Rect(x,y,220,50),label,18,Ui.Dim,TextAnchor.MiddleLeft);
+                return Ui.Choice(new Rect(x+224,y,396,50),v ? 1 : 0,off,on)==1;
+            }
+            Broadcast.Captions=Toggle(0,"Fight captions",Broadcast.Captions,"Off","On");
+            Broadcast.DeviceNames=Toggle(1,"Announcements",Broadcast.DeviceNames,"Studio","Device names");
+            if (Broadcast.DeviceNames) Voice.Warm();
+            FightPresenter.AutoTowel=Toggle(2,"Coach stoppage",FightPresenter.AutoTowel,"Confirm","Auto at 20 HP");
+            Ui.Text(new Rect(x,596,620,38),"Auto stops a bout in the corner at 20 health or less.",16,Ui.Dim);
+            if (Ui.Button(new Rect(w/2-182,642,364,54),"TEST COMMENTARY",18,true))
+                Broadcast.Play("RINGSIDE",Broadcast.Line("mic_open"));
         }
 
         void DrawSettings(float W)
         {
-            Title(W, "SETTINGS");
+            Title(W, mixing ? "SOUND & CORNER" : "SETTINGS");
+            if (Ui.Button(new Rect(W-231,18,212,50), mixing ? "GAMEPLAY" : "SOUND & CORNER",17)) { Broadcast.Stop(); mixing=!mixing; }
+            if (mixing)
+            {
+                SoundOptions(W);
+                if (BackButton()) { SavePrefs(); Broadcast.Stop(); state=State.Menu; }
+                return;
+            }
+            using var panel = InterfaceMotion.Reveal(.025f,0,13);
             float x = W / 2 - 300;
-            Ui.Text(new Rect(x, 104, 600, 24), "Controls", 17, Ui.Dim);
+            Ui.Text(new Rect(x,72,120,46),"UI motion",17,Ui.Dim);
+            InterfaceMotion.Reduced = Ui.Choice(new Rect(x+130,72,470,46),InterfaceMotion.Reduced ? 1 : 0,"Full","Reduced") == 1;
             fp.Input.Scheme = (Scheme)Ui.Choice(new Rect(x, 132, 600, 50), (int)fp.Input.Scheme, "Swipe", "Buttons", "Tactical");
             Ui.Text(new Rect(x, 188, 600, 66), Help(fp.Input.Scheme), 15, Ui.Dim);
             Ui.Text(new Rect(x, 262, 600, 24), "Camera (also switchable mid-fight)", 17, Ui.Dim);
@@ -98,6 +210,8 @@ namespace Pugnora.Game
             Ui.Text(new Rect(x, 588, 120, 48), "Graphics", 17, Ui.Dim);
             int gfx = Ui.Choice(new Rect(x + 130, 588, 470, 48), Quality.Choice, "Auto", "High", "Medium", "Low");
             if (gfx != Quality.Choice) { Quality.Choice = gfx; Quality.Apply(); }
+            Ui.Text(new Rect(x, 646, 120, 48), "Fight HUD", 17, Ui.Dim);
+            arcade = Ui.Choice(new Rect(x + 130, 646, 470, 48), arcade ? 1 : 0, "Broadcast", "Arcade") == 1;
             if (BackButton()) { SavePrefs(); state = State.Menu; }
         }
 
@@ -124,17 +238,29 @@ namespace Pugnora.Game
             var mine = new Fighter { Name = b.Mine.Name, Stats = b.Mine.Stats }; var other = new Fighter { Name = b.Foe.Name, Stats = b.Foe.Stats };
             hudMe = me; hudFoe = foe; ghost[0] = ghost[1] = seenHealth[0] = seenHealth[1] = 100; quitConfirm = false;
             var billing = new Billing { Sparring = b.Kind == FightKind.Sparring, Class = WeightName(b.Class).ToLowerInvariant(), Belt = b.Body == null ? null : World.Short(b.Body), Holder = b.Kind == FightKind.Defence ? 0 : 1 };
+            towelConfirm = false;
+            b.Config.BreakSeconds = 18;
+            CloseGym();
             fp.Begin(mine, other, b.Config, b.AiSkill, me, foe, learn, billing); state = State.Fight;
         }
 
         void Update()
         {
+            UpdateRoom();
+            UpdateTraining();
+            MenuCamera();
+            UpdatePreview();
             TrackBars();
             if (state == State.Result && Time.timeScale != 1f) Time.timeScale = 1f;
             if (Input.GetKeyDown(KeyCode.Escape))   // Android back button
             {
-                if (state == State.Fight) { fp.Paused = !fp.Paused; quitConfirm = false; }
-                else if (state == State.Settings || state == State.Exhibition || state == State.Create || state == State.Career) state = State.Menu;
+                if (state == State.Room) LeaveRoom();
+                else if (state == State.Club || state == State.Cups || state == State.Daily) state=State.Menu;
+                else if (state == State.Drill) { gym.Finish(); state = State.Career; }
+                else if (state == State.Fight && fp.Engine.Phase != Phase.Over) { fp.Paused = !fp.Paused; quitConfirm = false; }
+                else if (state == State.Settings) { Broadcast.Stop(); SavePrefs(); state = State.Menu; }
+                else if (state == State.Career && pending != null) pending = null;
+                else if (state == State.Exhibition || state == State.Create || state == State.Career) state = State.Menu;
             }
         }
     }
