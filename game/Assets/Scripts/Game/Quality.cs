@@ -19,11 +19,18 @@ namespace Pugnora.Game
             QualitySettings.skinWeights = tier == 2 ? SkinWeights.TwoBones : SkinWeights.FourBones;   // the phone presets cap at two
             QualitySettings.pixelLightCount = tier == 0 ? 4 : 2;
             if (Application.isEditor) return;   // the editor's window is not a phone's screen
-            if (shortSide == 0) { longSide = Mathf.Max(Screen.width, Screen.height); shortSide = Mathf.Min(Screen.width, Screen.height); }
+            longSide = Mathf.Max(Display.main.systemWidth, Display.main.systemHeight); shortSide = Mathf.Min(Display.main.systemWidth, Display.main.systemHeight);   // the panel's own size, whatever we last asked for
             float s = Mathf.Min(1f, (tier == 0 ? 1080f : tier == 1 ? 900f : 720f) / shortSide);   // a 1280-line phone does not need them all
             int w = Mathf.RoundToInt(longSide * s), h = Mathf.RoundToInt(shortSide * s);
             Screen.SetResolution(w, h, FullScreenMode.FullScreenWindow);
             Debug.Log($"GFX level {tier} ({(Choice == 0 ? "auto" : "chosen")}): {w}x{h} of {longSide}x{shortSide}");
+        }
+
+        /// A folding phone opened or closed, or the window was resized: size the picture for the new screen.
+        public static void Watch()
+        {
+            if (Application.isEditor || shortSide == 0) return;
+            if (Mathf.Max(Display.main.systemWidth, Display.main.systemHeight) != longSide || Mathf.Min(Display.main.systemWidth, Display.main.systemHeight) != shortSide) Apply();
         }
 
         /// The frame watch saw a slow spell. ponytail: never steps back up within a run; the next launch starts at the top again.

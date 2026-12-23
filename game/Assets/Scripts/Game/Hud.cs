@@ -246,6 +246,7 @@ namespace Pugnora.Game
 
         void Update()
         {
+            Quality.Watch();
             UpdateRoom();
             UpdateTraining();
             MenuCamera();
