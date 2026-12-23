@@ -92,9 +92,9 @@ namespace Pugnora.Sim
             }
             for (int n = Range(r.ReadByte(), 0, 32); n > 0; n--)
             {
-                var type = (FightEventType)Range(r.ReadByte(), 0, (int)FightEventType.ClinchBreak);
+                var type = (FightEventType)Range(r.ReadByte(), 0, (int)FightEventType.Step);
                 Events.Add(new FightEvent { Type = type, Who = Range(r.ReadSByte(), type == FightEventType.FightEnd ? -1 : 0, 1),
-                    Intent = (Intent)Range(r.ReadByte(), 0, (int)Intent.Duck), Value = Number(r, 200), Flag = r.ReadBoolean(), Body = r.ReadBoolean() });
+                    Intent = (Intent)Range(r.ReadByte(), 0, (int)Intent.StepRight), Value = Number(r, 200), Flag = r.ReadBoolean(), Body = r.ReadBoolean() });
             }
             int rounds = Range(r.ReadByte(), 0, Config.Rounds);
             for (int i = 0; i < rounds; i++)

@@ -6,7 +6,7 @@ namespace Pugnora.Sim
 {
     public enum Style { Boxer, Swarmer, Puncher, Counter }
     public enum Phase { Fighting, Counting, Break, Over }
-    public enum FightEventType { RoundStart, Thrown, Hit, Blocked, Evaded, Parried, Whiff, Knockdown, CountTick, GotUp, Cut, RoundEnd, FightEnd, Rising, ClinchStart, ClinchBreak }
+    public enum FightEventType { RoundStart, Thrown, Hit, Blocked, Evaded, Parried, Whiff, Knockdown, CountTick, GotUp, Cut, RoundEnd, FightEnd, Rising, ClinchStart, ClinchBreak, Taunt, Step }
     public enum Corner { Water, Ice, Cutman }
     public enum Method { None, KO, TKO, UD, SD, MD, Draw }
 
@@ -68,6 +68,9 @@ namespace Pugnora.Sim
     {
         public string Name;
         public FighterStats Stats;
+        public Physique Body;               // unknown (all zero) fights as the average frame
+        // showboating: hands down until TauntUntil; Value of the Taunt event says which kind, Flag that it was carried off
+        public float TauntUntil, TauntReadyAt, SwaggerUntil, RattledUntil; public int TauntKind;
         public float Health = 100, Stamina = 100, Daze;
         public float Wind = 100;           // stamina ceiling; body shots lower it
         public float GuardSince = -99, GuardDroppedAt = -99, ClinchReadyAt, MashedCounts;

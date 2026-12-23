@@ -109,13 +109,21 @@ namespace Pugnora.Game
         {
             Load();
             var human = Humans.Load(body ?? Humans.Tag(look));
+            // a frame: size from height, arm length from reach, and thickness from weight (the model as built is an athlete of its own height)
+            var frame = look.Body; float tall = 1f, arms = 1f;
+            if (human != null && frame.Known && human.Stature > 0.5f)
+            {
+                tall = Mathf.Clamp(frame.HeightCm * 0.01f / human.Stature, 0.8f, 1.25f); arms = Mathf.Clamp(frame.Arms, 0.92f, 1.1f);
+                float athlete = (look.Female ? 21.8f : 23.6f) * frame.HeightCm * frame.HeightCm * 0.0001f;   // what the model's own build would weigh at this height
+                human = Humans.Shaped(human, Mathf.Clamp(Mathf.Sqrt(frame.WeightKg / athlete), 0.88f, 1.2f));
+            }
             Go = human != null ? Humans.Spawn(human) : Object.Instantiate(Resources.Load<GameObject>("Boxers/" + (look.Female ? "Boxer_F" : "Boxer_M")));
             Go.name = name;
             foreach (var a in Go.GetComponentsInChildren<Animator>()) Object.Destroy(a);
             Holder = new GameObject(name); Go.transform.SetParent(Holder.transform, false);
             foreach (var tr in Go.GetComponentsInChildren<Transform>()) joints[tr.name] = tr;
             if (!joints.ContainsKey("Root")) joints["Root"] = Go.transform;   // importer merged the single top node into the model root
-            Go.transform.localScale = Vector3.one;
+            Go.transform.localScale = Vector3.one * tall;
             rest = new Quaternion[jointNames.Length];
             for (int i = 0; i < jointNames.Length; i++) rest[i] = joints[jointNames[i]].localRotation;
 
@@ -171,12 +179,16 @@ namespace Pugnora.Game
             }
             else { Mouth = new Vector3(0, -0.036f, 0.118f); Eye = new Vector3(0.031f, 0.042f, 0.092f); }
             nextBlink = 1.5f + Mathf.Repeat(look.Skin * 0.727f + (name == "Player" ? 0f : 1.18f), 2.3f);
-            var headJoint = joints["Head"]; headJoint.localScale = Look.Faces[look.Face % Look.Faces.Length];
+            var headJoint = joints["Head"]; headJoint.localScale = Look.Faces[look.Face % Look.Faces.Length] * Mathf.Pow(tall, -0.45f);   // heads grow less than bodies do
+            if (arms != 1f) for (int side = 0; side < 2; side++)
+            {   // a uniform scale down the arm never shears; the glove keeps its size
+                joints[Upper[side]].localScale = Vector3.one * arms; joints[Glove[side]].localScale = Vector3.one / arms;
+            }
             snapRot = new Quaternion[jointNames.Length]; snapLoc = new Vector3[2];
             modelRest = new Quaternion[jointNames.Length];
             for (int i = 0; i < jointNames.Length; i++) modelRest[i] = joints[jointNames[i]].rotation;
             rootRest = Joint("Root").localPosition; hipsRest = Joint("Hips").localPosition;
-            if (human != null) { HeadUp = human.HeadUp; ChestUp = human.ChestUp; HipHeight = Joint("Hips").position.y - Holder.transform.position.y; AnkleHeight = Joint("FootL").position.y - Holder.transform.position.y; }
+            if (human != null) { HeadUp = human.HeadUp * tall; ChestUp = human.ChestUp * tall; HipHeight = Joint("Hips").position.y - Holder.transform.position.y; AnkleHeight = Joint("FootL").position.y - Holder.transform.position.y; }
             for (int side = 0; side < 2; side++)
             {
                 string n = side == 0 ? "GloveMeshL" : "GloveMeshR";

@@ -1,6 +1,6 @@
 namespace Pugnora.Controls
 {
-    public enum Intent { None, Jab, Cross, HookLeft, HookRight, Uppercut, Block, SlipLeft, SlipRight, StepIn, StepOut, Clinch, Duck }
+    public enum Intent { None, Jab, Cross, HookLeft, HookRight, Uppercut, Block, SlipLeft, SlipRight, StepIn, StepOut, Clinch, Duck, Taunt, StepLeft, StepRight }
 
     public readonly struct FightAction
     {

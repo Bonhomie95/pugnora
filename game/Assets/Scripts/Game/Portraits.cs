@@ -17,6 +17,7 @@ namespace Pugnora.Game
         /// The portrait if it is ready, otherwise null (it is queued).
         public static Texture2D Get(Look look)
         {
+            look = look.Bust;   // a face is the same face at any height: one shot, and the model as built
             if (cache.TryGetValue(look, out var t) && t != null) return t;
             if (!queue.Contains(look)) queue.Add(look);
             return null;

@@ -11,6 +11,8 @@ Needs one earlier Unity run on this machine (for Library/).
 import glob, os, subprocess, sys, tempfile
 
 GAME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "game")
+# A git worktree has no Library/ of its own: point this at the main checkout's game folder to borrow its compiler arguments.
+LIBRARY_HOME = os.environ.get("PUGNORA_LIBRARY_FROM", GAME)
 UNITY = os.environ.get("UNITY_APP", "/Applications/Unity/Hub/Editor/6000.4.11f1/Unity.app")
 SCRIPTING = os.path.join(UNITY, "Contents/Resources/Scripting")
 ASSEMBLIES = [  # name, source folder, assemblies of ours it references
@@ -22,12 +24,13 @@ ASSEMBLIES = [  # name, source folder, assemblies of ours it references
 
 
 def newest_rsp(name):
-    found = glob.glob(os.path.join(GAME, "Library/Bee/artifacts/*E.dag", name + ".rsp"))
+    found = glob.glob(os.path.join(LIBRARY_HOME, "Library/Bee/artifacts/*E.dag", name + ".rsp"))
     if not found: sys.exit(f"no compiler arguments for {name}: open the project in Unity once first")
     return max(found, key=os.path.getmtime)
 
 
-def main():
+def build():
+    """Compile everything; returns (ok, folder holding the fresh assemblies)."""
     os.chdir(GAME)
     out = tempfile.mkdtemp(prefix="pugnora-check-")
     failed = False
@@ -38,6 +41,9 @@ def main():
             if bare.endswith(".cs") or line.startswith(("-out:", "-refout:", "-analyzer:", "-additionalfile:", "-doc:")): continue
             if line.startswith("-r:") and any(os.path.basename(line[3:].strip('"')) in (o + ".ref.dll", o + ".dll") for o in ours):
                 continue   # ours: use the copy compiled a moment ago instead of Unity's last one
+            if line.startswith("-r:"):   # references are written relative to the project that owns the Library
+                ref = line[3:].strip('"')
+                if not os.path.isabs(ref): line = f'-r:"{os.path.join(os.path.abspath(LIBRARY_HOME), ref)}"'
             args.append(line)
         args += [f'-r:"{os.path.join(out, o + ".dll")}"' for o in ours]
         args += [f'-out:"{os.path.join(out, name + ".dll")}"', "-nologo"]
@@ -52,8 +58,13 @@ def main():
             failed = True
             if not errors: print(f"{name}: compiler exited {run.returncode}\n{(run.stdout + run.stderr)[-800:]}")
             if not ours: break   # everything else depends on the game assembly
-    print("check: " + ("FAILED" if failed else "ok"))
-    sys.exit(1 if failed else 0)
+    return not failed, out
+
+
+def main():
+    ok, _ = build()
+    print("check: " + ("ok" if ok else "FAILED"))
+    sys.exit(0 if ok else 1)
 
 
 if __name__ == "__main__":

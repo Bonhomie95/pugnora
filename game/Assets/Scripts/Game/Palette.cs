@@ -6,6 +6,9 @@ namespace Pugnora.Game
     public struct Look : System.IEquatable<Look>
     {
         public bool Female; public int Skin, Trunks, Gloves, Hair, HairColor, Beard, Face, Eyes;
+        public Pugnora.Sim.Physique Body;   // height, reach and weight; unknown draws the model as built
+        /// The same face without the frame: what a head-and-shoulders portrait needs.
+        public Look Bust { get { var l = this; l.Body = default; return l; } }
 
         // index into the model's "Hair_X" objects ("Bald" has none) and the beard sets
         public static readonly string[] HairNames = { "Bald", "Buzz", "Short", "Fade", "Afro", "Mohawk", "Braids", "Long", "Bun", "Pony" };
@@ -27,9 +30,9 @@ namespace Pugnora.Game
             return l;
         }
 
-        public bool Equals(Look o) => Female == o.Female && Skin == o.Skin && Trunks == o.Trunks && Gloves == o.Gloves && Hair == o.Hair && HairColor == o.HairColor && Beard == o.Beard && Face == o.Face && Eyes == o.Eyes;
+        public bool Equals(Look o) => Female == o.Female && Skin == o.Skin && Trunks == o.Trunks && Gloves == o.Gloves && Hair == o.Hair && HairColor == o.HairColor && Beard == o.Beard && Face == o.Face && Eyes == o.Eyes && Body.Equals(o.Body);
         public override bool Equals(object o) => o is Look l && Equals(l);
-        public override int GetHashCode() => (Female ? 1 : 0) + 2 * (Skin + 8 * (Trunks + 16 * (Gloves + 4 * (Hair + 16 * (HairColor + 16 * (Beard + 8 * (Face + 8 * Eyes)))))));
+        public override int GetHashCode() => (Female ? 1 : 0) + 2 * (Skin + 8 * (Trunks + 16 * (Gloves + 4 * (Hair + 16 * (HairColor + 16 * (Beard + 8 * (Face + 8 * Eyes))))))) ^ Body.GetHashCode() * 7919;
 
         public Color GloveColor => Gloves == 2 ? new Color(0.06f, 0.06f, 0.07f) : Gloves == 3 ? new Color(0.95f, 0.72f, 0.15f) : Color.Lerp(Palette.Trunks[Trunks % Palette.Trunks.Length], Color.black, 0.15f);
     }

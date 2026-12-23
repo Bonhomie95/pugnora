@@ -13,6 +13,7 @@ namespace Pugnora.Game
         {
             internal string[] Joints; internal int[] Parents; internal Vector3[] At; internal Part[] Parts;
             public Vector3 Mouth, Eye; public float HeadUp, ChestUp; public string Skin; public Color Tone;
+            public float Stature;   // metres from the floor to the crown as built
         }
 
         static readonly Dictionary<string, Body> bodies = new Dictionary<string, Body>();
@@ -76,6 +77,7 @@ namespace Pugnora.Game
                 if (part.Name == "Body") parts.Add(SplitHead(part, System.Array.IndexOf(b.Joints, "Head")));
             }
             b.Parts = parts.ToArray();
+            foreach (var part in b.Parts) if (part.Name == "HeadSkin") b.Stature = part.Mesh.bounds.max.y;
             return bodies[tag] = b;
         }
 
@@ -154,6 +156,10 @@ namespace Pugnora.Game
             m.boneWeights = used.ConvertAll(i => w[i]).ToArray(); m.bindposes = from.bindposes; m.triangles = to; m.RecalculateBounds();
             return m;
         }
+
+        /// The same body re-cut for a frame: thicker or leaner through the trunk and limbs. Height and arm length are scales on the rig.
+        /// ponytail: returns the body as built until the girth warp lands (WP-B).
+        public static Body Shaped(Body b, float girth) => b;
 
         /// Which body plays a given fighter: the race that matches the skin tone, so faces vary with it.
         public static string Tag(Look l) => (l.Female ? "F" : "M") + (l.Skin % Palette.Skins.Length <= 1 ? "C" : l.Skin % Palette.Skins.Length == 5 ? "S" : "A");
