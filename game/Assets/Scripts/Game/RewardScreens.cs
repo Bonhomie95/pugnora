@@ -134,7 +134,7 @@ namespace Pugnora.Game
                 { SaveClub(); Sfx.Play("tick", .6f); }
                 bool adPack = prizes.AdPackReady && ads.IsReady;   // a pack for one advert the player chose to watch; never shown unasked
                 string adLabel = !prizes.CanWatch || prizes.AdPacks >= Rewards.AdPacksADay ? "TOMORROW" : prizes.AdPackWait > TimeSpan.Zero ? Wait(prizes.AdPackWait) : ads.IsReady ? "WATCH" : "NO AD NOW";
-                if (Row(2, "AD PACK", "Watch one advert   •   every 4 hours", adLabel, adPack))
+                if (!(ads is NoAds) && Row(2, "AD PACK", "Watch one advert   •   every 4 hours", adLabel, adPack))   // a build without adverts shows no button that could never work
                     ads.Show("pack", ok => { if (!ok) return; Prizes.TakeAdPack(); SaveClub(); });
                 float half = (cw - 44) / 2f;
                 if (Ui.Button(new Rect(c.x + 16, c.y + h - 76, half, 60), "ODDS", 17)) oddsOpen = true;
@@ -202,7 +202,7 @@ namespace Pugnora.Game
                 Ui.Text(new Rect(x + 24, y, 190, 84), RarityNames[k] + "\n" + Mathf.RoundToInt(Rewards.Odds[k] * 100) + "%", 17, RarityColors[k], TextAnchor.MiddleLeft, true);
                 Ui.Text(new Rect(x + 214, y, w - 238, 84), string.Join(",  ", Rewards.Catalogue.Where(c => (int)c.Rarity == k).Select(c => c.Name)), 14, Ui.Dim, TextAnchor.MiddleLeft);
             }
-            Ui.Text(new Rect(x + 24, 584, w - 48, 36), "Packs are earned by playing, with coins won in the ring, or by an advert you choose to watch. They are never sold for money.", 13, Ui.Dim);
+            Ui.Text(new Rect(x + 24, 584, w - 48, 36), ads is NoAds ? "Packs are earned by playing or with coins won in the ring. They are never sold for money." : "Packs are earned by playing, with coins won in the ring, or by an advert you choose to watch. They are never sold for money.", 13, Ui.Dim);
             if (BackButton()) oddsOpen = false;
         }
 

@@ -246,11 +246,17 @@ namespace Pugnora.Game
             float reach = (Speed < 0.9f ? 2.5f : 2.95f) + Mathf.Max(0f, apart - 1f) * 0.9f;
             var want = FightPresenter.InsideRopes(mid + (side * sign * Mathf.Cos(swing) + line * Mathf.Sin(swing)) * reach) + Vector3.up * 1.25f;
             var look = (heads[0].position + heads[1].position) * 0.5f - Vector3.up * 0.3f;   // someone going down takes the picture down with them
-            // and the lens opens up, so the one still standing keeps their head. The black bars leave 0.85 of the top half of the frame and 0.65 of the bottom.
-            float top = Mathf.Max(heads[0].position.y, heads[1].position.y) + 0.3f, floor = Mathf.Max(-0.1f, Mathf.Min(heads[0].position.y, heads[1].position.y) - 0.4f);
-            float far = Mathf.Max(1f, Vector2.Distance(new Vector2(want.x, want.z), new Vector2(look.x, look.z)));
-            float half = Mathf.Clamp((top - floor) / (1.5f * far), 0.364f, 0.577f);   // 40 to 60 degrees
-            look.y = Mathf.Max(look.y, top - 0.85f * far * half);
+            // and the lens opens up, so the one still standing keeps their head. The black bars leave 0.85 of the top half of the frame and 0.65 of the
+            // bottom. Each head is measured at its own depth: the one standing is often the nearer, walking to a corner, and needs the steeper line.
+            var into = look - want; into.y = 0; float far = Mathf.Max(1f, into.magnitude); into /= far;
+            float over = float.MinValue, under = float.MaxValue;
+            foreach (var h in heads)
+            {
+                float deep = Mathf.Max(0.8f, Vector3.Dot(h.position - want, into));
+                over = Mathf.Max(over, (h.position.y + 0.3f - want.y) / deep); under = Mathf.Min(under, (Mathf.Max(-0.1f, h.position.y - 0.4f) - want.y) / deep);
+            }
+            float half = Mathf.Clamp((over - under) / 1.5f, 0.364f, 0.577f);   // 40 to 60 degrees
+            look.y = Mathf.Max(look.y, want.y + far * (over - 0.85f * half));
             float k = 1f - Mathf.Exp(-4f * dt), wide = 2f * Mathf.Atan(half) * Mathf.Rad2Deg;
             lensAt = placed ? Vector3.Lerp(lensAt, want, k) : want; lookAt = placed ? Vector3.Lerp(lookAt, look, k) : look; lens = placed ? Mathf.Lerp(lens, wide, k) : wide; placed = true;
             cam.transform.SetPositionAndRotation(lensAt, Quaternion.LookRotation(lookAt - lensAt, Vector3.up));

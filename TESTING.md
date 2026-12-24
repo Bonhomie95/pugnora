@@ -20,7 +20,7 @@
 - **Rewards** (top right of the home screen; the button glows when something is waiting).
   - *Fight Week:* one step a day for seven days, coins and packs, with a streak count. A missed day uses one of two freezes instead of ending the streak.
   - *Today's missions:* three a day. Collect each for coins; collect all three for a pack.
-  - *Packs:* one free a day, up to three a day for 300 coins, and one for watching an advert every four hours (greyed out until adverts are in the build). **Odds** shows the chances. **Album** shows what you have of the 24 kit pieces and legends. Legends you own appear in the Exhibition roster.
+  - *Packs:* one free a day and up to three a day for 300 coins. A pack for watching an advert, every four hours, appears once adverts are in the build. **Odds** shows the chances. **Album** shows what you have of the 24 kit pieces and legends. Legends you own appear in the Exhibition roster.
   - Packs cannot be bought with money, and the coins that buy them cannot be bought either.
 - **First fights.** With the level on Adaptive, a new player's first two opponents are slower and hit less hard.
 

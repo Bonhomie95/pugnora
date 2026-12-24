@@ -447,7 +447,7 @@ namespace Pugnora.Game
                             {
                                 var lens = InsideRopes(who + Quaternion.Euler(0, s * 22f, 0) * dir * 4f) - who; float far = Mathf.Max(lens.magnitude, 0.01f); lens /= far;
                                 float along = Vector3.Dot(them, lens), aside = (them - lens * along).magnitude;
-                                score += far * 0.5f - Mathf.Max(0f, along) * 0.2f - (along > -0.3f && along < far ? Mathf.Clamp01(1.5f - aside) * 6f : 0f);   // room to stand back; them behind the winner sooner than beside
+                                score += far * 0.5f - Mathf.Max(0f, along) * 0.2f - (along > -0.3f && along < far ? Mathf.Clamp01(1.5f - aside) * 6f : Mathf.Clamp01(0.8f - aside) * 1.2f);   // not in front, and better beside than straight behind   // room to stand back; them behind the winner sooner than beside
                             }
                             if (score > best) { best = score; podiumFrom = dir; }
                         }

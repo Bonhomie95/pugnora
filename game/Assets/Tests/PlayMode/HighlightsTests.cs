@@ -96,7 +96,8 @@ public class HighlightsTests
         finally { foreach (var g in made) if (g) Object.DestroyImmediate(g); }
     }
 
-    /// One standing, one flat on the canvas: both heads are inside the picture between the black bars, in mid-ring and against the ropes.
+    /// One flat on the canvas and one standing nearer the lens, as a boxer walking to a neutral corner is: both heads are inside the picture
+    /// between the black bars, in mid-ring and against the ropes.
     [Test]
     public void TheLensKeepsBothHeadsWhenOneIsDown()
     {
@@ -107,13 +108,15 @@ public class HighlightsTests
         {
             foreach (float x in new[] { 0f, 2.9f })
             {
+                float toward = x > 1f ? -1f : 1f;   // the lens takes the side with room
                 Transform a = Make("A", new Vector3(x, 0, -0.7f)), b = Make("B", new Vector3(x, 0, 0.7f));
-                Transform down = Make("Head", new Vector3(x - 0.6f, 0.15f, -1.1f), a), up = Make("Head", new Vector3(x, 1.68f, 0.7f), b);
+                Transform down = Make("Head", new Vector3(x - toward * 0.3f, 0.15f, -1.1f), a), up = Make("Head", new Vector3(x + toward * 1.2f, 1.68f, 0.7f), b);
                 var reel = new Highlights(a, b);
                 for (int i = 0; i < 150; i++) reel.Record(1f / 60);
                 reel.Mark(Highlights.Knockdown, "KNOCKDOWN", "ROUND 1", "B");
                 for (int i = 0; i < 150; i++) reel.Record(1f / 60);
                 reel.Play(); for (int i = 0; i < 90; i++) Assert.IsTrue(reel.Step(1f / 60, cam, null));
+                Assert.Greater((cam.transform.position.x - x) * toward, 1f, "the lens is on the side the test expects at x=" + x);
                 foreach (var (head, room) in new[] { (up, 0.2f), (down, 0f) })
                 {
                     var seen = cam.WorldToViewportPoint(head.position + Vector3.up * room);
