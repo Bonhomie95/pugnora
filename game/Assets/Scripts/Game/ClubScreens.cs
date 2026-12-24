@@ -275,7 +275,14 @@ namespace Pugnora.Game
             bool replay=match==EventMode.Cup && r.Winner<0;
             bool more=match==EventMode.Versus && !room.Finished && room.Connected;
             string label=next ? "FINAL  /  "+Rival(finalist) : replay ? "REPLAY DRAW" : more ? "NEXT BOUT" : "MENU";
-            if (Ui.Button(at,label,24,true))
+            bool again=match==EventMode.Quick || match==EventMode.Spar;   // nothing rides on these: straight back in
+            if (again)
+            {
+                float big=(at.width-8)*.64f;
+                if (Ui.Button(new Rect(at.x,at.y,big,at.height),"FIGHT AGAIN",24,true)) { var mode=match; fp.End(); Solo(mode); return true; }
+                at=new Rect(at.x+big+8,at.y,at.width-big-8,at.height);
+            }
+            if (Ui.Button(at,label,again ? 18 : 24,!again))
             {
                 fp.End(); match=EventMode.Regular;
                 if (more) state=State.Room;

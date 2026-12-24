@@ -28,7 +28,8 @@ Every scheme: the left thumb is a move stick (screen directions); bottom right a
 - Gear, cars, houses, gym upgrades: fixed price, **unlocked by career rank/level** (skill-gated). No random paid boxes.
 - Premium currency buys time-savers (faster training, recovery), cosmetics, a Pro Pass, and equippable stat gear capped by your rank.
 - Ranked PvP: gear stats normalized. Career/PvE: gear matters.
-- Rewarded ads: always opt-in, say the reward before showing it, skippable on dismiss.
+- Rewarded ads: always opt-in, say the reward before showing it, skippable on dismiss. No other kind of advert, ever.
+- Packs (kit and legends for the album) are earned by playing, by coins won in the ring, or by an advert the player asks for. They are never sold for money, and the coins that buy them are never sold either. The odds are shown in the game.
 - Wallet and inventory live on the server (Render) with store-receipt validation; the client is never trusted.
 
 ## Career systems (v1 scope)
@@ -59,7 +60,7 @@ Every scheme: the left thumb is a move stick (screen directions); bottom right a
 - Lawyer review of fighter and belt names before launch.
 - Pick final art style (stylized realistic recommended for mobile performance).
 
-## Status (2026-12-22)
+## Status (2026-12-24)
 
 The active build includes exhibition and career fights, a training club, and a championship arena. Physical device frame rate and thermal behaviour still need measurement.
 
@@ -67,6 +68,16 @@ The active build includes exhibition and career fights, a training club, and a c
 - `Controls` + `Game/PlayerInput`: Swipe (default), Buttons, Tactical, keyboard.
 - `Career`: `CareerGame` holds all rules (amateur, tournament, pro, title, defence, sparring, training, injuries, aging, purses, managers, sponsors, level-gated shop, gems, weight moves, retirement to heir/coach), `World` (18 divisions, 3 fictional bodies), full-world save.
 - `Game`: skinned human boxers and a referee, planted footwork and posed punches, falls and get-ups, two cameras, soft ring shadows, IMGUI theme, procedural audio. The PA, official, coach and commentator use local speech clips with optional device speech for names. Corner props include a stool, water, ice and swab. The game tracks damage and sweat on the fighters; vibration; graphics levels with automatic step-down. The scene is built from code, so engine-code stripping must stay off and materials come from `Resources/` (`Base`, `Fade`, `Cutout`); a shader feature no material asset uses is stripped from builds.
+
+## Reasons to come back, and the end of a fight
+
+- **Fight Week:** a seven-step card, one step a day (coins, packs, a big pack on day seven), with a streak count and two freezes that cover a missed day. A week kept earns a freeze back.
+- **Missions:** three a day, drawn from the day's date so everyone gets the same ones. Each pays coins; all three pay a pack.
+- **Packs and the album:** 24 things to find, kit to wear and legends to fight as in Exhibition. One free pack a day, up to three a day for coins, one per four hours for an advert. A pity count guarantees the rarer finds.
+- **Highlights** (`Game/Highlights.cs`): every joint of both boxers and the referee is kept for the last few seconds of fight time. A knockdown, a big punch or a finished taunt lifts four seconds out to be kept, three at most, the finish always. A stoppage is replayed in slow motion before the result; the reel can be watched again from the result page. The replay camera takes the side of the pair the referee is not on.
+- **Result page:** the winner holds the left of the screen under VICTORY, DEFEAT or DRAW; the right carries the numbers, the judges' cards, the key moments, the purse, the day's missions and what to do next. The camera never looks at the winner over the loser's shoulder.
+- **Showboating and quick steps** are part of the rules, not decoration: a taunt carried off is worth breath, a harder next punch and the judges' eye, and one caught costs half as much again; steps are longer and cheaper for boxers, shorter for punchers.
+- **Frames:** every boxer has a height, reach and weight. Reach sets where punches land from; height and build change what each punch is worth against the other boxer.
 
 ## Club and local play
 

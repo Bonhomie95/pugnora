@@ -21,6 +21,7 @@ namespace Pugnora.Game
         const float Before = 1.7f, After = 2.3f, Every = 1f / 61f;
         static readonly Stack<float[]> spare = new Stack<float[]>();   // a fight's worth of pictures is megabytes: the next fight takes them over
         readonly Transform[][] bones; readonly Transform[] heads = new Transform[2]; readonly int stride, room, cap; readonly float[] ring, now;
+        readonly int[] first;   // where each root's own place sits in a picture
         int head, held; float clock, last = -1f;
         readonly List<Moment> waiting = new List<Moment>(); readonly List<Hit> hits = new List<Hit>();
         public readonly List<Moment> Kept = new List<Moment>();   // in the order they happened
@@ -34,8 +35,8 @@ namespace Pugnora.Game
         /// roots: the boxers first, then anyone else who should move in the replay. Each is filmed with everything under it.
         public Highlights(params Transform[] roots)
         {
-            bones = new Transform[roots.Length][]; int n = 0;
-            for (int r = 0; r < roots.Length; r++) { bones[r] = roots[r].GetComponentsInChildren<Transform>(true); n += bones[r].Length; }
+            bones = new Transform[roots.Length][]; first = new int[roots.Length]; int n = 0;
+            for (int r = 0; r < roots.Length; r++) { bones[r] = roots[r].GetComponentsInChildren<Transform>(true); first[r] = 1 + 7 * n; n += bones[r].Length; }
             for (int r = 0; r < 2; r++) heads[r] = r < roots.Length ? System.Array.Find(bones[r], t => t.name == "Head") ?? roots[r] : roots[0];
             stride = 1 + 7 * n; cap = Mathf.CeilToInt((Before + After) / Every) + 2; room = cap + Mathf.CeilToInt(0.6f / Every);
             ring = Take(room * stride); now = new float[stride];
@@ -146,7 +147,7 @@ namespace Pugnora.Game
         }
 
         // ------------------------------------------------------------------ showing them again
-        int playing = -1, cursor, beat; float t, hold; bool roared, placed, one; Vector3 lensAt, lookAt; float sign = 1f;
+        int playing = -1, cursor, beat; float t, hold; bool roared, placed, one, alone; Vector3 lensAt, lookAt; float sign = 1f, lens = 40f;
         public bool Playing => playing >= 0;
         /// How many moments this showing runs to, and which of them is on.
         public int Showing => one ? 1 : Kept.Count;
@@ -172,7 +173,37 @@ namespace Pugnora.Game
         public bool PlayFinish() { Settle(); int i = finish != null ? Kept.IndexOf(finish) : -1; if (i >= 0) Play(i); return i >= 0; }
         public void Skip() { if (playing < 0) return; if (one || playing + 1 >= Kept.Count) Stop(); else { playing++; Cue(); } }
         public void Stop() { if (playing < 0) return; playing = -1; Speed = 1f; Stand(now, 0, 0, 0f); }
-        void Cue() { t = Kept[playing].From; cursor = beat = 0; hold = 0; roared = placed = false; Speed = 1f; Sfx.Play("whoosh", 0.5f, 0.6f); }
+        void Cue() { t = Kept[playing].From; cursor = beat = 0; hold = 0; roared = placed = false; Speed = 1f; sign = Side(Kept[playing], out alone); Sfx.Play("whoosh", 0.5f, 0.6f); }
+
+        Vector3 Where(float[] f, int frame, int root) { int o = frame * stride + first[root]; return new Vector3(f[o], 0f, f[o + 2]); }
+
+        /// Which side of the pair the lens takes for a moment: the one with room to stand back and nobody standing in the way,
+        /// judged as the moment opens, as it happens and as it closes. alone: the only side with room is the one the referee
+        /// worked from, so this once the ring is shown without them.
+        float Side(Moment m, out bool alone)
+        {
+            float best = float.MinValue, pick = 1f; alone = false; int other = Mathf.Min(1, bones.Length - 1);
+            for (int s = 1; s >= -1; s -= 2)
+            {
+                float score = 0f; bool blocked = false;
+                for (int i = 0; i < 3; i++)
+                {
+                    int frame = i == 0 ? 0 : i == 2 ? m.Count - 1 : Mathf.Clamp(Mathf.RoundToInt(Mathf.InverseLerp(m.From, m.To, m.At) * (m.Count - 1)), 0, m.Count - 1);
+                    Vector3 a = Where(m.Frames, frame, 0), b = Where(m.Frames, frame, other), mid = (a + b) * 0.5f, line = b - a;
+                    if (line.sqrMagnitude < 0.01f) line = Vector3.forward;
+                    var to = Vector3.Cross(Vector3.up, line.normalized) * s; float far = Vector3.Distance(FightPresenter.InsideRopes(mid + to * 2.7f), mid);
+                    score += far;   // against the ropes there is no standing back
+                    for (int r = 2; r < bones.Length; r++)
+                    {
+                        var p = Where(m.Frames, frame, r) - mid; float along = Vector3.Dot(p, to);
+                        blocked |= along > 0.25f && along < far + 0.4f && (p - to * along).magnitude < 1.3f;
+                    }
+                }
+                if (blocked) score -= 2.2f;   // a clear side wins unless it leaves the lens under two metres
+                if (score > best) { best = score; pick = s; alone = blocked; }
+            }
+            return pick;
+        }
 
         /// Move the reel on by dt of real time: pose everyone, bring back the punches' sweat and sound, aim the camera.
         /// False once it has run out, with everyone back where they really are.
@@ -193,6 +224,7 @@ namespace Pugnora.Game
             while (cursor < m.Count - 2 && f[(cursor + 1) * stride] <= t) cursor++;
             int a = cursor * stride, b = Mathf.Min(cursor + 1, m.Count - 1) * stride; float span = f[b] - f[a];
             Stand(f, a, b, span > 1e-5f ? Mathf.Clamp01((t - f[a]) / span) : 0f);
+            if (alone) for (int r = 2; r < bones.Length; r++) if (bones[r][0] != null) bones[r][0].position += Vector3.down * 40f;
             while (beat < m.Hits.Count && m.Hits[beat].T <= t)
             {
                 var h = m.Hits[beat++];
@@ -210,16 +242,19 @@ namespace Pugnora.Game
             Vector3 a = bones[0][0].position, b = bones[bones.Length > 1 ? 1 : 0][0].position, mid = (a + b) * 0.5f, line = b - a; line.y = 0;
             if (line.sqrMagnitude < 0.01f) line = Vector3.forward;
             line.Normalize(); var side = Vector3.Cross(Vector3.up, line);
-            if (!placed) sign = (mid + side * 3f).sqrMagnitude <= (mid - side * 3f).sqrMagnitude ? 1f : -1f;   // whichever side keeps the lens nearer mid-ring, chosen once
             float swing = Mathf.Lerp(-0.4f, 0.36f, Through), apart = Vector3.Distance(heads[0].position, heads[1].position);
-            float reach = (Speed < 0.9f ? 2.5f : 2.95f) + Mathf.Max(0f, apart - 1f) * 0.45f;
-            var want = mid + (side * sign * Mathf.Cos(swing) + line * Mathf.Sin(swing)) * reach + Vector3.up * 1.25f;
-            want.x = Mathf.Clamp(want.x, -3.25f, 3.25f); want.z = Mathf.Clamp(want.z, -3.25f, 3.25f);   // never through the ropes
+            float reach = (Speed < 0.9f ? 2.5f : 2.95f) + Mathf.Max(0f, apart - 1f) * 0.9f;
+            var want = FightPresenter.InsideRopes(mid + (side * sign * Mathf.Cos(swing) + line * Mathf.Sin(swing)) * reach) + Vector3.up * 1.25f;
             var look = (heads[0].position + heads[1].position) * 0.5f - Vector3.up * 0.3f;   // someone going down takes the picture down with them
-            float k = 1f - Mathf.Exp(-4f * dt);
-            lensAt = placed ? Vector3.Lerp(lensAt, want, k) : want; lookAt = placed ? Vector3.Lerp(lookAt, look, k) : look; placed = true;
+            // and the lens opens up, so the one still standing keeps their head. The black bars leave 0.85 of the top half of the frame and 0.65 of the bottom.
+            float top = Mathf.Max(heads[0].position.y, heads[1].position.y) + 0.3f, floor = Mathf.Max(-0.1f, Mathf.Min(heads[0].position.y, heads[1].position.y) - 0.4f);
+            float far = Mathf.Max(1f, Vector2.Distance(new Vector2(want.x, want.z), new Vector2(look.x, look.z)));
+            float half = Mathf.Clamp((top - floor) / (1.5f * far), 0.364f, 0.577f);   // 40 to 60 degrees
+            look.y = Mathf.Max(look.y, top - 0.85f * far * half);
+            float k = 1f - Mathf.Exp(-4f * dt), wide = 2f * Mathf.Atan(half) * Mathf.Rad2Deg;
+            lensAt = placed ? Vector3.Lerp(lensAt, want, k) : want; lookAt = placed ? Vector3.Lerp(lookAt, look, k) : look; lens = placed ? Mathf.Lerp(lens, wide, k) : wide; placed = true;
             cam.transform.SetPositionAndRotation(lensAt, Quaternion.LookRotation(lookAt - lensAt, Vector3.up));
-            cam.fieldOfView = 40f; Focus = Vector3.Distance(lensAt, lookAt);
+            cam.fieldOfView = lens; Focus = Vector3.Distance(lensAt, lookAt);
         }
     }
 }

@@ -59,4 +59,71 @@ public class HighlightsTests
         }
         finally { v.Dispose(); other.Dispose(); }
     }
+
+    /// The lens takes the side of the pair the referee is not on. Hard against the ropes only his side has room to stand back,
+    /// so it takes that one and the ring is shown without him, and he is back where he was when the reel stops.
+    [Test]
+    public void TheLensKeepsTheRefereeOutOfTheWay()
+    {
+        var made = new List<GameObject>();
+        Transform Make(string name, Vector3 at) { var g = new GameObject(name); g.transform.position = at; made.Add(g); return g.transform; }
+        var cam = new GameObject("Lens").AddComponent<Camera>(); made.Add(cam.gameObject);
+        try
+        {
+            foreach (var (x, alone) in new[] { (0f, false), (2.9f, true) })
+            {
+                Transform a = Make("A", new Vector3(x, 0, -0.5f)), b = Make("B", new Vector3(x, 0, 0.5f)), referee = Make("Referee", new Vector3(x - 1.2f, 0, 0));
+                var reel = new Highlights(a, b, referee);
+                for (int i = 0; i < 150; i++) reel.Record(1f / 60);
+                reel.Mark(10, "PUNCH", "ROUND 1", "A");
+                for (int i = 0; i < 150; i++) reel.Record(1f / 60);
+                reel.Play(); Assert.IsTrue(reel.Step(1f / 60, cam, null));
+                if (alone)
+                {
+                    Assert.Less(cam.transform.position.x, x - 1f, "against the ropes the lens stands inside the ring");
+                    Assert.Less(referee.position.y, -10f, "and the referee, who stood there, is not in the picture");
+                }
+                else
+                {
+                    Assert.Greater(cam.transform.position.x, x + 1f, "the lens is across the pair from the referee");
+                    Assert.AreEqual(0f, referee.position.y, 1e-4f, "who stays in the picture, behind them");
+                }
+                reel.Stop();
+                Assert.AreEqual(0f, referee.position.y, 1e-4f, "everyone is back where they are");
+                reel.Release();
+            }
+        }
+        finally { foreach (var g in made) if (g) Object.DestroyImmediate(g); }
+    }
+
+    /// One standing, one flat on the canvas: both heads are inside the picture between the black bars, in mid-ring and against the ropes.
+    [Test]
+    public void TheLensKeepsBothHeadsWhenOneIsDown()
+    {
+        var made = new List<GameObject>();
+        Transform Make(string name, Vector3 at, Transform under = null) { var g = new GameObject(name); g.transform.position = at; g.transform.SetParent(under, true); made.Add(g); return g.transform; }
+        var cam = new GameObject("Lens").AddComponent<Camera>(); made.Add(cam.gameObject); cam.aspect = 2.17f;
+        try
+        {
+            foreach (float x in new[] { 0f, 2.9f })
+            {
+                Transform a = Make("A", new Vector3(x, 0, -0.7f)), b = Make("B", new Vector3(x, 0, 0.7f));
+                Transform down = Make("Head", new Vector3(x - 0.6f, 0.15f, -1.1f), a), up = Make("Head", new Vector3(x, 1.68f, 0.7f), b);
+                var reel = new Highlights(a, b);
+                for (int i = 0; i < 150; i++) reel.Record(1f / 60);
+                reel.Mark(Highlights.Knockdown, "KNOCKDOWN", "ROUND 1", "B");
+                for (int i = 0; i < 150; i++) reel.Record(1f / 60);
+                reel.Play(); for (int i = 0; i < 90; i++) Assert.IsTrue(reel.Step(1f / 60, cam, null));
+                foreach (var (head, room) in new[] { (up, 0.2f), (down, 0f) })
+                {
+                    var seen = cam.WorldToViewportPoint(head.position + Vector3.up * room);
+                    Assert.Less(seen.y, 0.93f, head.parent.name + " keeps their head under the top bar at x=" + x);   // the bar ends 48 of 720 down
+                    Assert.Greater(seen.y, 0.175f, head.parent.name + " is above the bottom bar at x=" + x);   // and the other starts at 598 of 722 on a phone with a home bar
+                    Assert.IsTrue(seen.x > 0.03f && seen.x < 0.97f && seen.z > 0, head.parent.name + " is in the picture at x=" + x);
+                }
+                reel.Stop(); reel.Release();
+            }
+        }
+        finally { foreach (var g in made) if (g) Object.DestroyImmediate(g); }
+    }
 }

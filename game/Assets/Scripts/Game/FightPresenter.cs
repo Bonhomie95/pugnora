@@ -352,6 +352,8 @@ namespace Pugnora.Game
         }
 
         static Vector3 Pos(Fighter f) => new Vector3(f.X, 0, f.Z);
+        /// Where a lens asked to stand at p can stand: never through the ropes.
+        public static Vector3 InsideRopes(Vector3 p) { p.x = Mathf.Clamp(p.x, -3.25f, 3.25f); p.z = Mathf.Clamp(p.z, -3.25f, 3.25f); return p; }
         string Stamp() => "ROUND " + Engine.Round + "  •  " + (int)(Engine.RoundTime / 60f) + ":" + ((int)Engine.RoundTime % 60).ToString("00");
         static string Punch(Intent i, bool body) =>
             (i == Intent.Jab ? "JAB" : i == Intent.Cross ? "CROSS" : i == Intent.HookLeft ? "LEFT HOOK" : i == Intent.HookRight ? "RIGHT HOOK" : i == Intent.Uppercut ? "UPPERCUT" : "PUNCH") + (body ? " TO THE BODY" : "");
@@ -432,12 +434,27 @@ namespace Pugnora.Game
                 if (podiumAt <= 0)
                 {   // from the side the fight was being watched from, leaning to mid-ring so there is always room to stand back
                     podiumAt = Time.unscaledTime; var seenFrom = camPos - who; seenFrom.y = 0; float off = who.magnitude;
-                    podiumFrom = (seenFrom.normalized - (off > 0.01f ? who / off : Vector3.zero) * (Mathf.Clamp01(off / 1.2f) * 1.6f)).normalized;
-                    if (podiumFrom.sqrMagnitude < 0.5f) podiumFrom = -camDir;
+                    var wish = (seenFrom.normalized - (off > 0.01f ? who / off : Vector3.zero) * (Mathf.Clamp01(off / 1.2f) * 1.6f)).normalized;
+                    if (wish.sqrMagnitude < 0.5f) wish = -camDir;
+                    podiumFrom = wish;
+                    if (w >= 0 && !Engine.F[1 - w].Down)
+                    {   // but never over the beaten one's shoulder: of the ways round, the nearest to that which keeps them out of the picture through the whole drift
+                        var them = views[1 - w].Root.position - who; them.y = 0; float best = float.MinValue;
+                        for (int n = 0; n < 16; n++)
+                        {
+                            var dir = Quaternion.Euler(0, n * 22.5f, 0) * wish; float score = Vector3.Dot(dir, wish);
+                            for (int s = -1; s <= 1; s++)
+                            {
+                                var lens = InsideRopes(who + Quaternion.Euler(0, s * 22f, 0) * dir * 4f) - who; float far = Mathf.Max(lens.magnitude, 0.01f); lens /= far;
+                                float along = Vector3.Dot(them, lens), aside = (them - lens * along).magnitude;
+                                score += far * 0.5f - Mathf.Max(0f, along) * 0.2f - (along > -0.3f && along < far ? Mathf.Clamp01(1.5f - aside) * 6f : 0f);   // room to stand back; them behind the winner sooner than beside
+                            }
+                            if (score > best) { best = score; podiumFrom = dir; }
+                        }
+                    }
                 }
                 var from = Quaternion.Euler(0, Mathf.Sin((Time.unscaledTime - podiumAt) * 0.21f) * 22f, 0) * podiumFrom;
-                tpPos = who + from * (w >= 0 ? 4f : 4.7f) + Vector3.up * 1.5f;
-                tpPos.x = Mathf.Clamp(tpPos.x, -3.25f, 3.25f); tpPos.z = Mathf.Clamp(tpPos.z, -3.25f, 3.25f);
+                tpPos = InsideRopes(who + from * (w >= 0 ? 4f : 4.7f)) + Vector3.up * 1.5f;
                 var subject = who + Vector3.up * 1.18f; var seen = subject - tpPos; var past = Vector3.Cross(Vector3.up, seen).normalized;
                 tpLook = subject + past * (seen.magnitude * Mathf.Tan(16.5f * Mathf.Deg2Rad) * cam.aspect * PodiumShift);   // looking past them puts them left of centre
             }

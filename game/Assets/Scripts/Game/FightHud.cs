@@ -224,10 +224,11 @@ namespace Pugnora.Game
         void DrawCaption(float W, float y, float x = -1, float width = 0)
         {
             if ((!Broadcast.Captions && fp.Speaker != "YOU" && fp.Speaker != "COACH") || Time.unscaledTime >= fp.CaptionUntil || fp.Caption.Length == 0) return;
-            float w = width > 0 ? width : Mathf.Min(860, W - 320); var box = new Rect(x >= 0 ? x : (W - w) / 2, y, w, 30);
+            float w = width > 0 ? width : Mathf.Min(860, W - 320); int size = fp.Caption.Length > 70 ? 15 : 19;
+            var box = new Rect(x >= 0 ? x : (W - w) / 2, y, w, fp.Caption.Length * size * .52f > w - 148 ? 48 : 30);   // a long call in a narrow place runs to a second line
             Ui.Card(box, new Color(0.02f, 0.03f, 0.07f, 0.8f));
             Ui.Text(new Rect(box.x + 16, box.y, 130, box.height), fp.Speaker, 13, Ui.Gold, TextAnchor.MiddleLeft, true);
-            Ui.Text(new Rect(box.x + 132, box.y, box.width - 148, box.height), fp.Caption, fp.Caption.Length > 70 ? 15 : 19, Color.white, bold: true);
+            Ui.Text(new Rect(box.x + 132, box.y, box.width - 148, box.height), fp.Caption, size, Color.white, bold: true);
         }
 
         void DrawPopups()
@@ -404,9 +405,9 @@ namespace Pugnora.Game
         /// What the corner would say after a loss: the one thing the numbers point at.
         static string Advice(Fighter me, Fighter them)
         {
-            if (me.Thrown < 12) return "You threw " + me.Thrown + ". Let your hands go.";
+            if (me.Thrown < 12) return (me.Thrown == 0 ? "You never threw a punch." : me.Thrown == 1 ? "You threw one punch." : "You threw " + me.Thrown + " punches.") + " Let your hands go.";
             if (me.Landed * 10 < me.Thrown * 3) return "You landed " + me.Landed + " of " + me.Thrown + ". Step in before you throw.";
-            if (them.Landed * 2 > me.Landed * 3) return "They landed " + them.Landed + ". Hold the shield and make them miss.";
+            if (them.Landed * 2 > me.Landed * 3) return "They landed " + them.Landed + ". Hold GUARD, or dodge and make them miss.";
             if (me.KnockdownsFight > 0) return "Hurt? Clinch, or get on your toes until your head clears.";
             return "Work the body early: it slows them down late.";
         }

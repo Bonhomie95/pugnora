@@ -5,6 +5,24 @@
 - **iPhone** — Open the new export at `game/Builds/iOS-Club/Unity-iPhone.xcodeproj`, pick your team under Signing, choose your phone and press Run. A fresh export through the Unity menu uses `game/Builds/iOS` by default. The updated build still needs physical device testing.
 - **Editor:** Unity Hub > Add > `pugnora/game` (6000.4.11f1), press Play.
 - **Rebuild:** menu `Pugnora > Build Android APK` or `Build iOS Xcode project`.
+- **Store builds:** `tools/release/build.sh ios <build number>` uploads to TestFlight, `tools/release/build.sh android <build number>` makes the Play bundle. See the top of that file.
+
+## New since the last round of testing
+
+- **Welcome.** After the engine's logo comes the game's own picture with the name under the boxers. Tap anywhere to start.
+- **After the bell.** A knockout or stoppage is shown again in slow motion before anything else. Tap to skip it. The result page then puts the winner on the left with VICTORY, DEFEAT or DRAW and how it ended, and on the right the fight's numbers, the judges' cards, the key moments, the purse and today's missions. **Watch highlights** plays up to three moments in the order they happened: knockdowns are always kept, then the biggest punches and any showboating. Tap one line under Key moments to see that one alone. A quick fight or a spar offers **Fight again**.
+  - Check: the replay is never filmed from behind the referee, the winner is never hidden behind the loser, and the numbers match the fight you had.
+  - After a loss the corner gives one line of advice. After a win there is a line of praise if it was earned.
+- **Showboating.** The TAUNT button is top left (T on a keyboard), in both camera views. It drops your hands for a moment. Carry it off and you get your breath back, the next punch within six seconds hits harder, the crowd and the judges notice, and your opponent comes after you. Get hit while doing it and the punch counts half as much again. It needs ten seconds between tries and cannot be used on a boxer who is down.
+- **Quick steps.** Flick the left thumb, down and off again, to hop a step that way: in, out, or round them. Holding the thumb down walks as before. Steps follow the boxer's style: boxers step further and more often, punchers plant their feet, swarmers close in.
+- **Frames.** Every boxer has a height, reach and weight, shown on the fighter cards. A longer reach lands from further out, and loses its snap when crowded. The taller boxer's straight punches to the head land harder; the shorter one hits harder to the body and with the uppercut; a thick-set boxer is a little harder to daze. Pick two very different ones in Exhibition and look at them side by side.
+- **Crowd and commentary.** The crowd has voices and reacts to knockdowns, big punches and showboating. **Settings → Sound & Corner** has **Commentary: Muted / On**; the referee, the announcer and your coach still speak when it is muted.
+- **Rewards** (top right of the home screen; the button glows when something is waiting).
+  - *Fight Week:* one step a day for seven days, coins and packs, with a streak count. A missed day uses one of two freezes instead of ending the streak.
+  - *Today's missions:* three a day. Collect each for coins; collect all three for a pack.
+  - *Packs:* one free a day, up to three a day for 300 coins, and one for watching an advert every four hours (greyed out until adverts are in the build). **Odds** shows the chances. **Album** shows what you have of the 24 kit pieces and legends. Legends you own appear in the Exhibition roster.
+  - Packs cannot be bought with money, and the coins that buy them cannot be bought either.
+- **First fights.** With the level on Adaptive, a new player's first two opponents are slower and hit less hard.
 
 ## Club build
 

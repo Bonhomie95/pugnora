@@ -101,7 +101,7 @@ namespace Pugnora.Game
             float ix = mirrored ? r.x + 18 : pr.xMax + 10, iw = r.width - w - 36;
             var at = TextAnchor.MiddleLeft;
             Ui.Text(new Rect(ix, r.y + 8, iw, 22), tag, 15, team, at, true);
-            Ui.Text(new Rect(ix, r.y + 30, iw, 62), name, name.Length > 13 ? 23 : 28, Color.white, at, true);
+            Ui.Text(new Rect(ix, r.y + 30, iw, 62), name, name.Length > 12 ? 23 : 28, Color.white, at, true);   // two lines of the larger size would climb into the tag
             Ui.Text(new Rect(ix, r.y + 94, iw, 20), belt != null ? World.Short(belt).ToUpper() + " CHAMPION" : s.Style.ToString().ToUpper(), 14, belt != null ? Ui.Gold : Ui.Dim, at, true);
             Ui.Text(new Rect(ix, r.y + 114, iw, 20), record, 14, Ui.Dim, at);
             Ui.Text(new Rect(ix, r.y + 134, 92, 62), Mathf.RoundToInt(s.Overall * InterfaceMotion.Ease(age,.52f)).ToString(), 56, Ui.Gold, at, true);
