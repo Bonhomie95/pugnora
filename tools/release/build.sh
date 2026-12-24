@@ -44,6 +44,6 @@ ios)
 PLIST
   xcodebuild -exportArchive -archivePath "$arch" -exportOptionsPlist "$out/ExportOptions.plist" -exportPath "$out/iOS-export" \
     -allowProvisioningUpdates > "$out/release-ios-export.log" 2>&1 || { grep -E "error:|Error" "$out/release-ios-export.log" | head; exit 1; }
-  grep -E "EXPORT SUCCEEDED|Upload succeeded|uploaded" "$out/release-ios-export.log" | head -3; ls "$out/iOS-export" 2>/dev/null ;;
+  grep -E "EXPORT SUCCEEDED|Upload succeeded|uploaded" "$out/release-ios-export.log" | head -3; ls "$out/iOS-export" 2>/dev/null || true ;;   # an upload leaves no folder behind, and that is not a failure
 *) echo "usage: build.sh ios|android <build number> [version]"; exit 1 ;;
 esac
