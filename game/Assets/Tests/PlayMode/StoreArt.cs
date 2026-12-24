@@ -9,6 +9,39 @@ using UnityEngine.TestTools;
 /// tools/release/icons.py turns icon_raw.png into the store and launcher icons.
 public class StoreArt
 {
+    /// The picture behind the welcome screen and the store banner: two boxers squared up under the lights, a jab on its way.
+    [UnityTest]
+    public IEnumerator KeyArt()
+    {
+        string dir = System.Environment.GetEnvironmentVariable("PUGNORA_SHOTS");
+        if (string.IsNullOrEmpty(dir)) { Assert.Ignore("set PUGNORA_SHOTS to render store art"); yield break; }
+        Time.captureDeltaTime = 1f / 30f;
+        var fight = Object.FindFirstObjectByType<FightPresenter>();
+        var a = new Pugnora.Sim.Fighter { Name = "KAI MERCER", Stats = Pugnora.Sim.FighterStats.Styled(78, Pugnora.Sim.Style.Boxer), Body = new Pugnora.Sim.Physique { HeightCm = 186, ReachCm = 196, WeightKg = 72 } };
+        var b = new Pugnora.Sim.Fighter { Name = "DAYO FERRAN", Stats = Pugnora.Sim.FighterStats.Styled(76, Pugnora.Sim.Style.Puncher), Body = new Pugnora.Sim.Physique { HeightCm = 176, ReachCm = 178, WeightKg = 74 } };
+        fight.Begin(a, b, new Pugnora.Sim.FightConfig { Rounds = 3, Seed = 4 }, 0.5f,
+            new Look { Skin = 3, Hair = 3, Beard = 1, Trunks = 1, Face = 2, Gloves = 3, Body = a.Body }, new Look { Skin = 1, Hair = 3, HairColor = 2, Beard = 3, Face = 1, Trunks = 0, Body = b.Body });
+        fight.Cam = CamMode.ThirdPerson; fight.Scripted = true; var e = fight.Engine;
+        e.Distance = 0.66f;
+        for (int i = 0; i < 50; i++) yield return null;
+        string shots = System.Environment.GetEnvironmentVariable("PUGNORA_KEYART") ?? "2.7,0.95,-0.15,1.18,33";   // across, up, along, look-at height, field of view
+        var k = System.Array.ConvertAll(shots.Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
+        e.Act(0, Pugnora.Controls.Intent.Jab); for (int i = 0; i < 4; i++) yield return null;
+        var me = GameObject.Find("Player").transform.position; var foe = GameObject.Find("Foe").transform.position;
+        var line = (foe - me); line.y = 0; line.Normalize(); var across = Vector3.Cross(Vector3.up, line); var mid = (me + foe) * 0.5f;
+        foreach (var r in GameObject.Find("Referee").GetComponentsInChildren<Renderer>()) r.enabled = false;
+        const int W = 2560, H = 1180;
+        var lens = Camera.main; var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
+        lens.transform.position = mid + across * k[0] + Vector3.up * k[1] + line * k[2]; lens.transform.LookAt(mid + Vector3.up * k[3]);
+        lens.fieldOfView = k[4]; lens.aspect = (float)W / H; lens.targetTexture = rt; lens.Render();
+        RenderTexture.active = rt; var shot = new Texture2D(W, H, TextureFormat.RGB24, false); shot.ReadPixels(new Rect(0, 0, W, H), 0, 0); shot.Apply();
+        RenderTexture.active = null; lens.targetTexture = null; lens.ResetAspect();
+        File.WriteAllBytes(Path.Combine(dir, "keyart.png"), shot.EncodeToPNG());
+        Object.Destroy(rt); Object.Destroy(shot);
+        foreach (var r in GameObject.Find("Referee").GetComponentsInChildren<Renderer>()) r.enabled = true;
+        fight.End(); fight.Scripted = false; Time.captureDeltaTime = 0;
+    }
+
     [UnityTest]
     public IEnumerator Icon()
     {

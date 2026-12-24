@@ -8,7 +8,7 @@ namespace Pugnora.Game
     /// Menu, settings and screen flow. Fight screen in FightHud.cs, fighter select in SelectScreen.cs, career in CareerScreens.cs.
     public sealed partial class Hud : MonoBehaviour
     {
-        enum State { Menu, Settings, Exhibition, Fight, Result, Create, Career, Drill, Club, Room, Cups, Daily }
+        enum State { Menu, Settings, Exhibition, Fight, Result, Create, Career, Drill, Club, Room, Cups, Daily, Welcome }
         bool mixing;
         State state = State.Menu; FightPresenter fp; int rounds = 3; bool confirmDelete, arcade;
         static readonly string[] MethodNames = { "", "KNOCKOUT", "TECHNICAL KNOCKOUT", "UNANIMOUS DECISION", "SPLIT DECISION", "MAJORITY DECISION", "DRAW" };
@@ -16,6 +16,7 @@ namespace Pugnora.Game
         void Awake()
         {
             fp = GetComponent<FightPresenter>();
+            if (!Application.isBatchMode) state = State.Welcome;   // players are greeted; the headless test runs start at the menu they drive
             InterfaceMotion.Reduced = PlayerPrefs.GetInt("reducedMotion",0) == 1;
             arcade = PlayerPrefs.GetInt("arcade", 0) == 1;
             fp.Input.Scheme = (Scheme)PlayerPrefs.GetInt("scheme", 0); fp.Cam = (CamMode)PlayerPrefs.GetInt("cam", 0);
@@ -67,6 +68,7 @@ namespace Pugnora.Game
                 case State.Room: DrawRoom(W); break;
                 case State.Daily: DrawDaily(W); break;
                 case State.Menu: DrawMenu(W); break;
+                case State.Welcome: DrawWelcome(W); break;
                 case State.Settings: DrawSettings(W); break;
                 case State.Exhibition: DrawExhibition(W); break;
                 case State.Create: DrawCreate(W); break;
@@ -106,6 +108,26 @@ namespace Pugnora.Game
                 faceOff = new FaceOff(mine, other, Camera.main);
             }
             faceOff.Tick(Time.deltaTime);
+        }
+
+        Texture2D welcome; float welcomed = -1f;
+
+        /// The first thing a player sees after the engine's own logo: the game's picture, its name, and an invitation.
+        void DrawWelcome(float W)
+        {
+            if (welcome == null) welcome = Resources.Load<Texture2D>("Welcome");
+            if (welcomed < 0) welcomed = Time.unscaledTime;
+            float age = Time.unscaledTime - welcomed, zoom = 1f + (InterfaceMotion.Reduced ? 0f : 0.05f * Mathf.Min(1f, age / 9f)), s = Ui.Scale;
+            var a = Screen.safeArea; var glass = new Rect(-a.x / s, -(Screen.height - a.yMax) / s, Screen.width / s, Screen.height / s);   // the whole screen, notch and all
+            if (welcome == null) Ui.Backdrop(Ui.Back);
+            else GUI.DrawTexture(new Rect(glass.center.x - glass.width * zoom / 2, glass.center.y - glass.height * zoom / 2, glass.width * zoom, glass.height * zoom), welcome, ScaleMode.ScaleAndCrop);
+            Ui.Fade(new Rect(glass.x, glass.y, glass.width, 320), new Color(.008f, .011f, .034f, .9f));
+            Ui.Fade(new Rect(glass.x, glass.yMax - 250, glass.width, 250), new Color(.008f, .011f, .034f, .93f), true);
+            Ui.Text(new Rect(0, 30, W, 130), "PUGNORA", 108, Ui.Gold, bold: true, shadow: true);
+            Ui.Text(new Rect(0, 158, W, 30), "TRAIN.  FIGHT.  BECOME CHAMPION.", 17, Color.white, bold: true, shadow: true);
+            Ui.Text(new Rect(0, 612, W, 44), "TAP TO START", 30, new Color(1, 1, 1, .55f + .45f * Mathf.Sin(Time.unscaledTime * 3.2f)), bold: true, shadow: true);
+            Ui.Text(new Rect(W - 224, 684, 208, 24), "v" + Application.version, 13, Ui.Dim, TextAnchor.MiddleRight);
+            if (age > 0.4f && Event.current.type == EventType.MouseDown) { Event.current.Use(); Sfx.Play("bell", .45f); state = State.Menu; }
         }
 
         void DrawMenu(float W)

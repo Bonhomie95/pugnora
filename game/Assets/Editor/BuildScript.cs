@@ -100,6 +100,32 @@ public static class BuildScript
         AssetDatabase.SaveAssets();
     }
 
+    /// After the engine's logo comes ours: the game's own picture behind its name.
+    [MenuItem("Pugnora/Apply Launch Screen")]
+    public static void ApplySplash()
+    {
+        var art = SpriteAt("Assets/Resources/Welcome.jpg"); var mark = SpriteAt("Assets/Icons/wordmark.png");
+        if (art == null || mark == null) { Console.WriteLine("SPLASH missing: run tools/release/art.py"); return; }
+        PlayerSettings.SplashScreen.show = true; PlayerSettings.SplashScreen.showUnityLogo = true;
+        PlayerSettings.SplashScreen.unityLogoStyle = PlayerSettings.SplashScreen.UnityLogoStyle.LightOnDark;
+        PlayerSettings.SplashScreen.drawMode = PlayerSettings.SplashScreen.DrawMode.AllSequential;
+        PlayerSettings.SplashScreen.animationMode = PlayerSettings.SplashScreen.AnimationMode.Dolly;
+        PlayerSettings.SplashScreen.background = art; PlayerSettings.SplashScreen.backgroundColor = new Color(0.02f, 0.03f, 0.07f);
+        PlayerSettings.SplashScreen.overlayOpacity = 0.6f; PlayerSettings.SplashScreen.blurBackgroundImage = false;
+        PlayerSettings.SplashScreen.logos = new[] { PlayerSettings.SplashScreenLogo.CreateWithUnityLogo(2f), PlayerSettings.SplashScreenLogo.Create(2.2f, mark) };
+        AssetDatabase.SaveAssets();
+        Console.WriteLine("SPLASH applied");
+    }
+
+    static Sprite SpriteAt(string path)
+    {
+        AssetDatabase.ImportAsset(path);
+        if (AssetImporter.GetAtPath(path) is not TextureImporter t) return null;
+        if (t.textureType != TextureImporterType.Sprite || t.mipmapEnabled)
+        { t.textureType = TextureImporterType.Sprite; t.spriteImportMode = SpriteImportMode.Single; t.mipmapEnabled = false; t.maxTextureSize = 2048; t.SaveAndReimport(); }
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+    }
+
     static Texture2D IconTexture(string path, bool alpha)
     {
         AssetDatabase.ImportAsset(path);
