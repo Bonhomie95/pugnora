@@ -85,8 +85,9 @@ Lace up.
 
 ### App Store Connect, version 1.0
 Filled in: name, subtitle, promotional text, description, keywords, support URL, privacy policy URL, copyright, both categories, the nine
-screenshots, the notes for App Review (sign-in not required), manual release, price Free, and availability in 174 countries and regions
-(every one but China mainland, where a game needs a licence number; new regions are included as Apple adds them).
+screenshots, the notes for App Review (sign-in not required), manual release, price Free, availability in 174 countries and regions
+(every one but China mainland, where a game needs a licence number; new regions are included as Apple adds them), and the build:
+build 3, the one with the new home screen. After a later upload, remove it under Build and add the newer one.
 
 Left for the account holder, because each is a declaration or a personal detail. Suggested answers:
 
@@ -96,10 +97,10 @@ Left for the account holder, because each is a declaration or a personal detail.
 | Content Rights | Yes, it contains third-party content, and yes, you have the rights: the Inter typeface (SIL Open Font Licence), the MakeHuman/MPFB bodies and hair (CC0), and voices rendered offline with Kokoro-82M (Apache 2.0). All three licences allow commercial use. |
 | Age Rating | "Realistic Violence": Infrequent or Mild (boxing between human characters, a small cut at most). Everything else None or No, including Advertising (this build has none), Loot Boxes (Apple means boxes *for purchase*; packs here are only ever earned) and Contests. |
 | App Privacy | "Data Not Collected". The build has no adverts, no analytics and no account. This answer changes on the day adverts are added. |
-| Build | Choose the newest processed build on the version page. |
 
 ### TestFlight
 - Test Information: the description for testers and the privacy policy URL are saved.
+- Builds 1, 2 and 3 are uploaded and processed ("Ready to Submit"). Build 3 has the new home screen.
 - Internal group "Team": builds reach it at once with no review. Add yourself under Users and Access first if you want that.
 - External group "Testers": the three testers are added. They are invited once a build has passed Beta App Review, and a build can only
   be sent to that review after Feedback Email and the Beta App Review contact (first name, last name, phone, email) are filled in on
