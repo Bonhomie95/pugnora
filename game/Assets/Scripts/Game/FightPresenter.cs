@@ -35,6 +35,20 @@ namespace Pugnora.Game
         public bool Scripted;   // a test drives the engine itself: no touches, no computer
         public bool UiBlocks, Paused; public static bool Haptics = true; float nextBuzz;
         public int Bows;   // taunts the player got away with in this fight
+        public Highlights Reel;   // the moments of this fight worth seeing again
+        public readonly float[] Best = new float[2];   // the hardest punch each of them landed
+        /// The result page is up: the lens leaves the fight for whoever won, kept left of centre by PodiumShift of the half-width.
+        public bool Podium; public float PodiumShift = 0.42f;
+        bool finishSeen, reeling; float podiumAt; Vector3 podiumFrom;
+        public bool Replaying => Reel != null && Reel.Playing;
+        /// A stoppage is still falling to the canvas: the cards wait until the camera has all of it.
+        public bool Filming => !Application.isBatchMode && !Scripted && Reel != null && Reel.Crowned && Reel.Owed > 0f;
+        /// The punch that ended it, once more, before the cards. False when there is nothing to show, or nobody to show it to.
+        public bool ReplayFinish()
+        {
+            if (finishSeen || Application.isBatchMode || Scripted || Reel == null) return false;
+            finishSeen = true; return Reel.PlayFinish();
+        }
         FighterView[] views; Referee referee; Corners corners; Spray spray; Look meLook, foeLook; Camera cam; RingsideLens lens; float shake, camBlend; float slowUntil, hitstopUntil;
         readonly List<FightEvent> ev = new List<FightEvent>();
         Vector3 camPos, camLook, camDir = Vector3.right, countDir; bool camInit, wasCounting;
@@ -61,6 +75,7 @@ namespace Pugnora.Game
             views[1].Root.gameObject.SetActive(true);
             referee.Root.gameObject.SetActive(true);
             views[0].Reset(); views[1].Reset(); referee.Snap(); Popups.Clear(); Input.Reset();
+            Reel?.Release(); Reel = new Highlights(views[0].Root, views[1].Root, referee.Root); finishSeen = reeling = Podium = false; podiumAt = Best[0] = Best[1] = 0;
             if (spray == null) spray = Spray.Make(); else spray.Clear();
             Venue.UseGym(billing.Sparring);
             cam = Camera.main; lens = cam != null ? cam.GetComponent<RingsideLens>() : null; Active = true; Paused = false; Time.timeScale = 1f; camInit = wasCounting = false; camBlend = shake = hitstopUntil = slowUntil = 0; CountShown = -1; BannerUntil = ResultAt = 0;
@@ -181,6 +196,12 @@ namespace Pugnora.Game
             if (Paused && Link == null) return;
             if (!Application.isEditor && frames.Slow(Time.unscaledDeltaTime)) Quality.StepDown();
             if (UnityEngine.Input.GetKeyDown(KeyCode.V)) Cam = Cam == CamMode.ThirdPerson ? CamMode.FirstPerson : CamMode.ThirdPerson;
+            if (Replaying)
+            {   // the fight stands still while its best moments run again; sweat and the hall slow with the picture
+                reeling = true; views[0].SetFirstPerson(false); Popups.Clear();
+                if (Reel.Step(Time.unscaledDeltaTime, cam, spray)) { Time.timeScale = Reel.Speed; if (lens != null) lens.Focus = Reel.Focus; return; }
+            }
+            if (reeling) { reeling = false; camInit = false; spray.Clear(); }
             Time.timeScale = Link != null ? 1f : Time.unscaledTime < hitstopUntil ? 0.05f : Time.unscaledTime < slowUntil ? 0.35f : 1f;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             Narrate();
@@ -219,6 +240,7 @@ namespace Pugnora.Game
                 card.Enqueue(("ANNOUNCER", Calls.Round(Engine.Round + 1, Engine.Config.Rounds))); cardLeft = 0;
             }
             Layout();
+            Reel.Record(dt);
             Popups.RemoveAll(p => Time.unscaledTime - p.T0 > 0.9f);
         }
 
@@ -244,11 +266,16 @@ namespace Pugnora.Game
                             exchanges % 2 == 0 ? "clean" : "cross");
                         int t = 1 - e.Who; var dir = (views[t].Root.position - views[e.Who].Root.position).normalized;
                         views[t].HitReact(dir, e.Value, !e.Body, e.Intent);
+                        Vector3 wet = default, flung = default; int drops = 0;
                         if (!e.Body && e.Value > 5f)
                         {   // a hook throws it across, an uppercut up
                             var thrown = e.Intent == Intent.Uppercut ? Vector3.up * 1.2f : e.Intent == Intent.HookLeft ? Vector3.Cross(Vector3.up, dir) : e.Intent == Intent.HookRight ? Vector3.Cross(dir, Vector3.up) : dir;
-                            spray.Burst(views[t].HeadPoint - dir * 0.09f, (thrown + dir * 0.6f).normalized, Mathf.RoundToInt(e.Value * (e.Flag ? 3.5f : 2.6f)), Engine.F[t].Cuts > 0);
+                            wet = views[t].HeadPoint - dir * 0.09f; flung = (thrown + dir * 0.6f).normalized; drops = Mathf.RoundToInt(e.Value * (e.Flag ? 3.5f : 2.6f));
+                            spray.Burst(wet, flung, drops, Engine.F[t].Cuts > 0);
                         }
+                        Reel.Landed(wet, flung, drops, Engine.F[t].Cuts > 0, e.Body, e.Value); Best[e.Who] = Mathf.Max(Best[e.Who], e.Value);
+                        if (e.Value > 6.5f || (e.Flag && e.Value > 4.5f))   // your own good work first, where there is a choice
+                            Reel.Mark(e.Value + (e.Flag ? 4f : 0f) + (mine ? 3f : 0f), (e.Flag ? "COUNTER " : e.Value > 10f ? "BIG " : "") + Punch(e.Intent, e.Body), Stamp(), Engine.F[e.Who].Name, mine);
                         Sfx.Play(e.Body ? "body" : e.Value > 10f ? "heavy" : "head", Mathf.Clamp01(0.55f + e.Value / 22f), Random.Range(0.92f, 1.08f));
                         shake = Mathf.Max(shake, Mathf.Clamp(e.Value * 0.01f, 0.02f, 0.2f) * (t == 0 ? 1.6f : 1f));
                         if (e.Value > 9f) { hitstopUntil = Time.unscaledTime + 0.06f; Crowd.React(0.4f); }
@@ -275,6 +302,7 @@ namespace Pugnora.Game
                     Sfx.Play("whoosh", 0.35f, Random.Range(0.75f, 0.9f)); if (mine) Pop(views[1].HeadPoint, "OUT OF RANGE", new Color(0.8f, 0.8f, 0.85f), 18); break;
                 case FightEventType.Knockdown:
                     Comment("down",true);
+                    Reel.Mark(Highlights.Knockdown, "KNOCKDOWN", Stamp(), Engine.F[1 - e.Who].Name, e.Who == 1);
                     SetBanner(e.Who == 1 ? "KNOCKDOWN!" : "YOU'RE DOWN!", 1.6f); slowUntil = Time.unscaledTime + 0.7f; shake = 0.35f; Buzz(this, 2); Sfx.Play("heavy", 1f, 0.85f); CountShown = 0; views[e.Who].OnKnockdown(); Crowd.React(1f); break;
                 case FightEventType.Cut:
                     Comment("cut");
@@ -288,7 +316,7 @@ namespace Pugnora.Game
                 case FightEventType.Taunt:
                     if (!e.Flag) { Sfx.Shout("ooh", 0.3f); break; }   // the hall sees what they are doing
                     Crowd.React(0.75f); Sfx.Shout("applause", 0.45f);   // and loves it when they get away with it
-                    if (mine) { Bows++; Pop(views[0].HeadPoint + Vector3.up * 0.2f, "SHOWTIME", Ui.Gold, 28, true); Buzz(this, 0); }
+                    if (mine) { Bows++; Pop(views[0].HeadPoint + Vector3.up * 0.2f, "SHOWTIME", Ui.Gold, 28, true); Buzz(this, 0); Reel.Mark(5f, "SHOWBOATING", Stamp(), Engine.F[0].Name, true, false); }
                     break;
                 case FightEventType.ClinchBreak: SetBanner("BREAK!", 0.8f); Call("Break!"); break;
                 case FightEventType.RoundEnd:
@@ -302,6 +330,7 @@ namespace Pugnora.Game
                         if (e.Who >= 0) views[e.Who].Victory(); Sfx.Play("bells"); Sfx.CrowdLevel(0.7f); Crowd.React(1f);
                         Paused = false;
                         var r = Engine.Result;
+                        if ((r.Method == Method.KO || r.Method == Method.TKO) && !r.Towel && !r.OnCuts) Reel.Crown(r.Method == Method.KO ? "KNOCKOUT" : "THE STOPPAGE");
                         // Give the referee time to finish the count and wave off the fight.
                         if (r.Towel)
                         {
@@ -323,6 +352,9 @@ namespace Pugnora.Game
         }
 
         static Vector3 Pos(Fighter f) => new Vector3(f.X, 0, f.Z);
+        string Stamp() => "ROUND " + Engine.Round + "  •  " + (int)(Engine.RoundTime / 60f) + ":" + ((int)Engine.RoundTime % 60).ToString("00");
+        static string Punch(Intent i, bool body) =>
+            (i == Intent.Jab ? "JAB" : i == Intent.Cross ? "CROSS" : i == Intent.HookLeft ? "LEFT HOOK" : i == Intent.HookRight ? "RIGHT HOOK" : i == Intent.Uppercut ? "UPPERCUT" : "PUNCH") + (body ? " TO THE BODY" : "");
 
         void Layout()
         {
@@ -333,7 +365,9 @@ namespace Pugnora.Game
                 var (fx, fz) = Engine.Facing(i);
                 views[i].Idle = intro; views[i].Saluting = named == i; views[i].Seat = Corners.Seat[i];
                 corners.Prepare(Engine, views[i], i, Time.deltaTime);
-                views[i].Tick(Engine, i, views[1 - i], Pos(Engine.F[i]), new Vector3(fx, 0, fz));
+                var facing = new Vector3(fx, 0, fz);
+                if (Podium && podiumAt > 0 && Engine.Result != null && Engine.Result.Winner == i) facing = podiumFrom;   // the winner turns to the cameras
+                views[i].Tick(Engine, i, views[1 - i], Pos(Engine.F[i]), facing);
                 if (views[i].TakeImpact()) { shake = Mathf.Max(shake, 0.16f); Sfx.Play("thud", 0.9f); }   // the canvas takes the fall
             }
             if (cam == null) { referee.Tick(Engine, views[0], views[1], new Vector3(3f, 2f, -3f), Time.deltaTime); corners.Tick(Engine, views, new Vector3(3f, 2f, -3f), Time.deltaTime); return; }
@@ -343,7 +377,7 @@ namespace Pugnora.Game
             if (wanted != cornerShot) { cornerShot = wanted; camInit = false; }
             // a first-person lens has nowhere to go in a clinch, so the view steps outside until the break
             bool clinched = Engine.Phase == Phase.Fighting && Engine.Time < Engine.F[0].ClinchUntil;
-            camBlend = Mathf.MoveTowards(camBlend, Cam == CamMode.FirstPerson && towel == null && !clinched && !intro && !cornerShot ? 1f : 0f, Time.unscaledDeltaTime * 3f);
+            camBlend = Mathf.MoveTowards(camBlend, Cam == CamMode.FirstPerson && towel == null && !clinched && !intro && !cornerShot && !Podium ? 1f : 0f, Time.unscaledDeltaTime * 3f);
             if (cornerShot) camBlend = 0;
             var h0 = views[0].Root.position; var h1 = views[1].Root.position;
             var line = h1 - h0; line.y = 0; float gap = line.magnitude;
@@ -391,12 +425,28 @@ namespace Pugnora.Game
                 tpPos = Vector3.Lerp(tpPos, seat + toRing * 1.38f - aside * .83f + Vector3.up * 1.29f, close);
                 tpLook = Vector3.Lerp(tpLook, views[0].HeadPoint - Vector3.up * .135f + aside * .10f, close);
             }
+            if (Podium)
+            {   // the cards have the right of the screen: whoever won stands in the left of it, seen from the middle of the ring as the lens drifts
+                int w = Engine.Result != null ? Engine.Result.Winner : -1;
+                var who = w >= 0 ? views[w].Root.position : mid; who.y = 0;
+                if (podiumAt <= 0)
+                {   // from the side the fight was being watched from, leaning to mid-ring so there is always room to stand back
+                    podiumAt = Time.unscaledTime; var seenFrom = camPos - who; seenFrom.y = 0; float off = who.magnitude;
+                    podiumFrom = (seenFrom.normalized - (off > 0.01f ? who / off : Vector3.zero) * (Mathf.Clamp01(off / 1.2f) * 1.6f)).normalized;
+                    if (podiumFrom.sqrMagnitude < 0.5f) podiumFrom = -camDir;
+                }
+                var from = Quaternion.Euler(0, Mathf.Sin((Time.unscaledTime - podiumAt) * 0.21f) * 22f, 0) * podiumFrom;
+                tpPos = who + from * (w >= 0 ? 4f : 4.7f) + Vector3.up * 1.5f;
+                tpPos.x = Mathf.Clamp(tpPos.x, -3.25f, 3.25f); tpPos.z = Mathf.Clamp(tpPos.z, -3.25f, 3.25f);
+                var subject = who + Vector3.up * 1.18f; var seen = subject - tpPos; var past = Vector3.Cross(Vector3.up, seen).normalized;
+                tpLook = subject + past * (seen.magnitude * Mathf.Tan(16.5f * Mathf.Deg2Rad) * cam.aspect * PodiumShift);   // looking past them puts them left of centre
+            }
             var pos = Vector3.Lerp(tpPos, fpPos, camBlend); var look = Vector3.Lerp(tpLook, fpLook, camBlend);
             float clock = Time.unscaledTime * 36f;
             var jolt = new Vector3(Mathf.Sin(clock), Mathf.Cos(clock * .73f) * .72f, Mathf.Sin(clock * 1.13f) * .4f) * (shake * .42f);
             pos += jolt * (1f - camBlend); look += jolt * camBlend;   // at your own eyes it is your sight that jars: the lens stays in your head
             if (!camInit) { camPos = pos; camLook = look; camInit = true; }
-            float k = Mathf.Lerp(counting ? 3.5f : intro ? 4f : 10f, 30f, camBlend);   // an easy swing in for a knockdown
+            float k = Mathf.Lerp(Podium ? 2.4f : counting ? 3.5f : intro ? 4f : 10f, 30f, camBlend);   // an easy swing in for a knockdown, and for the winner
             bool floored = Engine.F[0].Down && camBlend >= 1f; var gaze = camLook - camPos;
             camPos = camBlend >= 1f ? pos : Vector3.Lerp(camPos, pos, Time.unscaledDeltaTime * k);
             camLook = floored ? camPos + Vector3.Slerp(gaze, look - camPos, Time.unscaledDeltaTime * 10f)   // the gaze rides with your head, or it lags behind and loses him
@@ -405,7 +455,7 @@ namespace Pugnora.Game
             referee.Tick(Engine, views[0], views[1], camPos, Time.deltaTime);   // after the lens has moved: he must know which side not to stand on
             corners.Tick(Engine, views, camPos, Time.deltaTime);
             if (lens != null) lens.Focus = camBlend > .85f ? 1f : Vector3.Distance(camPos, camLook) + (intro && named < 0 ? 1 : .48f);
-            cam.nearClipPlane = 0.05f; float field = cornerShot ? Mathf.Lerp(48f, 32f, close) : counting ? 42f : intro ? named >= 0 ? 34f : 47f : 41f;
+            cam.nearClipPlane = 0.05f; float field = Podium ? 33f : cornerShot ? Mathf.Lerp(48f, 32f, close) : counting ? 42f : intro ? named >= 0 ? 34f : 47f : 41f;
             cam.fieldOfView = Mathf.Lerp(field, 68f, camBlend);
             // arms alone only while the lens is at your eyes: further out it would film your own head, or arms with no body
             views[0].SetFirstPerson(Vector3.Distance(camPos, views[0].HeadPoint) < 0.3f);
@@ -433,7 +483,7 @@ namespace Pugnora.Game
 
         public void End()
         {
-            ClearTowel();
+            ClearTowel(); Reel?.Stop(); Podium = false;
             Link = Input.Remote = null;
             Active = Paused = false;
             Time.timeScale = 1f; card.Clear(); Broadcast.Stop();
