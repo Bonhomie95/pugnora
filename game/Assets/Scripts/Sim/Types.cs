@@ -71,6 +71,8 @@ namespace Pugnora.Sim
         public Physique Body;               // unknown (all zero) fights as the average frame
         // showboating: hands down until TauntUntil; Value of the Taunt event says which kind, Flag that it was carried off
         public float TauntUntil, TauntReadyAt, SwaggerUntil, RattledUntil; public int TauntKind;
+        public bool TauntLive; public int Taunts, RoundTaunts;   // one under way; how many started this fight, and carried off this round
+        public float DashSide;              // a quick step off the line still to travel, in metres: positive is this fighter's own right
         public float Health = 100, Stamina = 100, Daze;
         public float Wind = 100;           // stamina ceiling; body shots lower it
         public float GuardSince = -99, GuardDroppedAt = -99, ClinchReadyAt, MashedCounts;

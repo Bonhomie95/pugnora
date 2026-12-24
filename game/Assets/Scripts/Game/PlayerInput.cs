@@ -115,7 +115,7 @@ namespace Pugnora.Game
             var move = Vector2.ClampMagnitude(RightAxis * StickValue.x + UpAxis * StickValue.y, 1f);
             me.Strafe = move.x; me.Advance = move.y;
             GuardHeld = guard || keyGuard;
-            bool auto = Scheme == Scheme.Tactical && !e.TryGetIncoming(1, out _);   // Tactical keeps the hands up between punches
+            bool auto = Scheme == Scheme.Tactical && !e.TryGetIncoming(1, out _) && !me.TauntLive;   // Tactical keeps the hands up between punches, but lets you show off
             e.SetGuard(0, GuardHeld || auto);
         }
 
@@ -186,7 +186,7 @@ namespace Pugnora.Game
         void Smart(FightEngine e, bool body)
         {
             float g = e.Gap;
-            var i = g > FightEngine.ReachMetres(Intent.Cross) ? Intent.Jab : g > FightEngine.ReachMetres(Intent.HookLeft) ? Intent.Cross
+            var i = g > e.ReachMetres(0, Intent.Cross) ? Intent.Jab : g > e.ReachMetres(0, Intent.HookLeft) ? Intent.Cross
                   : (combo++ % 3) == 0 ? Intent.Uppercut : (combo % 2) == 0 ? Intent.HookLeft : Intent.HookRight;
             Do(e, i, 0.9f, body);
         }

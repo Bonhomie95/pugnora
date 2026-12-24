@@ -29,6 +29,7 @@ namespace Pugnora.Game
             Broadcast.Commentary = PlayerPrefs.GetFloat("commentary",.91f);
             Broadcast.Corner = PlayerPrefs.GetFloat("corner",1);
             Broadcast.Captions = PlayerPrefs.GetInt("captions",1)==1;
+            Broadcast.Talk = PlayerPrefs.GetInt("commentaryOn",1)==1;
             Broadcast.DeviceNames = PlayerPrefs.GetInt("names",0)==1;
             Sfx.Audience = PlayerPrefs.GetFloat("audience",.68f);
             Sfx.Effects = PlayerPrefs.GetFloat("effects",1);
@@ -44,6 +45,7 @@ namespace Pugnora.Game
             PlayerPrefs.SetFloat("effects",Sfx.Effects);
             PlayerPrefs.SetFloat("audience",Sfx.Audience);
             PlayerPrefs.SetInt("captions",Broadcast.Captions ? 1 : 0);
+            PlayerPrefs.SetInt("commentaryOn",Broadcast.Talk ? 1 : 0);
             PlayerPrefs.SetInt("names",Broadcast.DeviceNames ? 1 : 0);
             PlayerPrefs.SetInt("autoTowel",FightPresenter.AutoTowel ? 1 : 0);
             PlayerPrefs.SetInt("reducedMotion",InterfaceMotion.Reduced ? 1 : 0);
@@ -164,15 +166,16 @@ namespace Pugnora.Game
             Sfx.Audience=Mix(5,"Audience",Sfx.Audience);
             bool Toggle(int row,string label,bool v,string off,string on)
             {
-                float y=416+row*60;
+                float y=404+row*49;
                 Ui.Text(new Rect(x,y,220,50),label,18,Ui.Dim,TextAnchor.MiddleLeft);
-                return Ui.Choice(new Rect(x+224,y,396,50),v ? 1 : 0,off,on)==1;
+                return Ui.Choice(new Rect(x+224,y,396,44),v ? 1 : 0,off,on)==1;
             }
-            Broadcast.Captions=Toggle(0,"Fight captions",Broadcast.Captions,"Off","On");
-            Broadcast.DeviceNames=Toggle(1,"Announcements",Broadcast.DeviceNames,"Studio","Device names");
+            Broadcast.Talk=Toggle(0,"Commentary",Broadcast.Talk,"Muted","On");
+            Broadcast.Captions=Toggle(1,"Fight captions",Broadcast.Captions,"Off","On");
+            Broadcast.DeviceNames=Toggle(2,"Announcements",Broadcast.DeviceNames,"Studio","Device names");
             if (Broadcast.DeviceNames) Voice.Warm();
-            FightPresenter.AutoTowel=Toggle(2,"Coach stoppage",FightPresenter.AutoTowel,"Confirm","Auto at 20 HP");
-            Ui.Text(new Rect(x,596,620,38),"Auto stops a bout in the corner at 20 health or less.",16,Ui.Dim);
+            FightPresenter.AutoTowel=Toggle(3,"Coach stoppage",FightPresenter.AutoTowel,"Confirm","Auto at 20 HP");
+            Ui.Text(new Rect(x,600,620,34),"Auto stops a bout in the corner at 20 health or less.",15,Ui.Dim);
             if (Ui.Button(new Rect(w/2-182,642,364,54),"TEST COMMENTARY",18,true))
                 Broadcast.Play("RINGSIDE",Broadcast.Line("mic_open"));
         }
@@ -192,7 +195,7 @@ namespace Pugnora.Game
             Ui.Text(new Rect(x,72,120,46),"UI motion",17,Ui.Dim);
             InterfaceMotion.Reduced = Ui.Choice(new Rect(x+130,72,470,46),InterfaceMotion.Reduced ? 1 : 0,"Full","Reduced") == 1;
             fp.Input.Scheme = (Scheme)Ui.Choice(new Rect(x, 132, 600, 50), (int)fp.Input.Scheme, "Swipe", "Buttons", "Tactical");
-            Ui.Text(new Rect(x, 188, 600, 66), Help(fp.Input.Scheme), 15, Ui.Dim);
+            Ui.Text(new Rect(x, 188, 600, 66), Help(fp.Input.Scheme) + " Flick the move stick to hop-step; TAUNT shows off.", 15, Ui.Dim);
             Ui.Text(new Rect(x, 262, 600, 24), "Camera (also switchable mid-fight)", 17, Ui.Dim);
             fp.Cam = (CamMode)Ui.Choice(new Rect(x, 290, 600, 50), (int)fp.Cam, "3rd person", "1st person");
             Ui.Text(new Rect(x, 354, 292, 24), "Vibration", 17, Ui.Dim);
@@ -232,10 +235,14 @@ namespace Pugnora.Game
             return changed;
         }
 
+        /// A boxer's frame: the one they were given, else the one their name and class always produce.
+        static Physique FrameOf(Fighter f, WeightClass c, bool female) => f.Body.Known ? f.Body : Physique.For(f.Name, (int)c, female, f.Stats.Style);
+
         void BeginBout(Bout b, Look me, Look foe, bool learn)
         {
             // fresh fighters every time so a rematch starts clean
-            var mine = new Fighter { Name = b.Mine.Name, Stats = b.Mine.Stats }; var other = new Fighter { Name = b.Foe.Name, Stats = b.Foe.Stats };
+            var mine = new Fighter { Name = b.Mine.Name, Stats = b.Mine.Stats, Body = FrameOf(b.Mine, b.Class, me.Female) }; var other = new Fighter { Name = b.Foe.Name, Stats = b.Foe.Stats, Body = FrameOf(b.Foe, b.Class, foe.Female) };
+            me.Body = mine.Body; foe.Body = other.Body;   // the same frame on screen as in the rules
             hudMe = me; hudFoe = foe; ghost[0] = ghost[1] = seenHealth[0] = seenHealth[1] = 100; quitConfirm = false;
             var billing = new Billing { Sparring = b.Kind == FightKind.Sparring, Class = WeightName(b.Class).ToLowerInvariant(), Belt = b.Body == null ? null : World.Short(b.Body), Holder = b.Kind == FightKind.Defence ? 0 : 1 };
             towelConfirm = false;

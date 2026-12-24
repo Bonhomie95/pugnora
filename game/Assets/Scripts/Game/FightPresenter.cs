@@ -118,7 +118,7 @@ namespace Pugnora.Game
         string lastComment;
         void Comment(string id, bool urgent = false)
         {
-            if (Billing.Sparring || Broadcast.Commentary <= 0 || intro || Engine.Phase == Phase.Over ||
+            if (Billing.Sparring || !Broadcast.Talk || Broadcast.Commentary <= 0 || intro || Engine.Phase == Phase.Over ||
                 (!urgent && (Engine.Time < nextComment || Engine.Phase != Phase.Fighting || card.Count != 0 || boxAt > 0))) return;
             if (lastComment == id && !urgent) return;
             var line = Broadcast.Line("mic_" + id);
@@ -283,6 +283,12 @@ namespace Pugnora.Game
                 case FightEventType.GotUp: recoveryCall = Engine.Time + 1.6f; Crowd.React(0.7f); boxAt = Time.time + 0.7f; break;   // the last number gets said first
                 case FightEventType.RoundStart: nextComment = Engine.Time + 1.9f; CountShown = -1; views[0].Snap(); views[1].Snap(); referee.Snap(); if (e.Value > 1) { SetBanner("ROUND " + (int)e.Value, 1.5f); Sfx.Play("bell"); Call("Box!"); } break;
                 case FightEventType.ClinchStart: SetBanner("CLINCH", 0.8f); Sfx.Play("block", 0.8f, 0.7f); break;
+                case FightEventType.Step: Sfx.Play("whoosh", 0.16f, 1.6f); break;   // boots on canvas
+                case FightEventType.Taunt:
+                    if (!e.Flag) { Sfx.Shout("ooh", 0.3f); break; }   // the hall sees what they are doing
+                    Crowd.React(0.75f); Sfx.Shout("applause", 0.45f);   // and loves it when they get away with it
+                    if (mine) { Pop(views[0].HeadPoint + Vector3.up * 0.2f, "SHOWTIME", Ui.Gold, 28, true); Buzz(this, 0); }
+                    break;
                 case FightEventType.ClinchBreak: SetBanner("BREAK!", 0.8f); Call("Break!"); break;
                 case FightEventType.RoundEnd:
                     recoveryCall = 0;

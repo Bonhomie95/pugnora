@@ -58,7 +58,7 @@ namespace Pugnora.Sim
         {
             float g = MinGap + Config.StartDistance * Span;
             F[0].X = -g * .5f; F[1].X = g * .5f; F[0].Z = F[1].Z = 0f;
-            foreach (var f in F) { f.Dash = 0; f.Advance = f.Strafe = 0; }
+            foreach (var f in F) { f.Dash = f.DashSide = 0; f.Advance = f.Strafe = 0; }
         }
 
         void Keep(Fighter f) { f.X = Clamp(f.X, -RingHalf, RingHalf); f.Z = Clamp(f.Z, -RingHalf, RingHalf); }
@@ -67,6 +67,8 @@ namespace Pugnora.Sim
         {
             var f = F[who];
             float v = (0.9f + 1.7f * f.Stats.Speed / 100f) * (0.65f + 0.35f * f.Stamina / 100f);
+            v *= Clamp(1f + (1f - f.Body.Girth) * 0.6f, 0.94f, 1.06f);   // lean frames are quicker on their feet
+            if (f.Body.Known && f.Stats.Style == Style.Puncher) v *= 0.94f;   // a puncher plants
             if (GuardActive(who)) v *= 0.7f;
             if (Time < f.RecoverUntil) v *= 0.7f;   // feet keep working while the hands do
             if (Time < f.DuckUntil) v *= 0.35f;
@@ -77,19 +79,35 @@ namespace Pugnora.Sim
         void Move(int who, float dt)
         {
             var f = F[who];
-            if (f.Down || Time < f.ClinchUntil) { f.Dash = 0; return; }
+            if (f.Down || Time < f.ClinchUntil) { f.Dash = f.DashSide = 0; return; }
             var (fx, fz) = Facing(who);
+            if (f.DashSide != 0)
+            {   // a step off the line goes round the opponent, the way circling does
+                float s = Math.Sign(f.DashSide) * Math.Min(Math.Abs(f.DashSide), f.DashRate * dt);
+                f.DashSide -= s; var o = F[1 - who]; float rx = f.X - o.X, rz = f.Z - o.Z, th = -s / Math.Max(Gap, 0.9f);
+                float c = (float)Math.Cos(th), sn = (float)Math.Sin(th);
+                f.X = o.X + rx * c + rz * sn; f.Z = o.Z - rx * sn + rz * c; (fx, fz) = Facing(who);
+            }
             if (f.Dash != 0)
             {
                 float s = Math.Sign(f.Dash) * Math.Min(Math.Abs(f.Dash), f.DashRate * dt);
                 f.Dash -= s; f.X += fx * s; f.Z += fz * s;
             }
             float a = f.Advance, side = f.Strafe, len = (float)Math.Sqrt(a * a + side * side);
+            if (f.TauntLive)
+            {   // rooted while they commit to it; walking off afterwards gives it up
+                if (Time < f.TauntUntil - (TauntSeconds - TauntCommit)) len = 0; else if (len > 0.5f) CancelTaunt(f);
+            }
             if (len > 0.01f)
             {
                 if (len > 1f) { a /= len; side /= len; len = 1f; }
                 float v = MoveSpeed(who) * dt;
-                if (a < 0) a *= 0.8f;
+                // styles only count for a fighter with a known frame, so older fights replay exactly: the out-boxer backs up and circles freely,
+                // the swarmer comes forward faster, the counter-puncher gives ground more easily than most
+                var style = f.Stats.Style; bool own = f.Body.Known;
+                if (a < 0) a *= own && style == Style.Boxer ? 1f : own && style == Style.Counter ? 0.92f : 0.8f;
+                else if (own && style == Style.Swarmer) a *= 1.12f;
+                if (own && style == Style.Boxer) side *= 1.15f;
                 f.X += fx * a * v; f.Z += fz * a * v;
                 if (side != 0)
                 {   // circle the opponent: positive strafe goes to this fighter's right
@@ -124,6 +142,8 @@ namespace Pugnora.Sim
         static float Cost(Intent i) => i == Intent.Jab ? 2f : i == Intent.Cross ? 5f : IsHook(i) ? 6f : 7f;
         static float Reach(Intent i) => i == Intent.Jab ? .7f : i == Intent.Cross ? .62f : IsHook(i) ? .52f : .42f;
         public static float ReachMetres(Intent i) => MinGap + Reach(i) * Span;
+        /// How far this fighter's punch carries: longer arms, longer range.
+        public float ReachMetres(int who, Intent i) => MinGap + Reach(i) * Span * F[who].Body.ReachK;
         static float Lunge(Intent i) => i == Intent.Jab ? .55f : i == Intent.Cross ? .5f : IsHook(i) ? .4f : .3f;
 
         public const float ClinchRange = 0.5f, ClinchSeconds = 2.4f;   // range in reach units
@@ -139,7 +159,7 @@ namespace Pugnora.Sim
         public bool CanDodge(int who)
         {
             var f = F[who];
-            if (Phase != Phase.Fighting || f.Down || Time < f.ClinchUntil || Time < f.DodgeReadyAt || f.Stamina < 3) return false;
+            if (Phase != Phase.Fighting || f.Down || Time < f.ClinchUntil || Time < f.DodgeReadyAt || f.Stamina < 3 || Committed(f)) return false;
             foreach (var fl in Flights) if (fl.Who == who) return false;
             return true;
         }
@@ -147,7 +167,7 @@ namespace Pugnora.Sim
         public bool GuardActive(int who)
         {
             var f = F[who];
-            return f.GuardInput && !f.Down && Time >= f.RecoverUntil && Time >= f.ClinchUntil && (f.Stamina > 0 || f.Human);
+            return f.GuardInput && !f.TauntLive && !f.Down && Time >= f.RecoverUntil && Time >= f.ClinchUntil && (f.Stamina > 0 || f.Human);
         }
 
         public bool TryGetIncoming(int defender, out Flight flight)
@@ -163,6 +183,7 @@ namespace Pugnora.Sim
         public void SetGuard(int who, bool up)
         {
             var f = F[who];
+            if (up && f.TauntLive) { if (Committed(f)) return; CancelTaunt(f); }   // hands up again: the show is over
             if (up && !f.GuardInput) f.GuardSince = Time - f.GuardDroppedAt >= ParryRearm ? Time : -99f;   // tapping guard cannot spam parries
             if (!up && f.GuardInput) f.GuardDroppedAt = Time;
             f.GuardInput = up;
@@ -203,6 +224,7 @@ namespace Pugnora.Sim
             if (intent == Intent.SlipLeft || intent == Intent.SlipRight || intent == Intent.Duck)
             {
                 if (!CanDodge(who)) return false;
+                CancelTaunt(f);
                 f.Stamina -= 3; f.RecoverUntil = Math.Max(f.RecoverUntil, Time + 0.15f);
                 float hold = intent == Intent.Duck ? 0.5f : 0.45f;
                 // a human who answers a punch they can see is covered until it arrives, however early they press
@@ -211,35 +233,37 @@ namespace Pugnora.Sim
                 else { f.SlipSide = intent == Intent.SlipLeft ? -1 : 1; f.SlipUntil = Time + hold; f.DodgeReadyAt = Time + Math.Max(0.65f, hold); }
                 return true;
             }
+            if (intent == Intent.StepIn || intent == Intent.StepOut || intent == Intent.StepLeft || intent == Intent.StepRight) return Step(who, intent);
             if (!CanAct(who)) return false;
             power = Math.Max(0.15f, Math.Min(1f, power));
             if (IsPunch(intent))
             {
+                CancelTaunt(f);
                 f.Stamina = Math.Max(0, f.Stamina - Cost(intent) * (0.6f + 0.8f * power));
                 // a slow player's punch still starts the moment it is tapped: their slowness shows in the hands coming back
                 float quick = f.SpeedFactor, w = Windup(intent) * (f.Human ? Math.Min(1f, quick) : quick) + f.Tell;
                 f.RecoverUntil = Time + w + Recover(intent) * quick;
                 f.Thrown++; f.RoundThrown++;
-                float excess = Gap - ReachMetres(intent);
+                float excess = Gap - ReachMetres(who, intent);
                 // step in with it, a little past just-in-range, so a small back-step does not make a tapped punch fall short
-                if (f.Human && excess > -0.15f && excess <= Lunge(intent)) { f.Dash = excess + 0.17f; f.DashRate = f.Dash / Math.Max(0.06f, w * 0.7f); }
+                if (f.Human && excess > -0.15f && excess <= Lunge(intent) * f.Body.ReachK) { f.Dash = excess + 0.17f; f.DashRate = f.Dash / Math.Max(0.06f, w * 0.7f); }
                 Flights.Add(new Flight { Id = ++flightId, Who = who, Intent = intent, Power = power, Total = w, Remaining = w, Body = body });
                 Emit(FightEventType.Thrown, who, intent, power, false, body);
                 return true;
             }
             switch (intent)
             {
-                case Intent.StepIn:
-                case Intent.StepOut:
-                    if (Time < f.StepReadyAt || f.Stamina < 2) return false;
-                    f.Stamina -= 2; f.StepReadyAt = Time + 0.45f * f.SpeedFactor;
-                    f.Dash = intent == Intent.StepIn ? 0.4f : -0.4f; f.DashRate = 3f;
+                case Intent.Taunt:
+                    if (!CanTaunt(who)) return false;
+                    f.TauntLive = true; f.TauntUntil = Time + TauntSeconds; f.TauntReadyAt = Time + 10f; f.TauntKind = f.Taunts++ % 3;
+                    f.GuardInput = false; f.GuardDroppedAt = Time; f.RecoverUntil = Time + TauntCommit;
+                    Emit(FightEventType.Taunt, who, Intent.Taunt, f.TauntKind);
                     return true;
                 case Intent.Clinch:
                     if (!CanClinch(who)) return false;
                     holder = who; f.ClinchReadyAt = Time + (f.Human ? 10f : 18f); Distance = 0f;
                     F[0].ClinchUntil = F[1].ClinchUntil = Time + ClinchSeconds;
-                    foreach (var x in F) { x.Dash = 0; x.GuardDroppedAt = Time; }
+                    foreach (var x in F) { x.Dash = x.DashSide = 0; x.GuardDroppedAt = Time; CancelTaunt(x); }
                     Flights.Clear(); Emit(FightEventType.ClinchStart, who);
                     return true;
                 case Intent.Block:
@@ -258,6 +282,77 @@ namespace Pugnora.Sim
 
         public void DrainEvents(List<FightEvent> into) { into.AddRange(Events); Events.Clear(); }
 
+        // ---- quick steps: the dance ----
+        /// Feet are free even while the hands come back, but not while their own punch is still on its way.
+        public bool CanStep(int who)
+        {
+            var f = F[who];
+            if (Phase != Phase.Fighting || f.Down || Time < f.ClinchUntil || Time < f.StepReadyAt || f.Stamina < 2 || Committed(f)) return false;
+            foreach (var fl in Flights) if (fl.Who == who) return false;
+            return true;
+        }
+
+        bool Step(int who, Intent intent)
+        {
+            if (!CanStep(who)) return false;
+            var f = F[who]; var style = f.Stats.Style; bool own = f.Body.Known;
+            CancelTaunt(f);
+            f.Stamina -= own && style == Style.Boxer ? 1.4f : 2f;
+            f.StepReadyAt = Time + 0.45f * f.SpeedFactor * (own && style == Style.Boxer ? 0.8f : own && style == Style.Puncher ? 1.15f : 1f);
+            float far = 0.4f * (!own ? 1f : style == Style.Boxer ? 1.15f : style == Style.Puncher ? 0.9f : style == Style.Swarmer && intent == Intent.StepIn ? 1.1f : 1f);
+            f.DashRate = 3f;
+            if (intent == Intent.StepIn) f.Dash = far;
+            else if (intent == Intent.StepOut) f.Dash = -far;
+            else
+            {
+                f.DashSide = intent == Intent.StepRight ? far : -far;
+                // stepping off the line is a slip that goes somewhere
+                if (CanDodge(who)) { f.SlipSide = intent == Intent.StepRight ? 1 : -1; f.SlipUntil = Time + 0.24f; f.DodgeReadyAt = Time + 0.5f; }
+            }
+            Emit(FightEventType.Step, who, intent, intent == Intent.StepIn ? 0 : intent == Intent.StepOut ? 1 : intent == Intent.StepLeft ? 2 : 3);
+            return true;
+        }
+
+        // ---- showboating ----
+        public const float TauntSeconds = 1.3f, TauntCommit = 0.45f;
+        /// In the first part of a taunt there is no taking it back.
+        bool Committed(Fighter f) => f.TauntLive && Time < f.TauntUntil - (TauntSeconds - TauntCommit);
+
+        public bool CanTaunt(int who)
+        {
+            var f = F[who];
+            if (!CanAct(who) || f.TauntLive || F[1 - who].Down || Time < f.TauntReadyAt) return false;
+            foreach (var fl in Flights) if (fl.Who == who) return false;
+            return true;
+        }
+
+        void CancelTaunt(Fighter f) { if (f.TauntLive) { f.TauntLive = false; f.TauntUntil = Time; } }
+
+        /// Carried off: a breather, a swagger in the next punch, the crowd and the judges on their side, and an opponent with something to prove.
+        void CompleteTaunt(int who)
+        {
+            var f = F[who]; f.TauntLive = false;
+            f.Stamina = Math.Min(Math.Max(f.Wind, f.Stamina), f.Stamina + 8f); f.SwaggerUntil = Time + 6f; F[1 - who].RattledUntil = Time + 5f;
+            if (f.RoundTaunts < 2) f.RoundTaunts++;
+            Emit(FightEventType.Taunt, who, Intent.Taunt, f.TauntKind, true);
+        }
+
+        /// What two frames do to one punch. Crowded straights lose their snap; a puncher with the feet set hits harder; the shorter one digs
+        /// to the body and comes up under the chin, the taller one punches down the pipe; and weight tells. 1 for an unknown frame.
+        float Frame(Fighter a, Fighter d, Intent i, bool body)
+        {
+            if (!a.Body.Known) return 1f;
+            float k = 1f; bool straight = i == Intent.Jab || i == Intent.Cross;
+            if (straight && Gap < MinGap + 0.55f * Reach(i) * Span * a.Body.ReachK) k *= 0.75f;
+            if (a.Stats.Style == Style.Puncher && Math.Abs(a.Advance) + Math.Abs(a.Strafe) < 0.2f && a.Dash == 0 && a.DashSide == 0) k *= 1.06f;
+            if (!d.Body.Known) return k;
+            int taller = a.Body.HeightCm - d.Body.HeightCm;
+            if (taller < 0 && body) k *= 1f + Math.Min(0.10f, -taller * 0.01f);
+            else if (taller < 0 && i == Intent.Uppercut) k *= 1f + Math.Min(0.08f, -taller * 0.008f);
+            else if (taller > 0 && straight && !body) k *= 1f + Math.Min(0.05f, taller * 0.005f);
+            return k * Clamp((float)Math.Sqrt(a.Body.WeightKg / d.Body.WeightKg), 0.9f, 1.12f);
+        }
+
         void Emit(FightEventType t, int who, Intent i = Intent.None, float v = 0, bool flag = false, bool body = false) =>
             Events.Add(new FightEvent { Type = t, Who = who, Intent = i, Value = v, Flag = flag, Body = body });
 
@@ -273,7 +368,8 @@ namespace Pugnora.Sim
             for (int i = 0; i < 2; i++)
             {
                 var f = F[i];
-                float regen = (4f + f.Stats.Stamina * 0.08f);
+                if (f.TauntLive && Time >= f.TauntUntil) CompleteTaunt(i);
+                float regen = (4f + f.Stats.Stamina * 0.08f) * Clamp(1f + (1f - f.Body.Girth) * 0.5f, 0.95f, 1.05f);   // thick-set frames blow sooner
                 if (Time < f.ClinchUntil) { }   // tied up: breath comes back as usual
                 else if (GuardActive(i)) { regen *= 0.4f; f.Stamina = Math.Max(0, f.Stamina - 0.6f * dt); }
                 else if (Time < f.RecoverUntil) regen *= 0.6f;
@@ -307,7 +403,7 @@ namespace Pugnora.Sim
         {
             var a = F[fl.Who]; var d = F[1 - fl.Who]; var i = fl.Intent;
             if (d.Down) return;
-            if (Gap > ReachMetres(i) + 0.001f) { a.Stamina = Math.Max(0, a.Stamina - 2f); Emit(FightEventType.Whiff, fl.Who, i); return; }
+            if (Gap > ReachMetres(fl.Who, i) + 0.001f) { a.Stamina = Math.Max(0, a.Stamina - 2f); Emit(FightEventType.Whiff, fl.Who, i); return; }
 
             // a slip beats everything but an uppercut; a duck beats anything aimed at the head but an uppercut
             bool slipping = Time < d.SlipUntil, ducking = Time < d.DuckUntil;
@@ -323,7 +419,7 @@ namespace Pugnora.Sim
                 }
                 if (evaded)
                 {
-                    d.CounterUntil = Time + 0.9f; a.RecoverUntil += 0.15f;
+                    d.CounterUntil = Time + CounterWindow(d); a.RecoverUntil += 0.15f;
                     Emit(FightEventType.Evaded, fl.Who, i, 0, true, fl.Body); return;
                 }
             }
@@ -335,13 +431,13 @@ namespace Pugnora.Sim
             }
 
             float stamF = 0.55f + 0.45f * a.Stamina / 100f;
-            float raw = Base(i) * (0.4f + 0.6f * fl.Power) * (0.6f + 0.009f * a.Stats.Power) * stamF * a.Sting;
+            float raw = Base(i) * (0.4f + 0.6f * fl.Power) * (0.6f + 0.009f * a.Stats.Power) * stamF * a.Sting * Frame(a, d, i, fl.Body);
             bool counter = Time < a.CounterUntil;
             if (counter) raw *= 1.5f;
 
             if (GuardActive(1 - fl.Who) && !fl.Body && Time - d.GuardSince <= ParryWindow)
             {
-                d.CounterUntil = Time + 0.9f; a.RecoverUntil += 0.35f; a.Stamina = Math.Max(0, a.Stamina - 3f);
+                d.CounterUntil = Time + CounterWindow(d); a.RecoverUntil += 0.35f; a.Stamina = Math.Max(0, a.Stamina - 3f);
                 Emit(FightEventType.Parried, fl.Who, i); return;
             }
 
@@ -358,7 +454,10 @@ namespace Pugnora.Sim
                 return;
             }
 
-            float dazeGain = raw * (3.75f - 0.01f * d.Stats.Chin) * (IsHook(i) || i == Intent.Uppercut ? 1.15f : 1f) * a.Sting;   // beginners' opponents daze less too
+            // clean. Caught showing off costs what a counter costs; a swagger is spent on the first punch that lands
+            bool caught = d.TauntLive; if (caught) { CancelTaunt(d); if (!counter) raw *= 1.5f; }
+            if (Time < a.SwaggerUntil) { raw *= 1.15f; a.SwaggerUntil = 0; }
+            float dazeGain = raw * (3.75f - 0.01f * d.Stats.Chin) * (IsHook(i) || i == Intent.Uppercut ? 1.15f : 1f) * a.Sting * Clamp(1f - (d.Body.Girth - 1f) * 0.5f, 0.95f, 1.05f);   // beginners' opponents daze less too; thick-set frames soak it up
             if (fl.Body)
             {   // body work: less damage and daze, drains the tank
                 d.Health -= raw * 0.3f; d.Daze += dazeGain * 0.45f;
@@ -370,7 +469,7 @@ namespace Pugnora.Sim
             bool left = i != Intent.Jab && i != Intent.HookLeft;   // a left hand reaches the right side of the one facing it
             if (fl.Body) { if (left) d.RibL += raw; else d.RibR += raw; }
             else if (left) d.EyeL += raw; else d.EyeR += raw;
-            Emit(FightEventType.Hit, fl.Who, i, raw, counter, fl.Body);
+            Emit(FightEventType.Hit, fl.Who, i, raw, counter || caught, fl.Body);
             if (!fl.Body && raw > 9f && rng.NextDouble() < 0.06) { d.CutLeft.Add(left); Emit(FightEventType.Cut, 1 - fl.Who); }
 
             if (d.Daze >= 100f) { Knockdown(1 - fl.Who); return; }
@@ -380,7 +479,7 @@ namespace Pugnora.Sim
         void Knockdown(int who)
         {
             var f = F[who];
-            f.Down = true; f.Daze = 55f; f.Health = Math.Max(1f, f.Health - 8f);
+            f.Down = true; f.Daze = 55f; f.Health = Math.Max(1f, f.Health - 8f); CancelTaunt(F[0]); CancelTaunt(F[1]);
             f.KnockdownsFight++; f.KnockdownsRound++;
             f.DownCount = 0; downWho = who; f.Rising = false;
             Flights.Clear();
@@ -424,13 +523,13 @@ namespace Pugnora.Sim
         void StartRound()
         {
             Round++; RoundTime = 0; Phase = Phase.Fighting; Flights.Clear(); PlaceCentre(); holder = -1; F[0].ClinchUntil = F[1].ClinchUntil = 0;
-            foreach (var f in F) { f.RoundLanded = f.RoundThrown = 0; f.RoundDamage = 0; f.KnockdownsRound = 0; f.Down = f.Rising = false; }
+            foreach (var f in F) { f.RoundLanded = f.RoundThrown = 0; f.RoundDamage = 0; f.KnockdownsRound = 0; f.Down = f.Rising = false; f.RoundTaunts = 0; }
             Emit(FightEventType.RoundStart, 0, Intent.None, Round);
         }
 
         void EndRound()
         {
-            ScoreRound();
+            ScoreRound(); CancelTaunt(F[0]); CancelTaunt(F[1]);
             Emit(FightEventType.RoundEnd, 0, Intent.None, Round);
             Flights.Clear();
             if (F[0].Cuts >= MaxCuts || F[1].Cuts >= MaxCuts) { End(F[0].Cuts >= MaxCuts ? 1 : 0, Method.TKO); Result.OnCuts = true; return; }
@@ -440,7 +539,7 @@ namespace Pugnora.Sim
             foreach (var f in F)
             {
                 f.Stamina = Math.Min(f.Wind, f.Stamina + 30f); f.Wind = Math.Min(100f, f.Wind + 8f); f.CornerUsed = false; f.CornerChoice = null; f.Health = Math.Min(100f, f.Health + 5f);
-                f.Daze = Math.Max(0f, f.Daze - 40f); f.Advance = f.Strafe = f.Dash = 0;
+                f.Daze = Math.Max(0f, f.Daze - 40f); f.Advance = f.Strafe = f.Dash = f.DashSide = 0;
             }
         }
 
@@ -449,6 +548,7 @@ namespace Pugnora.Sim
             var card = new int[6];
             // clean punches decide a round; when neither lands, the fighter doing the work takes it, so shelling up never wins
             float m0 = F[0].RoundDamage + 0.5f * F[0].RoundLanded + 0.02f * F[0].RoundThrown, m1 = F[1].RoundDamage + 0.5f * F[1].RoundLanded + 0.02f * F[1].RoundThrown;
+            m0 += 1.5f * F[0].RoundTaunts; m1 += 1.5f * F[1].RoundTaunts;   // judges notice who is running the show
             for (int j = 0; j < 3; j++)
             {
                 float d = (m0 - m1) / Math.Max(m0 + m1, 1f) + ((float)rng.NextDouble() - 0.5f) * 0.3f;
@@ -494,10 +594,11 @@ namespace Pugnora.Sim
         {
             if (Phase == Phase.Over) return;
             Result = r; Phase = Phase.Over; Flights.Clear();
-            foreach (var f in F) f.Advance = f.Strafe = f.Dash = 0;
+            foreach (var f in F) { f.Advance = f.Strafe = f.Dash = f.DashSide = 0; CancelTaunt(f); }
             Emit(FightEventType.FightEnd, r.Winner, Intent.None, (float)r.Method);
         }
 
         static float Clamp(float v, float lo, float hi) => v < lo ? lo : v > hi ? hi : v;
+        static float CounterWindow(Fighter d) => d.Body.Known && d.Stats.Style == Style.Counter ? 1.1f : 0.9f;   // the counter-puncher's living
     }
 }

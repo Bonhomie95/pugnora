@@ -40,6 +40,9 @@ namespace Pugnora.Sim
                 w.Write((byte)f.Cuts); foreach (bool side in f.CutLeft) w.Write(side);
                 w.Write(f.Down); w.Write(f.DownCount); w.Write(f.GetUpAt); w.Write(f.Rising); w.Write(f.UpAt);
                 w.Write(f.MashedCounts); w.Write(f.CornerUsed); w.Write((sbyte)(f.CornerChoice.HasValue ? (int)f.CornerChoice.Value : -1));
+                // relative to the fighter's own facing, like Strafe and SlipSide, so the turned ring leaves them alone
+                w.Write(f.DashSide); w.Write(f.TauntLive); w.Write(f.TauntUntil); w.Write(f.TauntReadyAt); w.Write(f.SwaggerUntil); w.Write(f.RattledUntil);
+                w.Write((byte)f.TauntKind); w.Write((byte)Math.Min(255, f.Taunts)); w.Write((byte)f.RoundTaunts);
             }
             w.Write((byte)Flights.Count);
             foreach (var fl in Flights)
@@ -81,6 +84,8 @@ namespace Pugnora.Sim
                 f.Down = r.ReadBoolean(); f.DownCount = Number(r); f.GetUpAt = Number(r); f.Rising = r.ReadBoolean(); f.UpAt = Number(r);
                 f.MashedCounts = Number(r); f.CornerUsed = r.ReadBoolean();
                 int c = Range(r.ReadSByte(), -1, 2); f.CornerChoice = c < 0 ? (Corner?)null : (Corner)c;
+                f.DashSide = Number(r, 2); f.TauntLive = r.ReadBoolean(); f.TauntUntil = Number(r); f.TauntReadyAt = Number(r); f.SwaggerUntil = Number(r); f.RattledUntil = Number(r);
+                f.TauntKind = Range(r.ReadByte(), 0, 2); f.Taunts = r.ReadByte(); f.RoundTaunts = Range(r.ReadByte(), 0, 2);
             }
             Flights.Clear();
             for (int n = Range(r.ReadByte(), 0, 8); n > 0; n--)

@@ -305,16 +305,17 @@ namespace Pugnora.Game
         {
             Ui.Backdrop(new Color(0.02f, 0.03f, 0.06f, 0.75f));
             using var sheet = new InterfaceMotion.Layer(InterfaceMotion.Progress(0,.22f),0,14,.96f,W*.5f,360);
-            var panel = new Rect(W / 2 - 240, 96, 480, 514); Ui.Card(panel);
+            var panel = new Rect(W / 2 - 240, 76, 480, 566); Ui.Card(panel);
             float x = panel.x + 40;
             Ui.Text(new Rect(panel.x, panel.y + 14, panel.width, 50), fp.Link == null ? "PAUSED" : "LIVE  •  CLOCK RUNNING", 31, Ui.Gold, bold: true);
             if (Ui.Button(new Rect(x, panel.y + 76, 400, 72), "RESUME", 28, true)) { fp.Paused = false; quitConfirm = false; }
             if (Ui.Button(new Rect(x, panel.y + 162, 400, 52), "CAMERA:  " + (fp.Cam == CamMode.FirstPerson ? "1st person" : "3rd person"), 18)) fp.Cam = fp.Cam == CamMode.FirstPerson ? CamMode.ThirdPerson : CamMode.FirstPerson;
             if (Ui.Button(new Rect(x, panel.y + 224, 400, 52), "CONTROLS:  " + fp.Input.Scheme, 18)) fp.Input.Scheme = (Scheme)(((int)fp.Input.Scheme + 1) % 3);
-            Ui.Text(new Rect(panel.x + 24, panel.y + 282, panel.width - 48, 80), Help(fp.Input.Scheme), 14, Ui.Dim);
-            if (fp.Engine.CanThrowTowel(0) && Towel(new Rect(x, panel.y + 444,400,52))) return;
+            if (Ui.Button(new Rect(x, panel.y + 286, 400, 46), "COMMENTARY:  " + (Broadcast.Talk ? "on" : "muted"), 18)) { Broadcast.Talk = !Broadcast.Talk; if (!Broadcast.Talk) Broadcast.Stop(); PlayerPrefs.SetInt("commentaryOn", Broadcast.Talk ? 1 : 0); }
+            Ui.Text(new Rect(panel.x + 24, panel.y + 338, panel.width - 48, 80), Help(fp.Input.Scheme), 14, Ui.Dim);
+            if (fp.Engine.CanThrowTowel(0) && Towel(new Rect(x, panel.y + 500,400,52))) return;
             bool career = fp.Link != null || bout != null && bout.Kind != FightKind.Sparring;
-            if (Ui.DangerButton(new Rect(x, panel.y + 374, 400, 56), career && quitConfirm ? fp.Link != null ? "LEAVE BOTH PLAYERS’ ROOM?" : "TAP AGAIN: COUNTS AS A LOSS" : "QUIT FIGHT", 18))
+            if (Ui.DangerButton(new Rect(x, panel.y + 430, 400, 56), career && quitConfirm ? fp.Link != null ? "LEAVE BOTH PLAYERS’ ROOM?" : "TAP AGAIN: COUNTS AS A LOSS" : "QUIT FIGHT", 18))
             {
                 if (career && !quitConfirm) quitConfirm = true;
                 else { quitConfirm = false; QuitFight(); }

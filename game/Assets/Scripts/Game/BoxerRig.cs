@@ -111,20 +111,23 @@ namespace Pugnora.Game
             Load();
             var human = Humans.Load(body ?? Humans.Tag(look));
             // a frame: size from height, arm length from reach, and thickness from weight (the model as built is an athlete of its own height)
-            var frame = look.Body; float tall = 1f, arms = 1f;
+            var frame = look.Body; float tall = 1f, arms = 1f, girth = 1f;
             if (human != null && frame.Known && human.Stature > 0.5f)
             {
                 tall = Mathf.Clamp(frame.HeightCm * 0.01f / human.Stature, 0.8f, 1.25f); arms = Mathf.Clamp(frame.Arms, 0.92f, 1.1f);
                 float athlete = (look.Female ? 21.8f : 23.6f) * frame.HeightCm * frame.HeightCm * 0.0001f;   // what the model's own build would weigh at this height
-                human = Humans.Shaped(human, Mathf.Clamp(Mathf.Sqrt(frame.WeightKg / athlete), 0.88f, 1.2f));
+                // ponytail: thickness is a squeeze of the whole model sideways and front to back, which bends limbs a touch as they turn
+                // (Reach solves twice to stay on target). Past about one part in ten it shows: re-cut the mesh per build if frames ever need more.
+                girth = Mathf.Clamp(Mathf.Sqrt(frame.WeightKg / athlete), 0.92f, 1.1f);
             }
+            skew = girth != 1f;
             Go = human != null ? Humans.Spawn(human) : Object.Instantiate(Resources.Load<GameObject>("Boxers/" + (look.Female ? "Boxer_F" : "Boxer_M")));
             Go.name = name;
             foreach (var a in Go.GetComponentsInChildren<Animator>()) Object.Destroy(a);
             Holder = new GameObject(name); Go.transform.SetParent(Holder.transform, false);
             foreach (var tr in Go.GetComponentsInChildren<Transform>()) joints[tr.name] = tr;
             if (!joints.ContainsKey("Root")) joints["Root"] = Go.transform;   // importer merged the single top node into the model root
-            Go.transform.localScale = Vector3.one * tall; Scale = tall;
+            Go.transform.localScale = new Vector3(tall * girth, tall, tall * girth); Scale = tall;
             rest = new Quaternion[jointNames.Length];
             for (int i = 0; i < jointNames.Length; i++) rest[i] = joints[jointNames[i]].localRotation;
 
@@ -180,7 +183,8 @@ namespace Pugnora.Game
             }
             else { Mouth = new Vector3(0, -0.036f, 0.118f); Eye = new Vector3(0.031f, 0.042f, 0.092f); }
             nextBlink = 1.5f + Mathf.Repeat(look.Skin * 0.727f + (name == "Player" ? 0f : 1.18f), 2.3f);
-            var headJoint = joints["Head"]; headJoint.localScale = Look.Faces[look.Face % Look.Faces.Length] * Mathf.Pow(tall, -0.45f);   // heads grow less than bodies do
+            // heads grow less than bodies do, and do not widen with the waist (the joints lie on their backs: across and front-to-back are x and y)
+            var headJoint = joints["Head"]; headJoint.localScale = Vector3.Scale(Look.Faces[look.Face % Look.Faces.Length] * Mathf.Pow(tall, -0.45f), new Vector3(1f / girth, 1f / girth, 1f));
             if (arms != 1f) for (int side = 0; side < 2; side++)
             {   // a uniform scale down the arm never shears; the glove keeps its size
                 joints[Upper[side]].localScale = Vector3.one * arms; joints[Glove[side]].localScale = Vector3.one / arms;
@@ -263,6 +267,13 @@ namespace Pugnora.Game
         /// Two-bone IK: bend upper and mid so that the point endLocal (in mid's space) lands on target, elbow or knee towards pole.
         /// restPole: where that elbow or knee points when the limb hangs straight. It fixes the limb's twist, which skin needs.
         public void Reach(Transform upper, Transform mid, Vector3 endLocal, Vector3 target, Vector3 pole, Vector3 restPole)
+        {
+            Solve(upper, mid, endLocal, target, pole, restPole);
+            if (skew) Solve(upper, mid, endLocal, target, pole, restPole);   // in a squeezed body a limb's length changes as it turns: measure again where it ended up
+        }
+        readonly bool skew;
+
+        void Solve(Transform upper, Transform mid, Vector3 endLocal, Vector3 target, Vector3 pole, Vector3 restPole)
         {
             Vector3 s = upper.position, e = mid.position, h = mid.TransformPoint(endLocal);
             float a = (e - s).magnitude, b = (h - e).magnitude;

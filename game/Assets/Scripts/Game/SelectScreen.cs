@@ -21,7 +21,7 @@ namespace Pugnora.Game
         static readonly string[] StatNames = { "POWER", "SPEED", "STAMINA", "CHIN", "DEFENCE", "TECHNIQUE", "HEART" };
 
         static string WeightName(WeightClass c) => System.Text.RegularExpressions.Regex.Replace(c.ToString(), "(?<=[a-z])(?=[A-Z])", " ");
-        Look LookOf(Boxer b) => Look.For(b.Name, exGender == 1);
+        Look LookOf(Boxer b) { var l = Look.For(b.Name, exGender == 1); l.Body = Physique.For(b.Name, exClass, exGender == 1, b.Style); return l; }
         static string BeltOf(Division d, Boxer b) => d.Belts.FirstOrDefault(kv => kv.Value == b).Key;
         static string RecordOf(Boxer b)
         {
@@ -103,7 +103,14 @@ namespace Pugnora.Game
             Ui.Text(new Rect(ix, r.y + 94, iw, 20), belt != null ? World.Short(belt).ToUpper() + " CHAMPION" : s.Style.ToString().ToUpper(), 14, belt != null ? Ui.Gold : Ui.Dim, at, true);
             Ui.Text(new Rect(ix, r.y + 114, iw, 20), record, 14, Ui.Dim, at);
             Ui.Text(new Rect(ix, r.y + 134, 92, 62), Mathf.RoundToInt(s.Overall * InterfaceMotion.Ease(age,.52f)).ToString(), 56, Ui.Gold, at, true);
-            Ui.Text(new Rect(ix + 90, r.y + 146, iw - 90, 40), "OVERALL\nRATING", 13, Ui.Dim, at, true);
+            var tape = look.Body;   // the tale of the tape, for a boxer whose frame is known
+            if (!tape.Known) Ui.Text(new Rect(ix + 90, r.y + 146, iw - 90, 40), "OVERALL\nRATING", 13, Ui.Dim, at, true);
+            else
+            {
+                Ui.Text(new Rect(ix + 90, r.y + 138, iw - 90, 20), "OVERALL RATING", 12, Ui.Dim, at, true);
+                Ui.Text(new Rect(ix + 90, r.y + 156, iw - 90, 20), tape.HeightCm + " cm   " + tape.WeightKg.ToString("0.0") + " kg", 13, Color.white, at, true);
+                Ui.Text(new Rect(ix + 90, r.y + 174, iw - 90, 20), "REACH " + tape.ReachCm + (tape.Girth < 0.955f ? "   LEAN" : tape.Girth > 1.045f ? "   THICK-SET" : ""), 12, Ui.Dim, at, true);
+            }
             float barX = ix + 78, barW = Mathf.Max(20, iw - 108);
             for (int i = 0; i < 7; i++)
             {

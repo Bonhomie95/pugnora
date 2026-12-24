@@ -9,6 +9,7 @@ namespace Pugnora.Game
     {
         public static float Ring = 1, Commentary = .91f, Corner = 1;
         public static bool DeviceNames, Captions = true;
+        public static bool Talk = true;   // the ringside commentary, on or off: some people want only the fight
         static AudioSource source;
         static string speaker;
         static readonly float[] waveform = new float[256];
@@ -73,7 +74,7 @@ namespace Pugnora.Game
         {
             Stop();
             bool analyst = who == "RINGSIDE";
-            float gain = analyst ? Commentary : who == "COACH" ? Corner : Ring;
+            float gain = analyst ? (Talk ? Commentary : 0) : who == "COACH" ? Corner : Ring;
             if (gain <= 0 || string.IsNullOrEmpty(line)) return 0;
             string id = Key(line);
             if (source == null || id == null || (DeviceNames && Voice.Ready && who == "ANNOUNCER" && Line(id) != line))

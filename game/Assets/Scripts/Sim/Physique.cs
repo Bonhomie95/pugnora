@@ -46,7 +46,7 @@ namespace Pugnora.Sim
         /// A believable frame for a boxer in this class. Out-boxers run tall and long, swarmers short and thick.
         public static Physique For(string name, int weightClass, bool female, Style style)
         {
-            int h = 23; foreach (char c in name ?? "") h = (h * 37 + c) & 0x7fffffff;
+            int h = 23; foreach (char c in name ?? "") h = (h * 37 + char.ToUpperInvariant(c)) & 0x7fffffff;   // the card prints names in capitals; same boxer
             var r = new Random(h ^ (weightClass * 7919) ^ (female ? 104729 : 0));
             float N() => (float)((r.NextDouble() + r.NextDouble() + r.NextDouble() - 1.5) / 1.5);   // -1..1, mostly near the middle
             float limit = LimitKgOf(weightClass);

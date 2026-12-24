@@ -25,6 +25,32 @@ public class StyleStripTests
         Time.captureDeltaTime = 0;
     }
 
+    /// Four frames side by side: a flyweight, a tall lean welter, a short thick one, a heavyweight.
+    [UnityTest]
+    public IEnumerator Frames()
+    {
+        dir = Environment.GetEnvironmentVariable("PUGNORA_SHOTS");
+        if (string.IsNullOrEmpty(dir)) { Assert.Ignore("set PUGNORA_SHOTS to film the frames"); yield break; }
+        Bootstrap.BuildArena(); yield return null;
+        var frames = new[] { new Physique { HeightCm = 164, ReachCm = 165, WeightKg = 53 }, new Physique { HeightCm = 185, ReachCm = 196, WeightKg = 69 }, new Physique { HeightCm = 168, ReachCm = 166, WeightKg = 70 }, new Physique { HeightCm = 197, ReachCm = 205, WeightKg = 119 } };
+        var rigs = new List<BoxerRig>();
+        for (int i = 0; i < frames.Length; i++)
+        {
+            var rig = new BoxerRig(new Look { Skin = i, Trunks = i, Hair = 2 + i, Body = frames[i] }, "Frame" + i); rigs.Add(rig);
+            rig.Holder.transform.SetPositionAndRotation(new Vector3((i - 1.5f) * 0.95f, -70f, 0), Quaternion.Euler(0, 180f, 0));
+            FaceOff.Pose(rig, .4f, 0f);
+            for (int s = 0; s < 2; s++) { float side = s == 0 ? -1 : 1; rig.Leg(s, rig.Holder.transform.TransformPoint(new Vector3(.17f * side, rig.AnkleHeight, -.1f * side)), new Vector3(.2f * side, 0, 1)); rig.Sole(s, 0, 180f + side * 12); }
+        }
+        cam = new GameObject("FrameCamera").AddComponent<Camera>(); cam.enabled = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.05f, 0.06f, 0.1f);
+        cam.fieldOfView = 30; cam.transform.position = new Vector3(0, -69f, -4.6f); cam.transform.LookAt(new Vector3(0, -69f, 0));
+        yield return null;
+        var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 }; cam.targetTexture = rt; cam.Render();
+        RenderTexture.active = rt; var shot = new Texture2D(1600, 900, TextureFormat.RGB24, false); shot.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0); shot.Apply(); RenderTexture.active = null; cam.targetTexture = null;
+        File.WriteAllBytes(Path.Combine(dir, "frames.png"), shot.EncodeToPNG());
+        UnityEngine.Object.Destroy(rt); UnityEngine.Object.Destroy(shot);
+        foreach (var rig in rigs) rig.Dispose();
+    }
+
     [UnityTest]
     public IEnumerator Styles()
     {

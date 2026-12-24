@@ -20,7 +20,8 @@ namespace Pugnora.Game
         static Look PlayerLook(CareerProfile p) => new Look
         {
             Female = p.Gender == Gender.Female, Skin = p.Skin, Trunks = p.Trunks, Hair = p.Hair, HairColor = p.HairColor, Beard = p.Beard, Face = p.Face, Eyes = p.Eyes,
-            Gloves = p.Owned.Contains("gl_gold") ? 3 : p.Owned.Contains("gl_elite") ? 2 : 0
+            Gloves = p.Owned.Contains("gl_gold") ? 3 : p.Owned.Contains("gl_elite") ? 2 : 0,
+            Body = Physique.For(p.Name, (int)p.Class, p.Gender == Gender.Female, p.Stats.Style)
         };
 
         FighterPreview preview;
@@ -251,6 +252,7 @@ namespace Pugnora.Game
 
             var mine = PlayerLook(p);
             var foe = Look.For(b.Opponent != null ? b.Opponent.Name : b.Foe.Name, mine.Female);
+            foe.Body = Physique.For(b.Foe.Name, (int)b.Class, mine.Female, b.Foe.Stats.Style);
             if (foe.Trunks == mine.Trunks) foe.Trunks = (foe.Trunks + 3) % Palette.Trunks.Length;
             float pw = Mathf.Min(520, W / 2 - 84);
             string myRecord = p.Amateur ? p.AmateurWins + " W  " + p.AmateurLosses + " L  •  amateur" : p.Wins + " W  " + p.Losses + " L  •  " + p.Kos + " KO  •  #" + game.Rank;

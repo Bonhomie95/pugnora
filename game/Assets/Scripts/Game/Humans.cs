@@ -157,10 +157,6 @@ namespace Pugnora.Game
             return m;
         }
 
-        /// The same body re-cut for a frame: thicker or leaner through the trunk and limbs. Height and arm length are scales on the rig.
-        /// ponytail: returns the body as built until the girth warp lands (WP-B).
-        public static Body Shaped(Body b, float girth) => b;
-
         /// Which body plays a given fighter: the race that matches the skin tone, so faces vary with it.
         public static string Tag(Look l) => (l.Female ? "F" : "M") + (l.Skin % Palette.Skins.Length <= 1 ? "C" : l.Skin % Palette.Skins.Length == 5 ? "S" : "A");
 
