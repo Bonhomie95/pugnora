@@ -1,6 +1,6 @@
 """Turn the boxer render from the StoreArt test into the launcher and store icons.
 Usage: python3 icons.py <folder with icon_raw.png>   (needs Pillow)
-Writes game/Assets/Icons/{icon_1024,adaptive_fg,adaptive_bg}.png and store/icon_512.png.
+Writes game/Assets/Icons/{icon_1024,adaptive_fg,adaptive_bg}.png, game/Assets/Resources/Icon.bytes and store/icon_512.png.
 """
 import sys
 from pathlib import Path
@@ -45,6 +45,18 @@ out = root / "game/Assets/Icons"; out.mkdir(parents=True, exist_ok=True)
 icon.save(out / "icon_1024.png")
 (root / "store").mkdir(exist_ok=True)
 icon.resize((512, 512), Image.LANCZOS).save(root / "store/icon_512.png")
+
+# The same picture as the badge in the corner of the game's own home screen: small, round-cornered with a gold edge, and plain
+# bytes, because the game decodes its menu pictures itself (they are made for the way each device paints them).
+B = 128
+badge = icon.resize((B, B), Image.LANCZOS).convert("RGBA")
+edge = Image.new("RGBA", (B * 4, B * 4), (0, 0, 0, 0))
+ImageDraw.Draw(edge).rounded_rectangle((5, 5, B * 4 - 6, B * 4 - 6), radius=B - 5, outline=(255, 196, 64, 255), width=11)
+badge.alpha_composite(edge.resize((B, B), Image.LANCZOS))
+cut = Image.new("L", (B * 4, B * 4), 0)
+ImageDraw.Draw(cut).rounded_rectangle((0, 0, B * 4 - 1, B * 4 - 1), radius=B, fill=255)
+badge.putalpha(cut.resize((B, B), Image.LANCZOS))
+badge.save(root / "game/Assets/Resources/Icon.bytes", format="PNG")
 
 # Android adaptive icon: launchers crop to the middle two thirds, so the head and gloves sit inside it.
 A = 432

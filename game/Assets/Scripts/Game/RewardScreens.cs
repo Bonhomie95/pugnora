@@ -41,18 +41,6 @@ namespace Pugnora.Game
             missionNews = rows.ToArray();
         }
 
-        /// The corner of the home screen that says something is waiting.
-        void RewardsChip(float W)
-        {
-            var prizes = Prizes; int n = prizes.Waiting; var box = new Rect(W - 240, 20, 220, 58);
-            using var enter = InterfaceMotion.Reveal(.2f, 26, 0);
-            if (n > 0) Ui.Glow(new Rect(box.x - 34, box.y - 24, box.width + 68, box.height + 48), new Color(1, .56f, .14f, .32f + .16f * Mathf.Sin(InterfaceMotion.TimeAtRest * 3f)));
-            if (Ui.Button(box, n > 0 ? "REWARDS   •   " + n : "REWARDS", 19, n > 0)) state = State.Rewards;
-            int streak = prizes.Standing;
-            Ui.Text(new Rect(box.x - 40, box.yMax + 4, box.width + 40, 22), streak > 0 ? streak + " DAY STREAK" + (prizes.CardReady ? "   •   KEEP IT ALIVE" : "") : "START A STREAK TODAY",
-                13, Color.white, TextAnchor.MiddleRight, true, true);
-        }
-
         void DrawRewards(float W)
         {
             Title(W, pulls.Count > 0 ? "" : oddsOpen ? "WHAT IS IN A PACK" : "REWARDS");

@@ -35,12 +35,12 @@ namespace Pugnora.Game
         const float BufferSeconds = 0.4f;
 
         public static float StickRadius => Screen.height * 0.13f;
-        public static Vector2 StickHome { get { var a = Screen.safeArea; float h = Screen.height; return new Vector2(a.x + h * 0.22f, a.y + h * 0.23f); } }
+        public static Vector2 StickHome { get { var a = Ui.Safe; float h = Screen.height; return new Vector2(a.x + h * 0.22f, a.y + h * 0.23f); } }
 
         /// 0 guard, 1 dodge left, 2 dodge right, 3 duck; then (Buttons scheme) 4 jab, 5 cross, 6 left hook, 7 right hook, 8 uppercut; 9 clinch, offered in close; 10 taunt, up the left side.
         public static Rect[] Pads()
         {
-            var a = Screen.safeArea; float h = Screen.height, m = h * 0.035f, R = h * 0.11f, r = h * 0.078f, p = h * 0.072f;
+            var a = Ui.Safe; float h = Screen.height, m = h * 0.035f, R = h * 0.11f, r = h * 0.078f, p = h * 0.072f;
             var slipR = new Vector2(a.xMax - m - r, a.y + m + r);
             var guard = new Vector2(slipR.x - r - m * 0.5f - R, a.y + m + R);
             var slipL = new Vector2(guard.x - R - m * 0.5f - r, a.y + m + r);
@@ -137,7 +137,7 @@ namespace Pugnora.Game
             }
             if (tr.pad < 0)
             {
-                var a = Screen.safeArea;
+                var a = Ui.Safe;
                 if (pos.x < a.x + a.width * 0.42f) { if (pos.y > Screen.height * 0.8f) return; foreach (var t in tracks.Values) if (t.role == Role.Stick) return; tr.role = Role.Stick; StickOrigin = pos; }
             }
             tracks[id] = tr;

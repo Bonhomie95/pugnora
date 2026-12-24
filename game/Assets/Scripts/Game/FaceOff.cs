@@ -47,8 +47,8 @@ namespace Pugnora.Game
             float distance = 1.42f + pan + .34f * (1 - InterfaceMotion.Ease(age,1.26f));
             // Compose around the safe-area centre on phones with a notch.
             float span = distance * .61f * camera.aspect;
-            float centre = span * (Screen.safeArea.center.x / Mathf.Max(1,Screen.width) - .5f);
-            float dx = span * .35f * Screen.safeArea.width / Mathf.Max(1,Screen.width);
+            float centre = span * (Ui.Safe.center.x / Mathf.Max(1,Screen.width) - .5f);
+            float dx = span * .35f * Ui.Safe.width / Mathf.Max(1,Screen.width);
             left.Holder.transform.SetPositionAndRotation(new Vector3(centre-dx,0,0), Quaternion.Euler(0,129,0));
             right.Holder.transform.SetPositionAndRotation(new Vector3(centre+dx,0,0), Quaternion.Euler(0,-129,0));
             float t = InterfaceMotion.Reduced ? 0 : age;
@@ -56,7 +56,7 @@ namespace Pugnora.Game
             var b = Pose(right, t * .92f + 2, 17);
             left.Express(dt,.11f,.25f,0,0,b);
             right.Express(dt,.14f,.21f,0,0,a);
-            camera.transform.SetPositionAndRotation(new Vector3(0,(a.y + b.y) * .5f - .113f,-distance),Quaternion.identity);
+            camera.transform.SetPositionAndRotation(new Vector3(0,(a.y + b.y) * .5f - .19f,-distance),Quaternion.identity);   // the faces in the upper half: the table of ways to play stands below them
             camera.nearClipPlane = .05f;
             camera.fieldOfView = 34;
             if (lens != null) lens.Focus = distance + .1f;

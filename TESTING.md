@@ -9,6 +9,12 @@
 
 ## New since the last round of testing
 
+- **Home screen.** Rebuilt. The game's badge and name are top left, your coins and the settings gear top right, the Boxing Club bottom left and Rewards bottom right. The seven ways to play stand round a lazy Susan in the middle, with your two boxers looking on from either side.
+  - *Turn it:* drag the table left or right and let go; it carries on with the speed you gave it and always stops with one tile in front. A short pull moves it one place. The arrows at its ends move it one place too, and tapping any tile brings that tile round to the front.
+  - *Go in:* the big gold button names what the front tile does (CONTINUE CAREER, FIGHT NOW, PICK THE BOXERS and so on); tapping the front tile does the same. The headline above the table describes the way to play that is in front.
+  - Each tile carries a live line: your career rank or amateur record, the coins a quick fight pays, cups won, whether today's challenge bonus is still there. The Career tile shows your boxer's face once you have a career.
+  - The table is found where you left it. It clicks as each place passes the front (and taps the hand, with Vibration on). With **UI motion: Reduced** it moves without the glide.
+  - Check: nothing covers the two faces, the table follows your finger without lag, and every tile is readable when it is in front or beside the front.
 - **Welcome.** After the engine's logo comes the game's own picture with the name under the boxers. Tap anywhere to start.
 - **After the bell.** A knockout or stoppage is shown again in slow motion before anything else. Tap to skip it. The result page then puts the winner on the left with VICTORY, DEFEAT or DRAW and how it ended, the referee at their side holding their arm up (he walks over from wherever the fight ended; after a replay he is already there), and on the right the fight's numbers, the judges' cards, the key moments, the purse and today's missions. **Watch highlights** plays up to three moments in the order they happened: knockdowns are always kept, then the biggest punches and any showboating. Tap one line under Key moments to see that one alone. A quick fight or a spar offers **Fight again**.
   - Check: the replay is never filmed from behind the referee, the winner is never hidden behind the loser or the referee, and the numbers match the fight you had.
@@ -17,7 +23,7 @@
 - **Quick steps.** Flick the left thumb, down and off again, to hop a step that way: in, out, or round them. Holding the thumb down walks as before. Steps follow the boxer's style: boxers step further and more often, punchers plant their feet, swarmers close in.
 - **Frames.** Every boxer has a height, reach and weight, shown on the fighter cards. A longer reach lands from further out, and loses its snap when crowded. The taller boxer's straight punches to the head land harder; the shorter one hits harder to the body and with the uppercut; a thick-set boxer is a little harder to daze. Pick two very different ones in Exhibition and look at them side by side.
 - **Crowd and commentary.** The crowd has voices and reacts to knockdowns, big punches and showboating. **Settings → Sound & Corner** has **Commentary: Muted / On**; the referee, the announcer and your coach still speak when it is muted.
-- **Rewards** (top right of the home screen; the button glows when something is waiting).
+- **Rewards** (bottom right of the home screen; it glows and shows a red count when something is waiting).
   - *Fight Week:* one step a day for seven days, coins and packs, with a streak count. A missed day uses one of two freezes instead of ending the streak.
   - *Today's missions:* three a day. Collect each for coins; collect all three for a pack.
   - *Packs:* one free a day and up to three a day for 300 coins. A pack for watching an advert, every four hours, appears once adverts are in the build. **Odds** shows the chances. **Album** shows what you have of the 24 kit pieces and legends. Legends you own appear in the Exhibition roster.
@@ -91,3 +97,5 @@ $U -batchmode -nographics -projectPath game -runTests -testPlatform EditMode -te
 $U -batchmode -nographics -projectPath game -runTests -testPlatform PlayMode -testResults /tmp/p.xml
 ```
 For screenshots, create an output directory, set `PUGNORA_SHOTS=/some/dir` and run PlayMode without `-nographics`. This also enables the extended camera and motion checks. These captures come from the 3D cameras, so check menu animation and touch targets separately in the running game.
+
+To see how the menus sit on a squarer screen without owning one, start the game with `PUGNORA_LETTERBOX` set to the shape wanted (1.78 for 16:9, 1.33 for a tablet): everything is laid out in a centred box of that shape. On a simulator: `SIMCTL_CHILD_PUGNORA_LETTERBOX=1.78 xcrun simctl launch booted dev.bonhomieinc.pugnora`.

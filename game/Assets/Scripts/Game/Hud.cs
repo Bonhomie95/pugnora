@@ -5,7 +5,7 @@ using Pugnora.Sim;
 
 namespace Pugnora.Game
 {
-    /// Menu, settings and screen flow. Fight screen in FightHud.cs, fighter select in SelectScreen.cs, career in CareerScreens.cs.
+    /// Welcome, settings and screen flow. Home screen in HomeScreen.cs, fight screen in FightHud.cs, fighter select in SelectScreen.cs, career in CareerScreens.cs.
     public sealed partial class Hud : MonoBehaviour
     {
         enum State { Menu, Settings, Exhibition, Fight, Result, Create, Career, Drill, Club, Room, Cups, Daily, Welcome, Rewards, Album }
@@ -120,15 +120,10 @@ namespace Pugnora.Game
         /// The first thing a player sees after the engine's own logo: the game's picture, its name, and an invitation.
         void DrawWelcome(float W)
         {
-            if (welcome == null && Ui.Looked)
-            {   // decoded here rather than imported: a menu picture has to be made for the way this device paints the menus
-                var file = Resources.Load<TextAsset>("Welcome"); var raw = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                if (file != null && raw.LoadImage(file.bytes)) { welcome = Ui.Picture(raw.width, raw.height, raw.GetPixels32()); welcome.Apply(false, true); }
-                Destroy(raw);
-            }
+            if (welcome == null) welcome = Art("Welcome");   // decoded rather than imported: a menu picture has to be made for the way this device paints the menus
             if (welcomed < 0) welcomed = Time.unscaledTime;
             float age = Time.unscaledTime - welcomed, zoom = 1f + (InterfaceMotion.Reduced ? 0f : 0.05f * Mathf.Min(1f, age / 9f)), s = Ui.Scale;
-            var a = Screen.safeArea; var glass = new Rect(-a.x / s, -(Screen.height - a.yMax) / s, Screen.width / s, Screen.height / s);   // the whole screen, notch and all
+            var a = Ui.Safe; var glass = new Rect(-a.x / s, -(Screen.height - a.yMax) / s, Screen.width / s, Screen.height / s);   // the whole screen, notch and all
             if (welcome == null) Ui.Backdrop(Ui.Back);
             else GUI.DrawTexture(new Rect(glass.center.x - glass.width * zoom / 2, glass.center.y - glass.height * zoom / 2, glass.width * zoom, glass.height * zoom), welcome, ScaleMode.ScaleAndCrop);
             // the name sits under the boxers, on the dark of the canvas, and leaves their faces alone
@@ -144,47 +139,6 @@ namespace Pugnora.Game
                 if (Event.current.isMouse) Event.current.Use();
                 Sfx.Play("bell", .45f); state = State.Menu; if (welcome != null) Destroy(welcome); welcome = null;
             }
-        }
-
-        void DrawMenu(float W)
-        {
-            Ui.Fade(new Rect(-200,-80,W+400,350),new Color(.008f,.011f,.034f,.82f));
-            Ui.Fade(new Rect(-200,380,W+400,440),new Color(.008f,.011f,.034f,.93f),true);
-
-            InterfaceMotion.Lights(W,true);
-            float mid = W / 2, width = Mathf.Clamp(W*.435f,480,584), x = mid-width*.5f;
-            using (new InterfaceMotion.Layer(InterfaceMotion.Progress(0,.58f),0,-32,1.17f,mid,112))
-                Ui.Text(new Rect(0, 30, W, 120), "PUGNORA", 94, Ui.Gold, bold: true, shadow: true);
-            float streak = 80 * InterfaceMotion.Progress(.14f,.56f);
-            Ui.Fill(new Rect(mid-157-streak,163,streak,3),Ui.Blue);
-            Ui.Fill(new Rect(mid+157,163,streak,3),Ui.Red);
-            using (InterfaceMotion.Reveal(.08f))
-                Ui.Text(new Rect(0, 149, W, 30), "TRAIN.  FIGHT.  BECOME CHAMPION.", 16, Color.white,bold:true,shadow:true);
-            using (InterfaceMotion.Reveal(.10f,0,24))
-            {
-                float pulse = .5f + .5f * Mathf.Sin(InterfaceMotion.TimeAtRest * 2.2f);
-                Ui.Glow(new Rect(x-76,153,width+152,186),new Color(1,.56f,.14f,.32f+.14f*pulse));
-                if (Ui.Button(new Rect(x,208,width,77),game == null ? "NEW CAREER" : "CONTINUE CAREER",28,true))
-                    state = game == null ? State.Create : State.Career;
-            }
-            bool Tile(int row, int col, string title)
-            {
-                using var enter = InterfaceMotion.Reveal(.13f+row*.045f+col*.025f,col==0 ? -26 : 26,13);
-                float span=(width-14)*.5f;
-                return Ui.Button(new Rect(x+col*(span+14),299+row*76,span,63),title,19);
-            }
-            if (Tile(0,0,"QUICK FIGHT")) Solo(EventMode.Quick);
-            if (Tile(0,1,"EXHIBITION")) state=State.Exhibition;
-            if (Tile(1,0,"1 V 1    /    WI-FI")) OpenRoom(false,false);
-            if (Tile(1,1,"TOURNAMENTS")) state=State.Cups;
-            if (Tile(2,0,"SPARRING")) Solo(EventMode.Spar);
-            if (Tile(2,1,"DAILY CHALLENGE")) state=State.Daily;
-            if (Tile(3,0,"CLUB UPGRADES")) state=State.Club;
-            if (Tile(3,1,"SETTINGS")) { mixing=confirmDelete=false; state=State.Settings; }
-            RewardsChip(W);
-            using var stats = InterfaceMotion.Reveal(.36f);
-            Ui.Text(new Rect(0, 603, W, 35),club.Coins+" COINS     /     "+club.Wins+" W   "+club.Losses+" L   "+club.Draws+" D     /     "+club.Cups+(club.Cups==1 ? " CUP" : " CUPS"),18,Ui.Gold,bold:true,shadow:true);
-            if (game != null) Ui.Text(new Rect(0,644,W,30),game.P.Name+"    /    CAREER    /    "+(game.P.Amateur ? "AMATEUR" : "RANK #"+game.Rank),16,Color.white,shadow:true);
         }
 
         void SoundOptions(float w)
@@ -295,6 +249,7 @@ namespace Pugnora.Game
             Quality.Watch();
             UpdateRoom();
             UpdateTraining();
+            TurnTable();
             MenuCamera();
             UpdatePreview();
             TrackBars();

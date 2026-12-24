@@ -30,13 +30,13 @@ namespace Pugnora.Game
 
         static Rect ToGui(Rect screen)
         {
-            var a = Screen.safeArea; float s = Ui.Scale;
+            var a = Ui.Safe; float s = Ui.Scale;
             return new Rect((screen.x - a.x) / s, (a.yMax - screen.yMax) / s, screen.width / s, screen.height / s);
         }
         static Vector2 GuiPoint(Vector2 screen) => ToGui(new Rect(screen.x, screen.y, 0, 0)).position;
         static Rect ToScreen(Rect g)
         {
-            var a = Screen.safeArea; float s = Ui.Scale;
+            var a = Ui.Safe; float s = Ui.Scale;
             return new Rect(a.x + g.x * s, a.yMax - (g.y + g.height) * s, g.width * s, g.height * s);
         }
 
@@ -126,10 +126,10 @@ namespace Pugnora.Game
             Ui.Text(box,line,named >= 0 ? (line.Length > 22 ? 22 : 31) : 19,Color.white,bold:true);
         }
 
-        static bool IconButton(Rect r, Icon icon)
+        static bool IconButton(Rect r, Icon icon, float size = 24)
         {
             bool hit = Ui.Button(r, "");
-            Ui.Draw(new Rect(r.center.x - 12, r.center.y - 12, 24, 24), icon, Color.white);
+            Ui.Draw(new Rect(r.center.x - size / 2, r.center.y - size / 2, size, size), icon, Color.white);
             return hit;
         }
 
