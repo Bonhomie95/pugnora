@@ -34,16 +34,15 @@ namespace Pugnora.Game
 
         void DrawClub(float w)
         {
-            Title(w, "BOXING CLUB");
+            Header(w, "BOXING CLUB", Icon.Dumbbell, Ui.Gold, "SPEND YOUR COINS, BUILD YOUR CLUB BOXER", true);
             float x = w * .5f - 410;
             using (InterfaceMotion.Reveal(.03f, -24,0))
             {
                 Ui.Card(new Rect(x,94,308,510));
-                Ui.Text(new Rect(x,112,308,37),club.Coins + "  COINS",27,Ui.Gold,bold:true);
-                DrawFace(new Rect(x+53,162,202,202),MyLook(),Ui.Blue);
-                Ui.Text(new Rect(x,376,308,32),ClubName,24,bold:true);
-                Ui.Text(new Rect(x,420,308,33),club.Wins+" W    "+club.Losses+" L    "+club.Draws+" D",20,Ui.Dim,bold:true);
-                Ui.Text(new Rect(x,455,308,30),club.Stoppages+(club.Stoppages==1 ? " stoppage" : " stoppages")+"    /    "+club.Cups+(club.Cups==1 ? " cup" : " cups"),16,Ui.Gold);
+                DrawFace(new Rect(x+34,112,240,240),MyLook(),Ui.Blue);
+                Ui.Text(new Rect(x,364,308,36),ClubName,26,bold:true);
+                Ui.Text(new Rect(x,406,308,33),club.Wins+" W    "+club.Losses+" L    "+club.Draws+" D",20,Ui.Dim,bold:true);
+                Ui.Text(new Rect(x,444,308,30),club.Stoppages+(club.Stoppages==1 ? " stoppage" : " stoppages")+"    /    "+club.Cups+(club.Cups==1 ? " cup" : " cups"),16,Ui.Gold);
                 int g = Ui.Choice(new Rect(x+20,510,268,58),club.Female ? 1 : 0,"MEN","WOMEN");
                 if ((g == 1) != club.Female) { club.Female = g == 1; SaveClub(); }
             }
@@ -63,7 +62,6 @@ namespace Pugnora.Game
             }
             Ui.Text(new Rect(x+338,561,473,60),"Win 50 coins, draw 25 or earn 15 for a loss.\nUpgrades apply in Quick Fight, Sparring and the solo cup.",15,Ui.Dim);
             if (Ui.Button(new Rect(w*.5f-140,637,280,62),"QUICK FIGHT",21,true)) Solo(EventMode.Quick);
-            if (BackButton()) state = State.Menu;
         }
 
         static Look ClubLook(string name, bool female, bool red = false)
@@ -107,51 +105,71 @@ namespace Pugnora.Game
 
         void DrawDaily(float w)
         {
-            Title(w,"DAILY CHALLENGE");
+            Header(w, "DAILY CHALLENGE", Ways[6].Sign, Ways[6].Hue, "A NEW OPPONENT EVERY DAY", true);
             int rival = Math.Abs(Today % 4);
             float mid = w*.5f;
             using (InterfaceMotion.Reveal(.07f,0,20))
             {
-                DrawFace(new Rect(mid-380,142,272,272),MyLook(),Ui.Blue);
-                DrawFace(new Rect(mid+108,142,272,272),ClubLook(Rival(rival),club.Female,true),Ui.Red);
-                Ui.Text(new Rect(mid-410,419,332,40),ClubName,23,bold:true);
-                Ui.Text(new Rect(mid+78,419,332,40),Rival(rival),23,bold:true);
+                DrawFace(new Rect(mid-400,130,300,300),MyLook(),Ui.Blue);
+                DrawFace(new Rect(mid+100,130,300,300),ClubLook(Rival(rival),club.Female,true),Ui.Red);
+                Ui.Text(new Rect(mid-416,436,332,40),ClubName,23,bold:true);
+                Ui.Text(new Rect(mid+84,436,332,40),Rival(rival),23,bold:true);
                 Versus(w);
-                Ui.Text(new Rect(0,90,w,34),"ONE ROUND     /     60 SECONDS     /     FIXED RATINGS",19,Ui.Dim,bold:true);
-                Ui.Text(new Rect(0,475,w,38),club.LastDaily>=Today ? "BONUS CLAIMED    •    Play again for regular coins" : "+75 COINS FOR TODAY'S FIRST WIN",22,Ui.Gold,bold:true);
-                Ui.Text(new Rect(0,516,w,30),"A new opponent every day",16,Ui.Dim);
-                if (Ui.Button(new Rect(mid-162,567,324,74),"FIGHT",27,true)) Solo(EventMode.Daily);
+                Ui.Text(new Rect(0,88,w,34),"ONE ROUND     /     60 SECONDS     /     FIXED RATINGS",19,Ui.Dim,bold:true);
+                Ui.Text(new Rect(0,494,w,38),club.LastDaily>=Today ? "BONUS CLAIMED    •    Play again for regular coins" : "+75 COINS FOR TODAY'S FIRST WIN",22,Ui.Gold,bold:true);
+                if (Ui.Button(new Rect(mid-170,560,340,84),"FIGHT",28,true)) Solo(EventMode.Daily);
             }
-            if (BackButton()) state = State.Menu;
         }
 
         void DrawCups(float w)
         {
-            Title(w,"TOURNAMENTS");
-            float x = w/2 - 404;
+            var way = Ways[3];
+            Header(w, "TOURNAMENTS", way.Sign, way.Hue, "CUP CHAMPION  /  +100 BONUS COINS", true);
+            float cw = Mathf.Min(520, (w - 72) / 2);
             for (int i = 0; i < 2; i++)
             {
                 using var tile = InterfaceMotion.Reveal(.04f+i*.08f,i==0 ? -40 : 40,0);
-                float left = x+i*420;
-                Ui.Card(new Rect(left,108,388,465));
-                Ui.Text(new Rect(left,132,388,48), i==0 ? "KNOCKOUT CUP" : "RIVALRY CUP",27,Ui.Gold,bold:true);
-                Ui.Text(new Rect(left,181,388,38),i==0 ? "SOLO   /   FOUR BOXERS" : "WI-FI   /   TWO PLAYERS",15,Ui.Dim,bold:true);
+                var c = new Rect(w/2 + (i==0 ? -cw-16 : 16),96,cw,600);
+                Ui.Card(c);
+                Ui.Fill(new Rect(c.x+30,c.y+2,cw-60,3),way.Hue);
+                Ui.Text(new Rect(c.x,c.y+14,cw,44), i==0 ? "KNOCKOUT CUP" : "RIVALRY CUP",27,Ui.Gold,bold:true);
+                Ui.Text(new Rect(c.x,c.y+56,cw,26),i==0 ? "SOLO   /   FOUR BOXERS" : "WI-FI   /   TWO PLAYERS",14,Ui.Dim,bold:true);
                 if (i==0)
                 {
-                    Ui.Text(new Rect(left,246,388,116),ClubName+"   vs   "+Rival(0)+"\n\n"+Rival(1)+"   vs   "+Rival(2),18,bold:true);
-                    Ui.Text(new Rect(left,372,388,48),"Win the semifinal and the final.",17,Ui.Dim);
-                    if (Ui.Button(new Rect(left+24,464,340,74),"ENTER SOLO CUP",21,true))
+                    // the draw: the two semifinals down the left, their lines meeting at the cup
+                    const float s = 78; float fx = c.x+26, top = c.y+118, join = c.xMax-150, meet = c.xMax-112; var line = new Color(1,1,1,.24f);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float fy = top + k*(s+10) + k/2*26, half = top + 83 + k/2*202;   // half: where this boxer's semifinal sends its winner on
+                        if (k%2 == 0) Ui.Text(new Rect(fx,fy-20,160,18),k==0 ? "SEMIFINAL 1" : "SEMIFINAL 2",11,Ui.Dim,TextAnchor.MiddleLeft,true);
+                        DrawFace(new Rect(fx,fy,s,s),k==0 ? MyLook() : ClubLook(Rival(k-1),club.Female,true),k==0 ? Ui.Blue : Ui.Red);
+                        Ui.Text(new Rect(fx+s+12,fy,150,s),k==0 ? ClubName : Rival(k-1),15,k==0 ? Color.white : Ui.Dim,TextAnchor.MiddleLeft,true);
+                        Ui.Fill(new Rect(fx+s+166,fy+s/2-1,join-fx-s-166,3),line);
+                        Ui.Fill(new Rect(join,Mathf.Min(fy+s/2,half)-1,3,Mathf.Abs(fy+s/2-half)+3),line);
+                        if (k%2 == 0) Ui.Fill(new Rect(join,half-1,meet-join,3),line);
+                    }
+                    Ui.Fill(new Rect(meet,top+82,3,205),line);
+                    Ui.Fill(new Rect(meet,top+183,16,3),line);
+                    var cup = new Rect(c.xMax-96,top+148,72,72);
+                    Ui.Glow(new Rect(cup.x-34,cup.y-34,140,140),new Color(1,.68f,.2f,.34f));
+                    Ui.Draw(cup,Icon.Cup,Ui.Gold);
+                    Ui.Text(new Rect(cup.x-14,cup.yMax+2,100,20),"FINAL",12,Ui.Gold,bold:true);
+                    if (Ui.Button(new Rect(c.x+24,c.yMax-84,cw-48,68),"ENTER SOLO CUP",21,true))
                     { secondLeg=false; cupSeed=UnityEngine.Random.Range(1,100000); Solo(EventMode.Cup); }
                 }
                 else
                 {
-                    Ui.Text(new Rect(left,235,388,116),"First to two wins takes the cup.\nDraws are replayed.\nBoth fighters start equally rated.",18);
-                    if (Ui.Button(new Rect(left+24,383,340,65),"CREATE TOURNAMENT",20,true)) OpenRoom(true,false);
-                    if (Ui.Button(new Rect(left+24,463,340,65),"JOIN TOURNAMENT",20)) OpenRoom(true,true);
+                    const float s = 128; float mid = c.center.x;
+                    DrawFace(new Rect(mid-44-s,c.y+108,s,s),ClubLook(ClubName,club.Female),Ui.Blue);
+                    DrawFace(new Rect(mid+44,c.y+108,s,s),ClubLook(Rival(0),club.Female,true),Ui.Red);
+                    Ui.Text(new Rect(mid-44,c.y+108,88,s),"VS",34,Ui.Gold,bold:true,shadow:true);
+                    Ui.Text(new Rect(mid-74-s,c.y+240,s+60,24),ClubName,15,bold:true);
+                    Ui.Text(new Rect(mid+14,c.y+240,s+60,24),Rival(0),15,Ui.Dim,bold:true);
+                    Ui.Text(new Rect(c.x+20,c.y+286,cw-40,100),"First to two wins takes the cup.\nDraws are replayed.\nBoth fighters start equally rated.",17);
+                    if (Ui.Button(new Rect(c.x+24,c.yMax-164,cw-48,68),"CREATE TOURNAMENT",20,true)) OpenRoom(true,false);
+                    if (Ui.Button(new Rect(c.x+24,c.yMax-84,cw-48,68),"JOIN TOURNAMENT",20)) OpenRoom(true,true);
                 }
             }
-            Ui.Text(new Rect(0,594,w,42),"CUP CHAMPION    /    +100 BONUS COINS",19,Ui.Gold,bold:true);
-            if (BackButton()) state=State.Menu;
         }
 
         void OpenRoom(bool cup, bool join)
@@ -175,51 +193,70 @@ namespace Pugnora.Game
 
         void DrawRoom(float w)
         {
-            Title(w,series ? "RIVALRY CUP" : "1 V 1");
-            float mid=w*.5f, x=mid-300;
-            using var card=InterfaceMotion.Reveal(.05f,0,20);
-            Ui.Card(new Rect(x-36,112,672,464));
-            Ui.Text(new Rect(x,136,600,42),"PRIVATE ROOM    /    SAME WI-FI",20,Ui.Gold,bold:true);
+            var way = Ways[series ? 3 : 4];
+            Header(w, series ? "RIVALRY CUP" : "1 V 1", way.Sign, way.Hue, "PRIVATE ROOM  /  SAME WI-FI");
             if (room != null && room.Error != null) { roomNotice = room.Error; room.Dispose(); room=null; }
+            // The corners: the host boxes as the club's boxer, the guest as its first rival. Who stands where is only known once the two devices have met.
+            bool met = room != null && room.Connected, host = room != null ? room.Host : !joining, female = met ? room.Female : club.Female;
+            string first = female ? "AYA VOSS" : "KAI MERCER", second = (female ? Women : Men)[0];
+            float cw = Mathf.Min(600,w-480), iw = cw-48, x = w*.5f-iw*.5f, side = Mathf.Min(250,(w-cw)*.5f-36);
+            using (InterfaceMotion.Reveal(.09f,-30,0)) Corner(new Rect(x-40-side,176,side,side),"YOU",met || host ? host ? first : second : null,female,false);
+            using (InterfaceMotion.Reveal(.09f,30,0)) Corner(new Rect(x+iw+40,176,side,side),"OPPONENT",met ? host ? second : first : null,female,true);
+            using var card=InterfaceMotion.Reveal(.05f,0,20);
+            const float top = 156;
+            Ui.Card(new Rect(x-24,top,cw,404));
+            Ui.Fill(new Rect(x+6,top+2,iw-12,3),way.Hue);
             if (room == null)
             {
                 if (!joining)
                 {
-                    Ui.Text(new Rect(x,193,600,75),"Two devices, two human players.\nClub upgrades are off for both corners.",18,Ui.Dim);
-                    if (Ui.Button(new Rect(x,298,600,82),"CREATE ROOM",24,true)) HostRoom();
-                    if (Ui.Button(new Rect(x,400,600,82),"JOIN ROOM",24)) joining=true;
+                    Ui.Text(new Rect(x,top+22,iw,64),"Two devices, two human players.\nClub upgrades are off for both corners.",17,Ui.Dim);
+                    if (Ui.Button(new Rect(x,top+102,iw,88),"CREATE ROOM",24,true)) HostRoom();
+                    if (Ui.Button(new Rect(x,top+206,iw,88),"JOIN ROOM",24)) joining=true;
                 }
                 else
                 {
-                    Ui.Text(new Rect(x,202,190,62),"HOST IP",18,Ui.Dim);
-                    ip=Ui.Field(new Rect(x+200,202,385,62),ip,15);
-                    Ui.Text(new Rect(x,280,190,62),"ROOM CODE",18,Ui.Dim);
-                    code=Ui.Field(new Rect(x+200,280,385,62),code,4);
-                    if (Ui.Button(new Rect(x+46,395,508,80),"JOIN",25,true))
+                    Ui.Text(new Rect(x,top+18,iw,36),"The host's screen shows both.",17,Ui.Dim);
+                    Ui.Text(new Rect(x,top+66,150,62),"HOST IP",17,Ui.Dim,TextAnchor.MiddleLeft);
+                    ip=Ui.Field(new Rect(x+150,top+66,iw-150,62),ip,15);
+                    Ui.Text(new Rect(x,top+140,150,62),"ROOM CODE",17,Ui.Dim,TextAnchor.MiddleLeft);
+                    code=Ui.Field(new Rect(x+150,top+140,iw-150,62),code,4);
+                    if (Ui.Button(new Rect(x,top+220,iw,82),"JOIN",25,true))
                     {
                         int.TryParse(code,out int n);
                         room=new ClubLink(); room.Join(ip.Trim(),n);
                     }
                 }
-                Ui.Text(new Rect(x,492,600,59),roomNotice,17,Ui.Gold);
+                Ui.Text(new Rect(x,top+306,iw,90),roomNotice,16,Ui.Gold);
             }
             else if (!room.Connected)
             {
-                Ui.Text(new Rect(x,209,600,52),room.Host ? "Share this address and code with your opponent" : "Connecting to "+ip,19,Ui.Dim);
+                Ui.Text(new Rect(x,top+20,iw,56),room.Host ? "Share this address and code with your opponent" : "Connecting to "+ip,18,Ui.Dim);
                 if (room.Host)
                 {
-                    Ui.Text(new Rect(x,276,600,62),localIP,30,bold:true);
-                    Ui.Text(new Rect(x,346,600,88),room.Code.ToString(),61,Ui.Gold,bold:true);
+                    Ui.Text(new Rect(x,top+86,iw,18),"HOST IP",12,Ui.Dim,bold:true);
+                    Ui.Text(new Rect(x,top+104,iw,50),localIP,30,bold:true);
+                    Ui.Text(new Rect(x,top+170,iw,18),"ROOM CODE",12,Ui.Dim,bold:true);
+                    Ui.Text(new Rect(x,top+186,iw,92),room.Code.ToString(),68,Ui.Gold,bold:true);
                 }
-                Ui.Text(new Rect(x,464,600,45),"Waiting for opponent"+new string('.',1+(int)(Time.unscaledTime*2)%3),21,Ui.Dim);
+                Ui.Text(new Rect(x,top+320,iw,45),"Waiting for opponent"+new string('.',1+(int)(Time.unscaledTime*2)%3),21,Ui.Dim);
             }
             else
             {
-                Ui.Text(new Rect(x,205,600,52),room.Series ? "FIRST TO TWO   /   "+room.Wins+"  –  "+room.Losses : "THREE ROUNDS   /   60 SECONDS",23,bold:true);
-                Ui.Text(new Rect(x,270,600,76),"Connected. Both players must be ready.\nOpening the menu during the fight keeps the clock running.",17,Ui.Dim);
-                if (Ui.Button(new Rect(x,387,600,92),room.Ready ? "WAITING FOR OPPONENT" : "READY",24,true,!room.Ready)) room.Confirm();
+                Ui.Text(new Rect(x,top+36,iw,52),room.Series ? "FIRST TO TWO   /   "+room.Wins+"  –  "+room.Losses : "THREE ROUNDS   /   60 SECONDS",23,bold:true);
+                Ui.Text(new Rect(x,top+100,iw,90),"Connected. Both players must be ready.\nOpening the menu during the fight keeps the clock running.",16,Ui.Dim);
+                if (Ui.Button(new Rect(x,top+226,iw,96),room.Ready ? "WAITING FOR OPPONENT" : "READY",24,true,!room.Ready)) room.Confirm();
             }
-            if (BackButton()) LeaveRoom();
+        }
+
+        /// One corner of a room: the boxer who will stand there, or a blank card until that is known.
+        static void Corner(Rect r, string role, string name, bool female, bool red)
+        {
+            var hue = red ? Ui.Red : Ui.Blue;
+            if (name != null) DrawFace(r,ClubLook(name,female,red),hue);
+            else { Ui.Card(r,new Color(.05f,.06f,.1f,.9f)); Ui.Text(r,"?",(int)(r.width*.5f),new Color(1,1,1,.16f),bold:true); }
+            Ui.Text(new Rect(r.x,r.yMax+10,r.width,20),role,13,hue,bold:true);
+            Ui.Text(new Rect(r.x-20,r.yMax+30,r.width+40,32),name ?? (red ? "WAITING" : "THE HOST DECIDES"),20,name == null ? Ui.Dim : Color.white,bold:true);
         }
 
         void UpdateRoom()

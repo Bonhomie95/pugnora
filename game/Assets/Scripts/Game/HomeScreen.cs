@@ -158,11 +158,10 @@ namespace Pugnora.Game
             }
             using (InterfaceMotion.Reveal(.08f, 26, 0))
             {
-                if (IconButton(new Rect(W - 78, 16, 58, 58), Icon.Gear, 32)) { mixing = confirmDelete = false; state = State.Settings; }
+                if (IconButton(new Rect(W - 78, 16, 58, 58), Icon.Gear, 32)) { confirmDelete = false; state = State.Settings; }
                 var purse = new Rect(W - 240, 20, 150, 50);   // the coins are spent at the club
                 if (Ui.Button(purse, "")) state = State.Club;
-                Ui.Disc(new Vector2(purse.x + 27, purse.center.y), 13, Ui.Gold); Ui.Ring(new Vector2(purse.x + 27, purse.center.y), 9, .22f, new Color(.56f, .36f, .04f));
-                Ui.Text(new Rect(purse.x + 48, purse.y, purse.width - 58, purse.height), coinNote, 21, Color.white, TextAnchor.MiddleLeft, true);
+                Coins(purse, coinNote);
             }
         }
 

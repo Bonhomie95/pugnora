@@ -43,14 +43,13 @@ namespace Pugnora.Game
 
         void DrawRewards(float W)
         {
-            Title(W, pulls.Count > 0 ? "" : oddsOpen ? "WHAT IS IN A PACK" : "REWARDS");
             var prizes = Prizes;
-            if (pulls.Count > 0) { DrawPulls(W, prizes); return; }
+            if (pulls.Count > 0) { Ui.Backdrop(Ui.Back); InterfaceMotion.Lights(W, false); DrawPulls(W, prizes); return; }   // the cards have the screen to themselves
+            Header(W, oddsOpen ? "WHAT IS IN A PACK" : "REWARDS", Icon.Gift, Ui.Gold, oddsOpen ? "EVERY CARD AND ITS ODDS" : "FIGHT WEEK  •  MISSIONS  •  PACKS", !oddsOpen);
             if (oddsOpen) { DrawOdds(W); return; }
-            float cw = Mathf.Min(392, (W - 60) / 3f), gap = 14, x0 = W / 2 - cw * 1.5f - gap, top = 86, h = 548;
-            Ui.Text(new Rect(W - 320, 18, 300, 44), club.Coins + "  COINS", 24, Ui.Gold, TextAnchor.MiddleRight, true);
+            float cw = Mathf.Min(392, (W - 60) / 3f), gap = 14, x0 = W / 2 - cw * 1.5f - gap, top = 96, h = 594;
             TimeSpan left = prizes.DayLeft(DateTimeOffset.Now.Offset);
-            if (prizes.ClockBehind) Ui.Text(new Rect(20, 18, 420, 44), "Your device clock is behind.\nRewards carry on when it catches up.", 13, Ui.Red, TextAnchor.MiddleLeft);
+            if (prizes.ClockBehind) Ui.Text(new Rect(W / 2 - 150, 18, 300, 50), "Your device clock is behind.\nRewards carry on when it catches up.", 13, Ui.Red);
 
             using (InterfaceMotion.Reveal(.03f, -24, 0))   // ------------------------------------------------ Fight Week
             {
@@ -64,14 +63,14 @@ namespace Pugnora.Game
                 for (int i = 0; i < 7; i++)
                 {
                     var step = Rewards.Week[i]; bool taken = whole || i < at, now = prizes.CardReady && i == at;
-                    var t = new Rect(c.x + 16 + i % 4 * (tw + 8), c.y + 150 + i / 4 * 86, i == 6 ? tw * 2 + 8 : tw, 78);
+                    var t = new Rect(c.x + 16 + i % 4 * (tw + 8), c.y + 150 + i / 4 * 104, i == 6 ? tw * 2 + 8 : tw, 96);
                     if (now) Ui.Highlight(new Rect(t.x - 3, t.y - 3, t.width + 6, t.height + 6));
                     Ui.Card(t, taken ? new Color(.1f, .3f, .22f, .95f) : new Color(.13f, .17f, .27f, .95f));
-                    Ui.Text(new Rect(t.x, t.y + 5, t.width, 16), "DAY " + (i + 1), 11, Ui.Dim, bold: true);
-                    Ui.Text(new Rect(t.x, t.y + 22, t.width, 28), step.big ? step.coins + "  +  BIG PACK" : step.packs > 0 ? "PACK" : step.coins.ToString(), step.big ? 16 : 19, now ? Ui.Gold : Color.white, bold: true);
-                    Ui.Text(new Rect(t.x, t.y + 52, t.width, 18), taken ? "TAKEN" : step.big ? "COINS, 3 CARDS" : step.packs > 0 ? "2 CARDS" : "COINS", 11, taken ? Ui.Green : Ui.Dim, bold: true);
+                    Ui.Text(new Rect(t.x, t.y + 9, t.width, 16), "DAY " + (i + 1), 11, Ui.Dim, bold: true);
+                    Ui.Text(new Rect(t.x, t.y + 32, t.width, 28), step.big ? step.coins + "  +  BIG PACK" : step.packs > 0 ? "PACK" : step.coins.ToString(), step.big ? 16 : 19, now ? Ui.Gold : Color.white, bold: true);
+                    Ui.Text(new Rect(t.x, t.y + 68, t.width, 18), taken ? "TAKEN" : step.big ? "COINS, 3 CARDS" : step.packs > 0 ? "2 CARDS" : "COINS", 11, taken ? Ui.Green : Ui.Dim, bold: true);
                 }
-                Ui.Text(new Rect(c.x + 16, c.y + 328, cw - 32, 84), "Come back each day for the next step.\nA missed day uses a freeze, and a week kept earns one back.", 13, Ui.Dim);
+                Ui.Text(new Rect(c.x + 16, c.y + 366, cw - 32, 84), "Come back each day for the next step.\nA missed day uses a freeze, and a week kept earns one back.", 13, Ui.Dim);
                 var claim = new Rect(c.x + 16, c.y + h - 76, cw - 32, 60);
                 if (prizes.CardReady)
                 {
@@ -88,13 +87,13 @@ namespace Pugnora.Game
                 Ui.Text(new Rect(c.x, c.y + 42, cw, 20), "New missions in  " + Wait(left), 13, Ui.Dim);
                 for (int i = 0; i < 3; i++)
                 {
-                    var m = today[i]; var row = new Rect(c.x + 12, c.y + 72 + i * 132, cw - 24, 122); bool done = prizes.Done(i), paid = prizes.Paid[i];
+                    var m = today[i]; var row = new Rect(c.x + 12, c.y + 72 + i * 146, cw - 24, 136); bool done = prizes.Done(i), paid = prizes.Paid[i];
                     Ui.Card(row, paid ? new Color(.1f, .3f, .22f, .95f) : new Color(.13f, .17f, .27f, .95f));
-                    Ui.Text(new Rect(row.x + 12, row.y + 8, row.width - 24, 28), m.Text, 17, anchor: TextAnchor.MiddleLeft, bold: true);
-                    Ui.Bar(new Rect(row.x + 12, row.y + 44, row.width - 110, 12), prizes.Progress[i] / (float)m.Count, done ? Ui.Green : Ui.Gold);
-                    Ui.Text(new Rect(row.xMax - 96, row.y + 36, 86, 28), prizes.Progress[i] + " / " + m.Count, 14, Ui.Dim, TextAnchor.MiddleRight, true);
-                    Ui.Text(new Rect(row.x + 12, row.y + 68, 150, 44), "+" + m.Coins + " COINS", 16, Ui.Gold, TextAnchor.MiddleLeft, true);
-                    var take = new Rect(row.xMax - 152, row.y + 68, 142, 44);
+                    Ui.Text(new Rect(row.x + 12, row.y + 12, row.width - 24, 28), m.Text, 17, anchor: TextAnchor.MiddleLeft, bold: true);
+                    Ui.Bar(new Rect(row.x + 12, row.y + 52, row.width - 110, 12), prizes.Progress[i] / (float)m.Count, done ? Ui.Green : Ui.Gold);
+                    Ui.Text(new Rect(row.xMax - 96, row.y + 44, 86, 28), prizes.Progress[i] + " / " + m.Count, 14, Ui.Dim, TextAnchor.MiddleRight, true);
+                    Ui.Text(new Rect(row.x + 12, row.y + 80, 150, 44), "+" + m.Coins + " COINS", 16, Ui.Gold, TextAnchor.MiddleLeft, true);
+                    var take = new Rect(row.xMax - 152, row.y + 80, 142, 44);
                     if (paid) Ui.Text(take, "COLLECTED", 14, Ui.Green, bold: true);
                     else if (Ui.Button(take, "COLLECT", 17, true, done)) { club.Coins += prizes.ClaimMission(i); SaveClub(); Sfx.Play("bell", .35f, 1.35f); }
                 }
@@ -111,7 +110,7 @@ namespace Pugnora.Game
 
                 bool Row(int i, string name, string note, string label, bool enabled)
                 {
-                    float y = c.y + 204 + i * 68;
+                    float y = c.y + 212 + i * 82;
                     Ui.Text(new Rect(c.x + 18, y, cw - 170, 26), name, 16, anchor: TextAnchor.MiddleLeft, bold: true);
                     Ui.Text(new Rect(c.x + 18, y + 26, cw - 170, 20), note, 12, Ui.Dim, TextAnchor.MiddleLeft);
                     return Ui.Button(new Rect(c.xMax - 150, y, 134, 48), label, 15, false, enabled);
@@ -128,7 +127,6 @@ namespace Pugnora.Game
                 if (Ui.Button(new Rect(c.x + 16, c.y + h - 76, half, 60), "ODDS", 17)) oddsOpen = true;
                 if (Ui.Button(new Rect(c.x + 28 + half, c.y + h - 76, half, 60), "ALBUM  " + prizes.Owned.Count + "/" + Rewards.Catalogue.Length, 17)) state = State.Album;
             }
-            if (BackButton()) state = State.Menu;
         }
 
         void OpenPack(Rewards prizes)
@@ -182,26 +180,25 @@ namespace Pugnora.Game
         void DrawOdds(float W)
         {
             float w = Mathf.Min(1080, W - 60), x = W / 2 - w / 2;
-            Ui.Card(new Rect(x, 82, w, 548));
-            Ui.Text(new Rect(x + 24, 92, w - 48, 104), Rewards.OddsText, 14, anchor: TextAnchor.MiddleLeft);
+            Ui.Card(new Rect(x, 96, w, 548));
+            Ui.Text(new Rect(x + 24, 106, w - 48, 104), Rewards.OddsText, 14, anchor: TextAnchor.MiddleLeft);
             for (int k = 0; k < 4; k++)
             {
-                float y = 206 + k * 94;
+                float y = 220 + k * 94;
+                Ui.Card(new Rect(x + 12, y + 2, w - 24, 80), RowTint); Ui.Fill(new Rect(x + 12, y + 14, 4, 56), RarityColors[k]);
                 Ui.Text(new Rect(x + 24, y, 190, 84), RarityNames[k] + "\n" + Mathf.RoundToInt(Rewards.Odds[k] * 100) + "%", 17, RarityColors[k], TextAnchor.MiddleLeft, true);
                 Ui.Text(new Rect(x + 214, y, w - 238, 84), string.Join(",  ", Rewards.Catalogue.Where(c => (int)c.Rarity == k).Select(c => c.Name)), 14, Ui.Dim, TextAnchor.MiddleLeft);
             }
-            Ui.Text(new Rect(x + 24, 584, w - 48, 36), ads is NoAds ? "Packs are earned by playing or with coins won in the ring. They are never sold for money." : "Packs are earned by playing, with coins won in the ring, or by an advert you choose to watch. They are never sold for money.", 13, Ui.Dim);
-            if (BackButton()) oddsOpen = false;
+            Ui.Text(new Rect(x + 24, 598, w - 48, 36), ads is NoAds ? "Packs are earned by playing or with coins won in the ring. They are never sold for money." : "Packs are earned by playing, with coins won in the ring, or by an advert you choose to watch. They are never sold for money.", 13, Ui.Dim);
         }
 
         void DrawAlbum(float W)
         {
-            Title(W, "ALBUM");
             var prizes = Prizes; var all = Rewards.Catalogue;
-            float cw = Mathf.Min(150, (W - 40 - 56) / 8f), ch = 150, x0 = W / 2 - (cw * 8 + 56) / 2, y0 = 82;
+            float cw = Mathf.Min(150, (W - 40 - 56) / 8f), ch = 150, x0 = W / 2 - (cw * 8 + 56) / 2, y0 = 96;
             int toPage = 6 - prizes.Owned.Count % 6;
-            Ui.Text(new Rect(W - 440, 18, 420, 44), prizes.Owned.Count + " / " + all.Length + "  CARDS", 24, Ui.Gold, TextAnchor.MiddleRight, true);
-            if (prizes.Owned.Count < all.Length) Ui.Text(new Rect(20, 18, 420, 44), toPage + (toPage == 1 ? " more card" : " more cards") + " for the next page: +200 coins", 14, Ui.Dim, TextAnchor.MiddleLeft);
+            Header(W, "ALBUM", Icon.Gift, Ui.Gold, prizes.Owned.Count < all.Length ? toPage + (toPage == 1 ? " MORE CARD" : " MORE CARDS") + " FOR THE NEXT PAGE: +200 COINS" : "EVERY CARD IS YOURS");
+            Ui.Text(new Rect(W - 340, 16, 320, 58), prizes.Owned.Count + " / " + all.Length + "  CARDS", 24, Ui.Gold, TextAnchor.MiddleRight, true);
             albumPick = Mathf.Clamp(albumPick, 0, all.Length - 1);
             for (int i = 0; i < all.Length; i++)
             {
@@ -215,13 +212,12 @@ namespace Pugnora.Game
                 if (GUI.Button(cell, GUIContent.none, GUIStyle.none)) { albumPick = i; Sfx.Play("tick", .5f); }
             }
             var pick = all[albumPick]; bool mine = prizes.Has(pick.Id); float px = W / 2 - 400;
-            Ui.Card(new Rect(px, 562, 800, 76));
+            Ui.Card(new Rect(px, 588, 800, 76));
             string what = pick.Kind == 2 ? (pick.Note + ".  " + (mine ? "Pick " : "Own this card to pick ") + (pick.Female ? "her" : "him") + " in Exhibition, " + WeightName((WeightClass)pick.Value).ToLower() + (pick.Female ? ", women." : ", men."))
                 : mine ? "Your club boxer can wear this in Quick Fight, Sparring, the Daily Challenge and the cups." : "Found in packs. Your club boxer can wear it once it is yours.";
-            Ui.Text(new Rect(px + 20, 566, 560, 28), pick.Name.ToUpper() + "     " + RarityNames[(int)pick.Rarity], 17, RarityColors[(int)pick.Rarity], TextAnchor.MiddleLeft, true);
-            Ui.Text(new Rect(px + 20, 592, pick.Kind == 2 || !mine ? 760 : 590, 42), what, 13, Ui.Dim, TextAnchor.MiddleLeft);
-            if (mine && pick.Kind != 2 && Ui.Button(new Rect(px + 628, 574, 156, 52), prizes.Wearing(pick) ? "TAKE OFF" : "WEAR", 17, !prizes.Wearing(pick))) { prizes.Wear(pick); SaveClub(); Sfx.Play("tick", .6f); }
-            if (BackButton()) state = State.Rewards;
+            Ui.Text(new Rect(px + 20, 592, 560, 28), pick.Name.ToUpper() + "     " + RarityNames[(int)pick.Rarity], 17, RarityColors[(int)pick.Rarity], TextAnchor.MiddleLeft, true);
+            Ui.Text(new Rect(px + 20, 618, pick.Kind == 2 || !mine ? 760 : 590, 42), what, 13, Ui.Dim, TextAnchor.MiddleLeft);
+            if (mine && pick.Kind != 2 && Ui.Button(new Rect(px + 628, 600, 156, 52), prizes.Wearing(pick) ? "TAKE OFF" : "WEAR", 17, !prizes.Wearing(pick))) { prizes.Wear(pick); SaveClub(); Sfx.Play("tick", .6f); }
         }
     }
 }

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Pugnora.Game
 {
-    public enum Icon { Shield, Left, Right, Down, Glove, Pause, Eye, Burst, Clinch, Gear, Crown, Bolt, Cup, Calendar, Bag, Wifi, Gift, Dumbbell }
+    public enum Icon { Shield, Left, Right, Down, Glove, Pause, Eye, Burst, Clinch, Gear, Crown, Bolt, Cup, Calendar, Bag, Wifi, Gift, Dumbbell, Sound, House, Car, Heart, Trunks, Watch }
 
     /// The theme for IMGUI: gradient glass and gold, soft shadows, slanted bars. Laid out on a 720-high canvas inside the safe area.
     /// Shapes are drawn once at device resolution and cached.
@@ -361,6 +361,14 @@ namespace Pugnora.Game
                 P(.5f,.3f, .26f,.06f, .16f,.24f), P(.5f,.3f, .74f,.06f, .84f,.24f) } },
             { Icon.Dumbbell, new[] { P(.04f,.3f, .16f,.3f, .16f,.7f, .04f,.7f), P(.18f,.2f, .32f,.2f, .32f,.8f, .18f,.8f), P(.32f,.44f, .68f,.44f, .68f,.56f, .32f,.56f),
                 P(.68f,.2f, .82f,.2f, .82f,.8f, .68f,.8f), P(.84f,.3f, .96f,.3f, .96f,.7f, .84f,.7f) } },
+            // The career shop's wares.
+            { Icon.House, new[] { P(.5f,.06f, .96f,.48f, .84f,.48f, .84f,.92f, .16f,.92f, .16f,.48f, .04f,.48f), P(.42f,.62f, .58f,.62f, .58f,.92f, .42f,.92f) } },
+            { Icon.Car, new[] { P(.04f,.5f, .2f,.46f, .32f,.24f, .7f,.24f, .82f,.46f, .96f,.52f, .96f,.66f, .04f,.66f), P(.37f,.3f, .49f,.3f, .49f,.44f, .29f,.44f), P(.53f,.3f, .66f,.3f, .74f,.44f, .53f,.44f),
+                Round(.27f, .78f, .11f), Round(.27f, .78f, .04f), Round(.73f, .78f, .11f), Round(.73f, .78f, .04f) } },
+            { Icon.Heart, new[] { Smooth(.5f,.3f, .62f,.16f, .78f,.13f, .92f,.26f, .93f,.44f, .8f,.62f, .5f,.9f, .2f,.62f, .07f,.44f, .08f,.26f, .22f,.13f, .38f,.16f) } },
+            { Icon.Trunks, new[] { P(.14f,.1f, .86f,.1f, .86f,.24f, .14f,.24f), P(.14f,.28f, .86f,.28f, .94f,.88f, .57f,.88f, .5f,.5f, .43f,.88f, .06f,.88f) } },
+            { Icon.Watch, new[] { Round(.5f, .57f, .37f, 28), Round(.5f, .57f, .28f, 28), P(.47f,.34f, .53f,.34f, .53f,.6f, .47f,.6f), P(.43f,.04f, .57f,.04f, .57f,.17f, .43f,.17f) } },
+            { Icon.Sound, new[] { P(.05f,.37f, .23f,.37f, .46f,.17f, .46f,.83f, .23f,.63f, .05f,.63f), Arc(.42f, .5f, .2f, .29f, 46, 10, 90), Arc(.42f, .5f, .4f, .49f, 46, 10, 90) } },
         };
         static Vector2[] P(params float[] v) { var r = new Vector2[v.Length / 2]; for (int i = 0; i < r.Length; i++) r[i] = new Vector2(v[i * 2], v[i * 2 + 1]); return r; }
         /// A closed curve through the points (Catmull-Rom): for a sign that should look moulded, not cut from card.
@@ -380,13 +388,13 @@ namespace Pugnora.Game
         }
         static Vector2 Polar(float x, float y, float r, float turn) => new Vector2(x + r * Mathf.Sin(turn), y - r * Mathf.Cos(turn));   // turn: 0 is up, clockwise
         static Vector2[] Round(float x, float y, float r, int n = 20) { var p = new Vector2[n]; for (int i = 0; i < n; i++) p[i] = Polar(x, y, r, i * 2 * Mathf.PI / n); return p; }
-        /// A band of a ring about the top of a circle, `half` degrees to either side.
-        static Vector2[] Arc(float x, float y, float inner, float outer, float half, int n = 10)
+        /// A band of a ring, `half` degrees to either side of `about` (0 is the top of the circle, 90 its right).
+        static Vector2[] Arc(float x, float y, float inner, float outer, float half, int n = 10, float about = 0)
         {
             var p = new Vector2[(n + 1) * 2];
             for (int i = 0; i <= n; i++)
             {
-                float turn = Mathf.Lerp(-half, half, i / (float)n) * Mathf.Deg2Rad;
+                float turn = (about + Mathf.Lerp(-half, half, i / (float)n)) * Mathf.Deg2Rad;
                 p[i] = Polar(x, y, outer, turn); p[p.Length - 1 - i] = Polar(x, y, inner, turn);
             }
             return p;

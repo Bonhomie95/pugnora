@@ -9,7 +9,6 @@ namespace Pugnora.Game
     public sealed partial class Hud : MonoBehaviour
     {
         enum State { Menu, Settings, Exhibition, Fight, Result, Create, Career, Drill, Club, Room, Cups, Daily, Welcome, Rewards, Album }
-        bool mixing;
         State state = State.Menu; FightPresenter fp; int rounds = 3; bool confirmDelete, arcade;
         static readonly string[] MethodNames = { "", "KNOCKOUT", "TECHNICAL KNOCKOUT", "UNANIMOUS DECISION", "SPLIT DECISION", "MAJORITY DECISION", "DRAW" };
 
@@ -81,18 +80,59 @@ namespace Pugnora.Game
                     if (reeled) { reeled = false; guardUntil = Time.unscaledTime + .7f; if (!resultSeen) resultAt = Time.unscaledTime; }   // the page opens after the finish; a replay asked for from it comes back to it as it was
                     DrawFight(W); if (state == State.Result) DrawResult(W); break;
             }
+            if (leaving) { leaving = false; Back(); }
             if (state != State.Fight || fp.Paused) InterfaceMotion.Feedback();
             fp.UiBlocks = state != State.Fight;
         }
 
-        void Title(float W, string s)
+        bool leaving;   // the header's arrow was tapped: acted on once the page has finished drawing, so no page sees its state change half drawn
+
+        void BackArrow() { if (IconButton(new Rect(20, 16, 58, 58), Icon.Left, 28)) leaving = true; }
+
+        /// The top bar every menu page shares with the home screen: the way back where the badge sits, the page's sign and name where
+        /// the wordmark sits, the purse where the purse sits. Here the purse is shown, not pressed: back always leads the same way.
+        void Header(float W, string title, Icon sign, Color hue, string note = null, bool purse = false)
         {
             Ui.Backdrop(Ui.Back);
-            InterfaceMotion.Lights(W,false);
-            using var heading = InterfaceMotion.Reveal(0,0,-19);
-            Ui.Text(new Rect(0, 10, W, 60), s, 40, Ui.Gold, bold: true);
+            InterfaceMotion.Lights(W, false);
+            BackArrow();
+            using (InterfaceMotion.Reveal(0, -26, 0))
+            {
+                Ui.Glow(new Rect(72, -2, 98, 94), new Color(hue.r, hue.g, hue.b, .34f));
+                Ui.Draw(new Rect(98, 22, 46, 46), sign, hue);
+                Ui.Text(new Rect(158, note == null ? 16 : 10, W - 350, note == null ? 54 : 44), title, 34, Ui.Gold, TextAnchor.MiddleLeft, true, true);
+                if (note != null) Ui.Text(new Rect(160, 51, W - 350, 18), note, 11, Color.white, TextAnchor.MiddleLeft, true, true);
+                float streak = 62 * InterfaceMotion.Progress(.16f, .5f);
+                Ui.Fill(new Rect(160, 73, streak, 3), Ui.Blue); Ui.Fill(new Rect(160 + streak, 73, streak, 3), Ui.Red);
+            }
+            if (!purse) return;
+            using var coins = InterfaceMotion.Reveal(.08f, 26, 0);
+            var r = new Rect(W - 170, 20, 150, 50);
+            Ui.Card(r); Coins(r, club.Coins.ToString("N0"));
         }
-        bool BackButton() => Ui.Button(new Rect(20, 650, 160, 52), "BACK");
+
+        /// The club's coins: a gold coin and the count.
+        static void Coins(Rect r, string count)
+        {
+            Ui.Disc(new Vector2(r.x + 27, r.center.y), 13, Ui.Gold); Ui.Ring(new Vector2(r.x + 27, r.center.y), 9, .22f, new Color(.56f, .36f, .04f));
+            Ui.Text(new Rect(r.x + 48, r.y, r.width - 58, r.height), count, 21, Color.white, TextAnchor.MiddleLeft, true);
+        }
+
+        /// The one way out of a menu page, for the header's arrow and for Android's back button alike.
+        void Back()
+        {
+            switch (state)
+            {
+                case State.Settings: Broadcast.Stop(); SavePrefs(); state = State.Menu; break;
+                case State.Exhibition: SavePrefs(); state = State.Menu; break;
+                case State.Room: if (joining && room == null && !series) joining = false; else LeaveRoom(); break;   // the join form steps back to the room's two choices
+                case State.Album: state = State.Rewards; break;
+                case State.Rewards: if (pulls.Count > 0) pulls.Clear(); else if (oddsOpen) oddsOpen = false; else state = State.Menu; break;
+                case State.Career: if (pending != null) pending = null; else { Save(); state = State.Menu; } break;
+                case State.Drill: gym.Finish(); state = State.Career; break;
+                case State.Club: case State.Cups: case State.Daily: case State.Create: state = State.Menu; break;
+            }
+        }
 
         FaceOff faceOff;
 
@@ -141,74 +181,95 @@ namespace Pugnora.Game
             }
         }
 
-        void SoundOptions(float w)
-        {
-            float x=w/2-310;
-            float Mix(int i,string label,float value)
-            {
-                float y=102+i*50;
-                Ui.Text(new Rect(x,y,215,46),label,18,Ui.Dim,TextAnchor.MiddleLeft);
-                Ui.Text(new Rect(x+562,y,62,46),Mathf.RoundToInt(value*100)+"%",16,Ui.Gold);
-                return Ui.Slider(new Rect(x+202,y+10,355,26),value);
-            }
-            AudioListener.volume=Mix(0,"Master",AudioListener.volume);
-            Broadcast.Ring=Mix(1,"Announcer & referee",Broadcast.Ring);
-            Broadcast.Commentary=Mix(2,"Commentary",Broadcast.Commentary);
-            Broadcast.Corner=Mix(3,"Coach",Broadcast.Corner);
-            Sfx.Effects=Mix(4,"Ring & menu effects",Sfx.Effects);
-            Sfx.Audience=Mix(5,"Audience",Sfx.Audience);
-            bool Toggle(int row,string label,bool v,string off,string on)
-            {
-                float y=404+row*49;
-                Ui.Text(new Rect(x,y,220,50),label,18,Ui.Dim,TextAnchor.MiddleLeft);
-                return Ui.Choice(new Rect(x+224,y,396,44),v ? 1 : 0,off,on)==1;
-            }
-            Broadcast.Talk=Toggle(0,"Commentary",Broadcast.Talk,"Muted","On");
-            Broadcast.Captions=Toggle(1,"Fight captions",Broadcast.Captions,"Off","On");
-            Broadcast.DeviceNames=Toggle(2,"Announcements",Broadcast.DeviceNames,"Studio","Device names");
-            if (Broadcast.DeviceNames) Voice.Warm();
-            FightPresenter.AutoTowel=Toggle(3,"Coach stoppage",FightPresenter.AutoTowel,"Confirm","Auto at 20 HP");
-            Ui.Text(new Rect(x,600,620,34),"Auto stops a bout in the corner at 20 health or less.",15,Ui.Dim);
-            if (Ui.Button(new Rect(w/2-182,642,364,54),"TEST COMMENTARY",18,true))
-                Broadcast.Play("RINGSIDE",Broadcast.Line("mic_open"));
-        }
+        int settingsTab; float settingsAt = -9;
+        static readonly (string name, Icon sign)[] SettingsTabs = { ("FIGHT", Icon.Glove), ("DISPLAY", Icon.Eye), ("SOUND", Icon.Sound) };
+        static readonly Color RowTint = new Color(.13f, .17f, .27f, .95f);
 
+        /// Three sections down the left, the chosen one's rows on the right: every row a name, a line about it, and its control.
         void DrawSettings(float W)
         {
-            Title(W, mixing ? "SOUND & CORNER" : "SETTINGS");
-            if (Ui.Button(new Rect(W-231,18,212,50), mixing ? "GAMEPLAY" : "SOUND & CORNER",17)) { Broadcast.Stop(); mixing=!mixing; }
-            if (mixing)
+            Header(W, "SETTINGS", Icon.Gear, Color.white, "PUGNORA  " + Application.version);
+            float w = Mathf.Min(1120, W - 40), x = W / 2 - w / 2, rail = 232;
+            using (InterfaceMotion.Reveal(.03f, -24, 0))
             {
-                SoundOptions(W);
-                if (BackButton()) { SavePrefs(); Broadcast.Stop(); state=State.Menu; }
-                return;
+                Ui.Card(new Rect(x, 92, rail, 608));
+                for (int i = 0; i < SettingsTabs.Length; i++)
+                {
+                    var t = new Rect(x + 12, 104 + i * 76, rail - 24, 66); bool on = i == settingsTab;
+                    if (Ui.Button(t, "") && !on) { settingsTab = i; settingsAt = Time.unscaledTime; confirmDelete = false; Broadcast.Stop(); }
+                    if (on) Ui.Highlight(t);
+                    Ui.Draw(new Rect(t.x + 16, t.y + 15, 36, 36), SettingsTabs[i].sign, on ? Ui.Gold : Color.white);
+                    Ui.Text(new Rect(t.x + 66, t.y, t.width - 74, t.height), SettingsTabs[i].name, 19, on ? Ui.Gold : Color.white, TextAnchor.MiddleLeft, true);
+                }
+                if (game != null)
+                {
+                    Ui.Text(new Rect(x + 12, 584, rail - 24, 20), "CAREER SAVE", 11, Ui.Dim, bold: true);
+                    Ui.Text(new Rect(x + 12, 602, rail - 24, 26), game.P.Name, 16, bold: true);
+                    var wipe = new Rect(x + 12, 636, rail - 24, 52);
+                    if (confirmDelete ? Ui.DangerButton(wipe, "TAP AGAIN TO DELETE", 14) : Ui.Button(wipe, "DELETE CAREER", 15))
+                    {
+                        if (confirmDelete) { SaveSystem.Delete(Application.persistentDataPath); game = null; }
+                        confirmDelete = !confirmDelete;
+                    }
+                }
             }
-            using var panel = InterfaceMotion.Reveal(.025f,0,13);
-            float x = W / 2 - 300;
-            Ui.Text(new Rect(x,72,120,46),"UI motion",17,Ui.Dim);
-            InterfaceMotion.Reduced = Ui.Choice(new Rect(x+130,72,470,46),InterfaceMotion.Reduced ? 1 : 0,"Full","Reduced") == 1;
-            fp.Input.Scheme = (Scheme)Ui.Choice(new Rect(x, 132, 600, 50), (int)fp.Input.Scheme, "Swipe", "Buttons", "Tactical");
-            Ui.Text(new Rect(x, 188, 600, 66), Help(fp.Input.Scheme) + " Flick the move stick to hop-step; TAUNT shows off.", 15, Ui.Dim);
-            Ui.Text(new Rect(x, 262, 600, 24), "Camera (also switchable mid-fight)", 17, Ui.Dim);
-            fp.Cam = (CamMode)Ui.Choice(new Rect(x, 290, 600, 50), (int)fp.Cam, "3rd person", "1st person");
-            Ui.Text(new Rect(x, 354, 292, 24), "Vibration", 17, Ui.Dim);
-            FightPresenter.Haptics = Ui.Choice(new Rect(x, 382, 292, 50), FightPresenter.Haptics ? 1 : 0, "Off", "On") == 1;
-            Ui.Text(new Rect(x + 308, 354, 292, 24), "Punch warnings", 17, Ui.Dim);
-            Warnings = Ui.Choice(new Rect(x + 308, 382, 292, 50), Warnings ? 1 : 0, "Off", "On") == 1;
-            Ui.Text(new Rect(x, 446, 600, 24), "Volume", 17, Ui.Dim);
-            AudioListener.volume = Ui.Slider(new Rect(x, 478, 600, 24), AudioListener.volume);
-            if (Ui.Button(new Rect(x, 530, 292, 48), "Show fight tutorial again", 16)) PlayerPrefs.SetInt("tutorial", 0);
-            if (game != null && Ui.Button(new Rect(x + 308, 530, 292, 48), confirmDelete ? "TAP AGAIN TO DELETE" : "Delete career", 16))
+            var panel = new Rect(x + rail + 16, 92, w - rail - 16, 608);
+            using var enter = InterfaceMotion.Reveal(.07f, 24, 0);
+            Ui.Card(panel);
+            using var turn = new InterfaceMotion.Layer(InterfaceMotion.Ease(Time.unscaledTime - settingsAt, .22f), 0, 10);   // its own clock: a new section must not send the header in again
+            float y = panel.y + 16, cw = Mathf.Min(440, panel.width * .54f), pitch = settingsTab == 1 ? 108 : 84;   // Display has five rows to fill the panel with
+            Rect Row(string label, string note = null, float tall = 0)   // paints the row and returns where its control goes
             {
-                if (confirmDelete) { SaveSystem.Delete(Application.persistentDataPath); game = null; confirmDelete = false; }
-                else confirmDelete = true;
+                if (tall == 0) tall = pitch;
+                var r = new Rect(panel.x + 16, y, panel.width - 32, tall - 8); y += tall;
+                float lw = r.width - cw - 44;
+                Ui.Card(r, RowTint);
+                Ui.Text(new Rect(r.x + 18, note == null ? r.y : r.center.y - 25, lw, note == null ? r.height : 28), label, 17, Color.white, TextAnchor.MiddleLeft, true);
+                if (note != null) Ui.Text(new Rect(r.x + 18, r.center.y + 1, lw, 22), note, 12, Ui.Dim, TextAnchor.MiddleLeft);
+                float deep = tall > 100 ? 64 : 54;
+                return new Rect(r.xMax - cw - 12, r.center.y - deep / 2, cw, deep);
             }
-            Ui.Text(new Rect(x, 588, 120, 48), "Graphics", 17, Ui.Dim);
-            int gfx = Ui.Choice(new Rect(x + 130, 588, 470, 48), Quality.Choice, "Auto", "High", "Medium", "Low");
-            if (gfx != Quality.Choice) { Quality.Choice = gfx; Quality.Apply(); }
-            Ui.Text(new Rect(x, 646, 120, 48), "Fight HUD", 17, Ui.Dim);
-            arcade = Ui.Choice(new Rect(x + 130, 646, 470, 48), arcade ? 1 : 0, "Broadcast", "Arcade") == 1;
-            if (BackButton()) { SavePrefs(); state = State.Menu; }
+            bool Flip(string label, string note, bool v, string off, string on) => Ui.Choice(Row(label, note), v ? 1 : 0, off, on) == 1;
+            float Mix(string label, float v)
+            {
+                var c = Row(label, null, 50);
+                Ui.Text(new Rect(c.xMax - 56, c.y, 56, c.height), Mathf.RoundToInt(v * 100) + "%", 15, Ui.Gold, TextAnchor.MiddleRight);
+                return Ui.Slider(new Rect(c.x, c.center.y - 14, c.width - 66, 28), v);
+            }
+            if (settingsTab == 0)
+            {
+                fp.Input.Scheme = (Scheme)Ui.Choice(Row("Controls", "How you throw punches"), (int)fp.Input.Scheme, "Swipe", "Buttons", "Tactical");
+                Ui.Text(new Rect(panel.x + 34, y - 2, panel.width - 68, 58), Help(fp.Input.Scheme) + " Flick the move stick to hop-step; TAUNT shows off.", 13, Ui.Dim, TextAnchor.UpperLeft); y += 62;
+                if (Stepper(Row("Opponent", "In Quick Fight and Exhibition"), AiNames[aiLevel], ref aiLevel, AiNames.Length)) FightPresenter.AutoLevel = aiLevel == 0;
+                FightPresenter.Haptics = Flip("Vibration", "Feel the punches that land", FightPresenter.Haptics, "Off", "On");
+                Warnings = Flip("Punch warnings", "A red glove shows the punch coming", Warnings, "Off", "On");
+                FightPresenter.AutoTowel = Flip("Coach stoppage", "Auto stops the bout at 20 health", FightPresenter.AutoTowel, "Confirm", "Auto at 20 HP");
+                bool due = PlayerPrefs.GetInt("tutorial", 0) == 0;
+                if (Ui.Button(Row("Fight tutorial", due ? "Shows in round one of your next fight" : "The first-fight lessons, once more"), due ? "READY" : "SHOW AGAIN", 17, false, !due)) PlayerPrefs.SetInt("tutorial", 0);
+            }
+            else if (settingsTab == 1)
+            {
+                fp.Cam = (CamMode)Ui.Choice(Row("Camera", "Also switchable mid-fight"), (int)fp.Cam, "3rd person", "1st person");
+                arcade = Flip("Fight HUD", "TV strip, or bars and hit pop-ups", arcade, "Broadcast", "Arcade");
+                Broadcast.Captions = Flip("Captions", "What is said, written on screen", Broadcast.Captions, "Off", "On");
+                int gfx = Ui.Choice(Row("Graphics", "Auto picks what suits this phone"), Quality.Choice, "Auto", "High", "Medium", "Low");
+                if (gfx != Quality.Choice) { Quality.Choice = gfx; Quality.Apply(); }
+                InterfaceMotion.Reduced = Flip("Menu motion", "Reduced stops slides and pulses", InterfaceMotion.Reduced, "Full", "Reduced");
+            }
+            else
+            {
+                AudioListener.volume = Mix("Master", AudioListener.volume);
+                Broadcast.Ring = Mix("Announcer & referee", Broadcast.Ring);
+                Broadcast.Commentary = Mix("Commentary", Broadcast.Commentary);
+                Broadcast.Corner = Mix("Coach", Broadcast.Corner);
+                Sfx.Effects = Mix("Ring & menu effects", Sfx.Effects);
+                Sfx.Audience = Mix("Audience", Sfx.Audience);
+                y += 8;
+                Broadcast.Talk = Flip("Commentary", "The voices at ringside", Broadcast.Talk, "Muted", "On");
+                Broadcast.DeviceNames = Flip("Announcements", "This phone's voice can say the names", Broadcast.DeviceNames, "Studio", "Device names");
+                if (Broadcast.DeviceNames) Voice.Warm();
+                if (Ui.Button(Row("Sound check", "One line at these levels"), "TEST COMMENTARY", 17, true)) Broadcast.Play("RINGSIDE", Broadcast.Line("mic_open"));
+            }
         }
 
         static string Help(Scheme s) =>
@@ -257,13 +318,8 @@ namespace Pugnora.Game
             if (Input.GetKeyDown(KeyCode.Escape))   // Android back button
             {
                 if (fp.Replaying) fp.Reel.Stop();
-                else if (state == State.Room) LeaveRoom();
-                else if (state == State.Club || state == State.Cups || state == State.Daily) state=State.Menu;
-                else if (state == State.Drill) { gym.Finish(); state = State.Career; }
                 else if (state == State.Fight && fp.Engine.Phase != Phase.Over) { fp.Paused = !fp.Paused; quitConfirm = false; }
-                else if (state == State.Settings) { Broadcast.Stop(); SavePrefs(); state = State.Menu; }
-                else if (state == State.Career && pending != null) pending = null;
-                else if (state == State.Exhibition || state == State.Create || state == State.Career) state = State.Menu;
+                else Back();
             }
         }
     }

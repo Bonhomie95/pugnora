@@ -41,7 +41,7 @@ namespace Pugnora.Game
             if (exFoe == exMe) exFoe = (exMe + 1) % list.Count;
             var me = list[exMe]; var foe = list[exFoe];
 
-            if (Ui.Button(new Rect(16, 14, 120, 48), "BACK")) { SavePrefs(); state = State.Menu; }
+            BackArrow();
             using (InterfaceMotion.Reveal(0,0,-16))
                 Ui.Text(new Rect(W / 2 - 220, 10, 440, 54), "SELECT FIGHTERS", 32, Ui.Gold, bold: true);
             int g = Ui.Choice(new Rect(W - 276, 14, 260, 48), exGender, "MEN", "WOMEN");
@@ -107,6 +107,11 @@ namespace Pugnora.Game
             Ui.Text(new Rect(ix, r.y + 134, 92, 62), Mathf.RoundToInt(s.Overall * InterfaceMotion.Ease(age,.52f)).ToString(), 56, Ui.Gold, at, true);
             var tape = look.Body;   // the tale of the tape, for a boxer whose frame is known
             if (!tape.Known) Ui.Text(new Rect(ix + 90, r.y + 146, iw - 90, 40), "OVERALL\nRATING", 13, Ui.Dim, at, true);
+            else if (iw < 185)   // a squarer screen: too narrow for the tape on one line beside the number (about 90 wide), so it stacks
+            {
+                Ui.Text(new Rect(ix + 78, r.y + 134, iw - 78, 16), "OVERALL", 11, Ui.Dim, at, true);
+                Ui.Text(new Rect(ix + 78, r.y + 149, iw - 78, 48), tape.HeightCm + " cm\n" + tape.WeightKg.ToString("0.0") + " kg\nREACH " + tape.ReachCm, 11, Color.white, at, true);
+            }
             else
             {
                 Ui.Text(new Rect(ix + 90, r.y + 138, iw - 90, 20), "OVERALL RATING", 12, Ui.Dim, at, true);
