@@ -384,11 +384,16 @@ namespace Pugnora.Game
                 using (InterfaceMotion.Reveal(.31f + j*.08f,0,12)) Ui.Text(new Rect(0, 410 + j * 28, W, 28), "Judge " + (j + 1) + "     " + r.Cards[j][0] + " - " + r.Cards[j][1], 18, Ui.Dim);
             // thumbs are still on the controls when a fight ends, and two at once read as one tap in the middle
             DrawCaption(W, 688);
+            MissionNews(W);
             if (earned > 0)
             {
                 string score = match == EventMode.Versus && room.Series ? "    /    SERIES  "+room.Wins+" – "+room.Losses : "";
                 Ui.Text(new Rect(0,499,W,34),(champion ? "CUP CHAMPION    /    " : "")+"+"+earned+" COINS"+score,20,Ui.Gold,bold:true);
             }
+            // an advert the player asks for doubles what the fight itself paid; never offered unless one is loaded
+            if (earned > 0 && !doubled && ads.IsReady && club.Rewards.CanDouble && Time.unscaledTime - resultAt > 1f
+                && Ui.Button(new Rect(W / 2 + 300, 496, 214, 40), "DOUBLE IT   •   WATCH AD", 13))
+                ads.Show("double", ok => { if (!ok || doubled) return; doubled = true; int more = ClubRecord.Base(r); club.Coins += more; earned += more; Prizes.Doubled(); SaveClub(); });
             if (Time.unscaledTime - resultAt < 1f || EventResult(W,r)) return;
             if (bout != null)
             {

@@ -8,7 +8,7 @@ namespace Pugnora.Game
     /// Menu, settings and screen flow. Fight screen in FightHud.cs, fighter select in SelectScreen.cs, career in CareerScreens.cs.
     public sealed partial class Hud : MonoBehaviour
     {
-        enum State { Menu, Settings, Exhibition, Fight, Result, Create, Career, Drill, Club, Room, Cups, Daily, Welcome }
+        enum State { Menu, Settings, Exhibition, Fight, Result, Create, Career, Drill, Club, Room, Cups, Daily, Welcome, Rewards, Album }
         bool mixing;
         State state = State.Menu; FightPresenter fp; int rounds = 3; bool confirmDelete, arcade;
         static readonly string[] MethodNames = { "", "KNOCKOUT", "TECHNICAL KNOCKOUT", "UNANIMOUS DECISION", "SPLIT DECISION", "MAJORITY DECISION", "DRAW" };
@@ -69,6 +69,8 @@ namespace Pugnora.Game
                 case State.Daily: DrawDaily(W); break;
                 case State.Menu: DrawMenu(W); break;
                 case State.Welcome: DrawWelcome(W); break;
+                case State.Rewards: DrawRewards(W); break;
+                case State.Album: DrawAlbum(W); break;
                 case State.Settings: DrawSettings(W); break;
                 case State.Exhibition: DrawExhibition(W); break;
                 case State.Create: DrawCreate(W); break;
@@ -165,6 +167,7 @@ namespace Pugnora.Game
             if (Tile(2,1,"DAILY CHALLENGE")) state=State.Daily;
             if (Tile(3,0,"CLUB UPGRADES")) state=State.Club;
             if (Tile(3,1,"SETTINGS")) { mixing=confirmDelete=false; state=State.Settings; }
+            RewardsChip(W);
             using var stats = InterfaceMotion.Reveal(.36f);
             Ui.Text(new Rect(0, 603, W, 35),club.Coins+" COINS     /     "+club.Wins+" W   "+club.Losses+" L   "+club.Draws+" D     /     "+club.Cups+(club.Cups==1 ? " CUP" : " CUPS"),18,Ui.Gold,bold:true,shadow:true);
             if (game != null) Ui.Text(new Rect(0,644,W,30),game.P.Name+"    /    CAREER    /    "+(game.P.Amateur ? "AMATEUR" : "RANK #"+game.Rank),16,Color.white,shadow:true);

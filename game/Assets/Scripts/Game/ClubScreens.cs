@@ -12,16 +12,18 @@ namespace Pugnora.Game
         ClubRecord club;
         ClubLink room;
         string ip = "", code = "", localIP, roomNotice = "";
-        bool joining, series, secondLeg, champion;
+        bool joining, series, secondLeg, champion, doubled;
         int earned, dayOfFight, finalist = -1, cupSeed;
         const string ClubKey = "club.v1";
-        static int Today => (int)(DateTime.UtcNow - new DateTime(2026, 1, 1)).TotalDays;
+        int Today => Prizes.Day;   // the Daily Challenge turns over with the rewards day, at four in the morning
 
         void LoadClub()
         {
             try { club = JsonUtility.FromJson<ClubRecord>(PlayerPrefs.GetString(ClubKey, "")); }
             catch (ArgumentException) { club = null; }
             if (club == null || club.Levels == null || club.Levels.Length != 7) club = new ClubRecord();
+            if (club.Rewards == null) club.Rewards = new Rewards();
+            club.Rewards.Mend();
         }
 
         void SaveClub()
@@ -38,8 +40,7 @@ namespace Pugnora.Game
             {
                 Ui.Card(new Rect(x,94,308,510));
                 Ui.Text(new Rect(x,112,308,37),club.Coins + "  COINS",27,Ui.Gold,bold:true);
-                var look = ClubLook(ClubName, club.Female);
-                DrawFace(new Rect(x+53,162,202,202),look,Ui.Blue);
+                DrawFace(new Rect(x+53,162,202,202),MyLook(),Ui.Blue);
                 Ui.Text(new Rect(x,376,308,32),ClubName,24,bold:true);
                 Ui.Text(new Rect(x,420,308,33),club.Wins+" W    "+club.Losses+" L    "+club.Draws+" D",20,Ui.Dim,bold:true);
                 Ui.Text(new Rect(x,455,308,30),club.Stoppages+(club.Stoppages==1 ? " stoppage" : " stoppages")+"    /    "+club.Cups+(club.Cups==1 ? " cup" : " cups"),16,Ui.Gold);
@@ -86,7 +87,8 @@ namespace Pugnora.Game
                 Mine = new Fighter { Name = blue, Stats = mine }, Foe = new Fighter { Name = red, Stats = theirs },
                 Config = new FightConfig { Seed = seed, Rounds = count, RoundSeconds = duration }
             };
-            var left = ClubLook(blue,female); var right = ClubLook(red,female,true);
+            var left = mode == EventMode.Versus ? ClubLook(blue,female) : MyLook(); var right = ClubLook(red,female,true);
+            if (right.Trunks == left.Trunks) right.Trunks = 1;   // the player took the red trunks from the album: the other corner goes blue
             BeginBout(card,left,right,mode == EventMode.Quick && aiLevel == 0);
         }
 
@@ -110,14 +112,14 @@ namespace Pugnora.Game
             float mid = w*.5f;
             using (InterfaceMotion.Reveal(.07f,0,20))
             {
-                DrawFace(new Rect(mid-380,142,272,272),ClubLook(ClubName,club.Female),Ui.Blue);
+                DrawFace(new Rect(mid-380,142,272,272),MyLook(),Ui.Blue);
                 DrawFace(new Rect(mid+108,142,272,272),ClubLook(Rival(rival),club.Female,true),Ui.Red);
                 Ui.Text(new Rect(mid-410,419,332,40),ClubName,23,bold:true);
                 Ui.Text(new Rect(mid+78,419,332,40),Rival(rival),23,bold:true);
                 Versus(w);
                 Ui.Text(new Rect(0,90,w,34),"ONE ROUND     /     60 SECONDS     /     FIXED RATINGS",19,Ui.Dim,bold:true);
                 Ui.Text(new Rect(0,475,w,38),club.LastDaily>=Today ? "BONUS CLAIMED    •    Play again for regular coins" : "+75 COINS FOR TODAY'S FIRST WIN",22,Ui.Gold,bold:true);
-                Ui.Text(new Rect(0,516,w,30),"A different opponent each day at midnight UTC",16,Ui.Dim);
+                Ui.Text(new Rect(0,516,w,30),"A new opponent every day",16,Ui.Dim);
                 if (Ui.Button(new Rect(mid-162,567,324,74),"FIGHT",27,true)) Solo(EventMode.Daily);
             }
             if (BackButton()) state = State.Menu;
@@ -262,6 +264,7 @@ namespace Pugnora.Game
                 }
             }
             earned=fp.Billing.Sparring ? 0 : club.Record(r,champion,match==EventMode.Daily ? dayOfFight : -1);
+            doubled=false; CountFight(r);
             SaveClub();
         }
 

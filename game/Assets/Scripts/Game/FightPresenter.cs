@@ -34,6 +34,7 @@ namespace Pugnora.Game
         static AdaptiveDifficulty Load() => new AdaptiveDifficulty { Rating = PlayerPrefs.GetFloat("skillRating", 0.25f), Fights = PlayerPrefs.GetInt("skillFights", 0) };
         public bool Scripted;   // a test drives the engine itself: no touches, no computer
         public bool UiBlocks, Paused; public static bool Haptics = true; float nextBuzz;
+        public int Bows;   // taunts the player got away with in this fight
         FighterView[] views; Referee referee; Corners corners; Spray spray; Look meLook, foeLook; Camera cam; RingsideLens lens; float shake, camBlend; float slowUntil, hitstopUntil;
         readonly List<FightEvent> ev = new List<FightEvent>();
         Vector3 camPos, camLook, camDir = Vector3.right, countDir; bool camInit, wasCounting;
@@ -43,7 +44,7 @@ namespace Pugnora.Game
         {
             Debug.Assert(me.Female == them.Female, "bouts are men against men and women against women");
             them.Female = me.Female;   // release builds drop the assert, and a mixed bout must never show
-            ClearTowel();
+            ClearTowel(); Bows = 0;
             if (Link != null) foe.Human = true;
             player.Human = true; cfg.StartDistance = 1.7f;   // start apart and walk in
             Engine = new FightEngine(player, foe, cfg);
@@ -287,7 +288,7 @@ namespace Pugnora.Game
                 case FightEventType.Taunt:
                     if (!e.Flag) { Sfx.Shout("ooh", 0.3f); break; }   // the hall sees what they are doing
                     Crowd.React(0.75f); Sfx.Shout("applause", 0.45f);   // and loves it when they get away with it
-                    if (mine) { Pop(views[0].HeadPoint + Vector3.up * 0.2f, "SHOWTIME", Ui.Gold, 28, true); Buzz(this, 0); }
+                    if (mine) { Bows++; Pop(views[0].HeadPoint + Vector3.up * 0.2f, "SHOWTIME", Ui.Gold, 28, true); Buzz(this, 0); }
                     break;
                 case FightEventType.ClinchBreak: SetBanner("BREAK!", 0.8f); Call("Break!"); break;
                 case FightEventType.RoundEnd:

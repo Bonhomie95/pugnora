@@ -23,10 +23,12 @@ namespace Pugnora.Game
         static string WeightName(WeightClass c) => System.Text.RegularExpressions.Regex.Replace(c.ToString(), "(?<=[a-z])(?=[A-Z])", " ");
         Look LookOf(Boxer b) { var l = Look.For(b.Name, exGender == 1); l.Body = Physique.For(b.Name, exClass, exGender == 1, b.Style); return l; }
         static string BeltOf(Division d, Boxer b) => d.Belts.FirstOrDefault(kv => kv.Value == b).Key;
+        /// The ranked boxers of a division, then the legends of that class and gender whose cards the player owns.
+        List<Boxer> ExList(Division d) { var list = d.Rankings.ToList(); list.AddRange(club.Rewards.Legends(exClass, exGender == 1)); return list; }
         static string RecordOf(Boxer b)
         {
             float rate = b.Style == Style.Puncher ? 0.7f : b.Style == Style.Swarmer ? 0.48f : 0.34f;
-            return b.Wins + " W  " + b.Losses + " L  •  " + Mathf.RoundToInt(b.Wins * rate) + " KO";
+            return (Rewards.IsLegend(b) ? "LEGEND  •  " : "") + b.Wins + " W  " + b.Losses + " L  •  " + Mathf.RoundToInt(b.Wins * rate) + " KO";
         }
 
         void DrawExhibition(float W)
@@ -34,7 +36,7 @@ namespace Pugnora.Game
             if (exWorld == null) exWorld = new World(2026);   // one fixed cast so exhibition names are familiar
             Ui.Backdrop(Ui.Back);
             InterfaceMotion.Lights(W,false);
-            var div = exWorld.Get((Gender)exGender, (WeightClass)exClass); var list = div.Rankings.ToList();
+            var div = exWorld.Get((Gender)exGender, (WeightClass)exClass); var list = ExList(div);
             exMe = Mathf.Clamp(exMe, 0, list.Count - 1); exFoe = Mathf.Clamp(exFoe, 0, list.Count - 1);
             if (exFoe == exMe) exFoe = (exMe + 1) % list.Count;
             var me = list[exMe]; var foe = list[exFoe];
@@ -164,7 +166,8 @@ namespace Pugnora.Game
                 var face = new Rect(card.x + 4, card.y + 4, card.width - 8, card.width - 8);
                 var tex = Portraits.Get(LookOf(b));
                 if (tex != null) GUI.DrawTextureWithTexCoords(face, tex, new Rect(0, 1f - 240f / 280f, 1, 240f / 280f));
-                Ui.Text(new Rect(card.x, face.yMax - 2, card.width, 22), "#" + (i + 1) + "   " + Mathf.RoundToInt(b.Rating), 14, i == exMe || i == exFoe ? Ui.Gold : Color.white, bold: true);
+                bool legend = i >= div.Roster.Count;   // they stand after the rankings, outside them
+                Ui.Text(new Rect(card.x, face.yMax - 2, card.width, 22), (legend ? "LEGEND  " : "#" + (i + 1) + "   ") + Mathf.RoundToInt(b.Rating), legend ? 12 : 14, legend || i == exMe || i == exFoe ? Ui.Gold : Color.white, bold: true);
                 if (div.Belts.ContainsValue(b)) { Ui.Disc(new Vector2(card.xMax - 14, card.y + 14), 10, Ui.Gold); Ui.Text(new Rect(card.xMax - 24, card.y + 4, 20, 20), "C", 13, Ui.Ink, bold: true); }
             }
             GUI.EndGroup();
@@ -181,7 +184,7 @@ namespace Pugnora.Game
         {
             FightPresenter.AutoLevel = aiLevel == 0;
             SavePrefs();
-            var d = exWorld.Get((Gender)exGender, (WeightClass)exClass); var list = d.Rankings.ToList(); var me = list[exMe]; var foe = list[exFoe];
+            var d = exWorld.Get((Gender)exGender, (WeightClass)exClass); var list = ExList(d); var me = list[exMe]; var foe = list[exFoe];
             exBout = new Bout
             {
                 Mine = new Fighter { Name = me.Name.ToUpper(), Stats = FighterStats.Styled(me.Rating, me.Style) },
