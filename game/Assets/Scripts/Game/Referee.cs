@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Pugnora.Game
 {
     /// The third man. He keeps out of the way and out of the picture, counts over a fallen boxer, parts clinches,
-    /// calls box and waves it off. View only: he reads the fight every frame and never touches it.
+    /// calls box and waves it off, and holds up the winner's arm. View only: he reads the fight every frame and never touches it.
     public sealed class Referee
     {
         const float Edge = 3.1f, Watch = 1.75f, Speed = 2.7f;   // how near the ropes; metres from the boxers' midpoint; top speed
@@ -14,7 +14,7 @@ namespace Pugnora.Game
         readonly Transform hips, spine, head;
         public Vector3 HeadPoint => head.position;
         Vector3 away = Vector3.back, offset, lastPos, velocity;
-        float reach, boxT, waveT, bend; bool placed; Phase was;
+        float reach, boxT, waveT, bend, lift; bool placed; Phase was;
 
         public Referee()
         {
@@ -25,7 +25,7 @@ namespace Pugnora.Game
 
         public void Dispose() => rig.Dispose();
         /// A new bout or round: he starts where he belongs.
-        public void Snap() { placed = false; boxT = waveT = reach = 0; away = Vector3.back; }   // nor does he remember last bout's side
+        public void Snap() { placed = false; boxT = waveT = reach = lift = 0; away = Vector3.back; }   // nor does he remember last bout's side
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0, v.z);
         static Vector3 Inside(Vector3 p) => new Vector3(Mathf.Clamp(p.x, -Edge, Edge), 0, Mathf.Clamp(p.z, -Edge, Edge));
@@ -39,13 +39,21 @@ namespace Pugnora.Game
             return Cost(dir) <= Cost(-dir) ? dir : -dir;
         }
 
+        /// How far a spot is from a boxer, standing or stretched out between their feet and their head.
+        static float Off(Vector3 p, FighterView v)
+        {
+            var feet = Flat(v.Root.position); var body = Flat(v.HeadPoint) - feet; p = Flat(p) - feet;
+            return (p - body * (body.sqrMagnitude > 1e-4f ? Mathf.Clamp01(Vector3.Dot(p, body) / body.sqrMagnitude) : 0f)).magnitude;
+        }
+
         Vector3 KeepClear(Vector3 p, Vector3 boxer, float room)
         {
             var d = Flat(p - boxer);
             return d.magnitude >= room ? p : Flat(boxer) + (d.sqrMagnitude > 1e-4f ? d.normalized : away) * room;
         }
 
-        public void Tick(FightEngine e, FighterView a, FighterView b, Vector3 lens, float dt)
+        /// podium: once the result page is up, the way the winner is being looked at from; zero until then.
+        public void Tick(FightEngine e, FighterView a, FighterView b, Vector3 lens, float dt, Vector3 podium = default)
         {
             var pa = a.Root.position; var pb = b.Root.position; var mid = Flat(pa + pb) * 0.5f;
             var line = Flat(pb - pa); line = line.sqrMagnitude > 1e-4f ? line.normalized : Vector3.right;
@@ -53,17 +61,28 @@ namespace Pugnora.Game
 
             bool stopped = e.Phase == Phase.Over && e.Result != null && (e.Result.Method == Method.KO || e.Result.Method == Method.TKO);
             int down = e.F[0].Down ? 0 : e.F[1].Down ? 1 : -1;
-            var fallen = down < 0 || !(e.Phase == Phase.Counting || stopped) ? null : down == 0 ? a : b;
+            int won = podium.sqrMagnitude > 0.5f && e.Result != null ? e.Result.Winner : -1;   // the cards are up: his place is at the winner's shoulder
+            var star = won < 0 ? null : won == 0 ? a : b; var beaten = won == 0 ? b : a;
+            var fallen = star != null || down < 0 || !(e.Phase == Phase.Counting || stopped) ? null : down == 0 ? a : b;
             float clinch = e.Phase == Phase.Fighting ? e.F[0].ClinchUntil - e.Time : 0f;
             if ((was == Phase.Counting && e.Phase == Phase.Fighting) || (clinch <= 0 && reach > 0.5f && e.Phase == Phase.Fighting)) boxT = 0.9f;
             if (stopped && was != Phase.Over) waveT = 2.8f;
             was = e.Phase;
-            boxT = Mathf.Max(0, boxT - dt); waveT = Mathf.Max(0, waveT - dt);
+            boxT = Mathf.Max(0, boxT - dt); waveT = star != null ? 0 : Mathf.Max(0, waveT - dt);
             reach = Mathf.MoveTowards(reach, clinch > 0 && clinch < 1.1f ? 1f : 0f, dt * 4f);
 
             // where to be
             Vector3 focus = mid, look = mid, want; bool close;
-            if (fallen != null)
+            if (star != null)
+            {   // beside the winner and a touch behind, facing the lens: on the right of the picture where there is most room, unless the ropes or the loser have that spot
+                focus = Flat(star.Root.position); close = true;
+                var open = Vector3.Cross(Vector3.up, -podium); var here = Flat(Root.position - focus).normalized;
+                Vector3 Spot(Vector3 d) => focus + d * 0.72f - podium * 0.12f;
+                float Cost(Vector3 d) => Outside(Spot(d)) * 4f + Mathf.Max(0, 0.8f - Off(Spot(d), beaten)) * 3f - 0.4f * Vector3.Dot(d, open) - (placed ? 0.5f * Vector3.Dot(d, here) : 0f);
+                want = Spot(Cost(open) <= Cost(-open) ? open : -open);
+                look = (Inside(want) - Flat(Root.position)).magnitude > 0.35f && placed ? want : focus + podium * 4f;   // he looks where he is going, then at the cameras
+            }
+            else if (fallen != null)
             {   // beside the fallen boxer's chest, looking them in the eye
                 focus = Flat(fallen.ChestPoint); look = Flat(fallen.HeadPoint); close = true;
                 var aside = Vector3.Dot(fallen.Root.right, Flat(lens - focus)) > 0 ? -fallen.Root.right : fallen.Root.right;   // off the sightline
@@ -85,6 +104,18 @@ namespace Pugnora.Game
             // walk there, round the boxers and never through them
             float room = close ? 0.45f : 0.95f;
             if (!placed) Root.position = goal;
+            else if (star != null)
+            {   // over to the winner at a walk and in a straight line, stepping round whoever lies or stands in the way: circling as he does in a fight would pin him against them
+                var body = Flat(beaten.Root.position + beaten.HeadPoint) * 0.5f; var at = Flat(Root.position); var path = goal - at; float left = path.magnitude; var aim = goal;
+                float girth = Mathf.Min(Flat(beaten.HeadPoint - beaten.Root.position).magnitude * 0.5f + 0.45f, (goal - body).magnitude - 0.05f);   // never so wide that his own place is inside it
+                if (left > 1e-3f && girth > 0.1f)
+                {
+                    path /= left; float along = Vector3.Dot(body - at, path); var gap = body - at - path * along;
+                    var round = (gap.sqrMagnitude > 1e-6f ? gap.normalized : Vector3.Cross(Vector3.up, path)) * (girth * 1.1f);
+                    if (along > 0 && along < left && gap.magnitude < girth) aim = Outside(body - round) > 0 ? body + round : body - round;   // round the side his path already favours, unless the ropes are there
+                }
+                Root.position = KeepClear(Vector3.MoveTowards(at, Inside(aim), 1.6f * dt), focus, 0.5f);
+            }
             else
             {
                 var now = Flat(Root.position - focus); var to = Flat(goal - focus);
@@ -119,7 +150,7 @@ namespace Pugnora.Game
             float beat = fallen == null ? 0 : fallen.Down ? e.F[down].DownCount % 1f : 0;
             float call = fallen != null && e.F[down].DownCount >= 1 ? Mathf.Exp(-beat * 5f) : Mathf.Clamp01(boxT * 1.4f);
             rig.Turn("Head", nod + call * 4f, 0, 0);
-            rig.Express(dt, .06f + .82f * call, bend * .35f, 0, 0, fallen?.HeadPoint ?? (a.HeadPoint + b.HeadPoint) / 2);
+            rig.Express(dt, .06f + .82f * call, bend * .35f, 0, 0, star != null ? lens : fallen?.HeadPoint ?? (a.HeadPoint + b.HeadPoint) / 2);
             for (int s = 0; s < 2; s++)
             {
                 float side = s == 0 ? -1f : 1f;
@@ -132,6 +163,8 @@ namespace Pugnora.Game
             var fwd = Root.forward; var right = Root.right; var up = Vector3.up;
             var chest = Root.position + up * (rig.HipHeight + 0.32f - bend * 0.2f);
             var leftOne = Vector3.Dot(pa - pb, right) < 0 ? a : b;
+            lift = Mathf.MoveTowards(lift, star != null && Flat(goal - Root.position).magnitude < 0.2f ? 1f : 0f, dt * 2.2f);
+            int holding = lift <= 0 ? -1 : Vector3.Dot(focus - Root.position, right) > 0 ? 1 : 0;   // the hand on the winner's side
             for (int s = 0; s < 2; s++)
             {
                 float side = s == 0 ? -1f : 1f;
@@ -159,6 +192,12 @@ namespace Pugnora.Game
                     float w = Mathf.Clamp01(Mathf.Min(boxT, 0.9f - boxT) * 6f);
                     hand = Vector3.Lerp(hand, chest + fwd * 0.34f - up * 0.08f + right * side * Mathf.Lerp(0.04f, 0.4f, boxT / 0.9f), w);
                 }
+                if (s == holding)
+                {   // the winner's arm, held up by the wrist for the hall to see
+                    var glove = star.Fist(Vector3.Dot(star.Fist(0) - star.Fist(1), Root.position - focus) > 0 ? 0 : 1);
+                    var wrist = glove + (star.ChestPoint + up * 0.15f - glove).normalized * 0.13f; float w = Mathf.SmoothStep(0, 1, lift);
+                    hand = Vector3.Lerp(hand, wrist - (wrist - chest).normalized * 0.07f, w); pole = Vector3.Lerp(pole, new Vector3(side * 0.5f, -1f, 0.25f), w);
+                }
                 if (waveT > 0)
                 {   // waved off: arms crossing overhead
                     float w = Mathf.Clamp01(waveT * 4f);
@@ -173,7 +212,7 @@ namespace Pugnora.Game
                     pole = new Vector3(-.6f,-1,0);
                 }
                 rig.Arm(s, hand, pole);
-                rig.Fingers(s, counting ? Mathf.Clamp(count - (s == 1 ? 0 : 5), 0, 5) : 5, 1f);
+                rig.Fingers(s, counting ? Mathf.Clamp(count - (s == 1 ? 0 : 5), 0, 5) : s == holding && lift > 0.6f ? 0 : 5, 1f);
                 if (counting)
                 {
                     var wrist = rig.Joint(s == 0 ? "GloveL" : "GloveR");

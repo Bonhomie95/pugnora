@@ -79,4 +79,4 @@ Lace up.
 ## Pictures
 - Icon: `store/icon_512.png` (Play). The App Store takes its icon from the build.
 - Play feature graphic: `store/feature_1024x500.png`.
-- Screenshots: `store/screens/` (App Store 6.9 inch, 2868 x 1320; the same pictures cut to 2640 x 1320 for Play, which wants the long side no more than twice the short one). No blood in any of them.
+- Screenshots: `store/screens/appstore/` (6.9 inch, 2868 x 1320) and `store/screens/play/` (1920 x 1080: Play wants the long side no more than twice the short one), each a capture from the game under a headline. Made by `python3 tools/release/shots.py <folder of raw captures>`. No blood in any of them.

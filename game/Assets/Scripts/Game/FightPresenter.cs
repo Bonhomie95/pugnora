@@ -40,6 +40,8 @@ namespace Pugnora.Game
         /// The result page is up: the lens leaves the fight for whoever won, kept left of centre by PodiumShift of the half-width.
         public bool Podium; public float PodiumShift = 0.42f;
         bool finishSeen, reeling; float podiumAt; Vector3 podiumFrom;
+        /// Which way the winner is being looked at from, once the result page is up; zero before that. The drift swings 22 degrees either side of it.
+        public Vector3 PodiumFrom => Podium && podiumAt > 0 ? podiumFrom : default;
         public bool Replaying => Reel != null && Reel.Playing;
         /// A stoppage is still falling to the canvas: the cards wait until the camera has all of it.
         public bool Filming => !Application.isBatchMode && !Scripted && Reel != null && Reel.Crowned && Reel.Owed > 0f;
@@ -201,7 +203,11 @@ namespace Pugnora.Game
                 reeling = true; views[0].SetFirstPerson(false); Popups.Clear();
                 if (Reel.Step(Time.unscaledDeltaTime, cam, spray)) { Time.timeScale = Reel.Speed; if (lens != null) lens.Focus = Reel.Focus; return; }
             }
-            if (reeling) { reeling = false; camInit = false; spray.Clear(); }
+            if (reeling)
+            {   // the finish has been shown, or a reel asked for from the result page: cut straight to the winner, the referee already at their side
+                reeling = false; camInit = false; spray.Clear();
+                if (Engine.Phase == Phase.Over) { Podium = true; referee.Snap(); }
+            }
             Time.timeScale = Link != null ? 1f : Time.unscaledTime < hitstopUntil ? 0.05f : Time.unscaledTime < slowUntil ? 0.35f : 1f;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             Narrate();
@@ -469,7 +475,7 @@ namespace Pugnora.Game
             camLook = floored ? camPos + Vector3.Slerp(gaze, look - camPos, Time.unscaledDeltaTime * 10f)   // the gaze rides with your head, or it lags behind and loses him
                 : Vector3.Lerp(camLook, look, Time.unscaledDeltaTime * (Engine.F[0].Down ? Mathf.Min(k, 6f) : k));
             cam.transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(camLook - camPos, Vector3.up));   // aimed from where the lens is, so a swing keeps its subject
-            referee.Tick(Engine, views[0], views[1], camPos, Time.deltaTime);   // after the lens has moved: he must know which side not to stand on
+            referee.Tick(Engine, views[0], views[1], camPos, Time.deltaTime, PodiumFrom);   // after the lens has moved: he must know which side not to stand on
             corners.Tick(Engine, views, camPos, Time.deltaTime);
             if (lens != null) lens.Focus = camBlend > .85f ? 1f : Vector3.Distance(camPos, camLook) + (intro && named < 0 ? 1 : .48f);
             cam.nearClipPlane = 0.05f; float field = Podium ? 33f : cornerShot ? Mathf.Lerp(48f, 32f, close) : counting ? 42f : intro ? named >= 0 ? 34f : 47f : 41f;
