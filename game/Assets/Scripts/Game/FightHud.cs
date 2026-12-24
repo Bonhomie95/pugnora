@@ -109,7 +109,7 @@ namespace Pugnora.Game
                 line = e.F[named].Name.ToUpperInvariant();
                 stripe = named == 0 ? Ui.Blue : Ui.Red;
             }
-            else if (banner) line = fp.Banner;
+            else if (banner && e.Phase != Phase.Break) line = fp.Banner;   // at the bell the corner's own title is already on this spot
             else if (fp.Popups.Count > 0 && e.Phase == Phase.Fighting)
             {
                 var last = fp.Popups[fp.Popups.Count - 1];

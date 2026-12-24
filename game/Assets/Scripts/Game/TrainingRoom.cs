@@ -158,7 +158,7 @@ namespace Pugnora.Game
             f.Stamina = Mathf.Clamp(100 - fatigue * .5f - Done * 4, 22, 100);
             if (impact > 0) boxer.AimAtBag(Target(sets[Set][Done-1].Body));
             float step = Mathf.Clamp(swing * .83f, -.055f, .16f);
-            boxer.Tick(clock, 0, null, new Vector3(-.50f + step,0,.03f * Mathf.Sin(elapsed*1.6f)),Vector3.right,dt);
+            boxer.Tick(clock, 0, null, new Vector3(-.50f + step,0,.03f * Mathf.Sin(elapsed*1.6f)),Active ? Vector3.right : new Vector3(.8f,0,-.6f),dt);   // between drills they turn from the bag to whoever is watching
             if (impact > 0 && (impact -= dt) <= 0)
             {
                 var rep = sets[Set][Done-1];
@@ -173,8 +173,9 @@ namespace Pugnora.Game
             }
             // The quiet hub keeps the athlete and bag in the clear centre strip.
             float move = InterfaceMotion.Reduced ? 0 : .075f * Mathf.Sin(elapsed * .53f);
-            var at = new Vector3(-.065f, Active ? 1.21f : 1.05f, 0);
-            var from = Active ? new Vector3(.94f+move,1.56f,-2.01f) : new Vector3(.54f+move,1.4f,-2.88f);
+            // Seen from the front quarter, and the boxer turned to meet it: side on, the glove by the cheek hides the face the player has just chosen.
+            var at = new Vector3(Active ? -.065f : -.18f, Active ? 1.21f : 1.05f, 0);
+            var from = Active ? new Vector3(.94f+move,1.56f,-2.01f) : new Vector3(1.7f+move,1.4f,-2.2f);
             cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at-from));
             cam.fieldOfView = Active ? 38 : 46; cam.nearClipPlane = .05f;
             if (lens != null) lens.Focus = Vector3.Distance(from,at) + .28f;

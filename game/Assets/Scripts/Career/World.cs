@@ -39,10 +39,14 @@ namespace Pugnora.Career
                     for (int i = 0; i < perDivision; i++)
                     {   // standing follows ability, so the bottom of the table is where newcomers belong
                         float rating = 40f + 42f * i / (perDivision - 1f) + (float)Rng.NextDouble() * 4f - 2f;
-                        var boxer = new Boxer { Name = Name(g), Rating = rating, Points = 10 + (int)((rating - 38f) * 6f) + Rng.Next(20), Style = (Style)Rng.Next(4) };
+                        d.Roster.Add(new Boxer { Name = Name(g), Rating = rating, Points = 10 + (int)((rating - 38f) * 6f) + Rng.Next(20), Style = (Style)Rng.Next(4) });
+                    }
+                    var settled = new List<Boxer>();   // the best keep the names they drew; those below make room
+                    foreach (var boxer in d.Roster.OrderByDescending(b => b.Rating).ToList()) { boxer.Name = Spread(boxer.Name, settled); settled.Add(boxer); }
+                    foreach (var boxer in d.Roster)
+                    {
                         int h = 0; foreach (var ch in boxer.Name) h = (h * 31 + ch) & 0x7fffffff;   // a career so far, without disturbing the random sequence
-                        boxer.Wins = Math.Max(1, (int)((rating - 36f) * 0.55f) + h % 5); boxer.Losses = Math.Max(0, (int)((84f - rating) * 0.16f) + h / 7 % 3);
-                        d.Roster.Add(boxer);
+                        boxer.Wins = Math.Max(1, (int)((boxer.Rating - 36f) * 0.55f) + h % 5); boxer.Losses = Math.Max(0, (int)((84f - boxer.Rating) * 0.16f) + h / 7 % 3);
                     }
                     var top = d.Rankings.ToList();
                     for (int i = 0; i < Bodies.Length; i++) d.Belts[Bodies[i]] = top[i];
@@ -66,6 +70,14 @@ namespace Pugnora.Career
         public List<DivisionData> Export() => Divisions.Select(d => new DivisionData { roster = d.Roster, belts = Bodies.Select(b => d.Roster.IndexOf(d.Belts[b])).ToArray() }).ToList();
 
         public string Name(Gender g) => NameFor(Rng, g);
+        /// Fourteen families among two dozen boxers bunch up: no more than two of a family in a division, and no two boxers with one name.
+        static string Spread(string name, List<Boxer> roster)
+        {
+            int cut = name.IndexOf(' '); string first = name.Substring(0, cut);
+            int Kin(string family) => roster.Count(b => b.Name.EndsWith(" " + family));
+            if (Kin(name.Substring(cut + 1)) < 2 && roster.All(b => b.Name != name)) return name;
+            return first + " " + C.OrderBy(Kin).First(f => roster.All(b => b.Name != first + " " + f));
+        }
         public static string NameFor(Random r, Gender g) => A[r.Next(A.Length)] + (g == Gender.Female ? F[r.Next(F.Length)] : B[r.Next(B.Length)]) + " " + C[r.Next(C.Length)];
         public Division Get(Gender g, WeightClass c) => Divisions.First(d => d.Gender == g && d.Class == c);
 

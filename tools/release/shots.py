@@ -3,7 +3,8 @@ Usage: python3 tools/release/shots.py <folder of raw captures>   (needs Pillow)
 
 A raw capture is a full-screen picture from the iPhone 17 Pro Max simulator, named as in SHOTS below:
     xcrun simctl io <udid> screenshot <folder>/fight.png
-Writes store/screens/appstore/NN-name.jpg (2868 x 1320, the 6.9 inch size) and store/screens/play/NN-name.jpg (1920 x 1080).
+Writes store/screens/appstore/NN-name.jpg (2622 x 1206: the medium iPhone size is the one App Store Connect requires, and it scales
+them for the others) and store/screens/play/NN-name.jpg (1920 x 1080).
 No blood in any of them: pick frames without cuts.
 """
 import sys
@@ -14,17 +15,17 @@ root = Path(__file__).resolve().parents[2]
 HEAD = str(root / "game/Assets/Resources/Fonts/Head.ttf")
 GOLD, WHITE = (255, 196, 64), (255, 255, 255)
 
-# file name, the headline's white words, its gold words; in the order the stores show them
+# file name, the headline's white words, its gold words; in the order the stores show them. Play takes eight: the first eight.
 SHOTS = [
     ("fight", "READ THE PUNCH.", "LAND YOURS."),
+    ("eyes", "OR FIGHT IT", "THROUGH YOUR OWN EYES"),
+    ("down", "PUT THEM", "ON THE CANVAS"),
     ("victory", "WIN IT.", "SEE HOW YOU WON."),
     ("replay", "YOUR BEST PUNCHES", "IN SLOW MOTION"),
-    ("down", "PUT THEM", "ON THE CANVAS"),
     ("select", "EVERY BOXER", "BUILT DIFFERENTLY"),
     ("career", "FROM THE AMATEURS", "TO A WORLD TITLE"),
     ("corner", "A CORNER", "THAT TALKS YOU THROUGH IT"),
     ("rewards", "SOMETHING NEW", "EVERY DAY"),
-    ("eyes", "OR FIGHT IT", "THROUGH YOUR OWN EYES"),
 ]
 
 
@@ -62,7 +63,7 @@ def compose(raw, white, gold, W, H):
 
 if __name__ == "__main__":
     src = Path(sys.argv[1]); n = 0
-    for store, size in (("appstore", (2868, 1320)), ("play", (1920, 1080))):
+    for store, size in (("appstore", (2622, 1206)), ("play", (1920, 1080))):
         out = root / "store/screens" / store; out.mkdir(parents=True, exist_ok=True)
         for old in out.glob("*.jpg"): old.unlink()
     for name, white, gold in SHOTS:
@@ -70,6 +71,6 @@ if __name__ == "__main__":
         if not f.exists(): print("missing", f.name); continue
         raw = Image.open(f); n += 1
         assert raw.width > raw.height * 2, f"{f.name}: expected a landscape phone capture, got {raw.size}"
-        for store, size in (("appstore", (2868, 1320)), ("play", (1920, 1080))):
+        for store, size in (("appstore", (2622, 1206)), ("play", (1920, 1080))):
             compose(raw, white, gold, *size).save(root / "store/screens" / store / f"{n:02d}-{name}.jpg", quality=90, optimize=True)
     print(n, "pictures for each store")

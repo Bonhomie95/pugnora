@@ -23,6 +23,9 @@
   - *Packs:* one free a day and up to three a day for 300 coins. A pack for watching an advert, every four hours, appears once adverts are in the build. **Odds** shows the chances. **Album** shows what you have of the 24 kit pieces and legends. Legends you own appear in the Exhibition roster.
   - Packs cannot be bought with money, and the coins that buy them cannot be bought either.
 - **First fights.** With the level on Adaptive, a new player's first two opponents are slower and hit less hard.
+- **Career gym.** Between drills your boxer turns from the bag to face you, so the face you chose is in view; press TRAIN and they square up to the bag again.
+- **Names.** A division no longer fills up with one family: no surname appears more than twice among its boxers, and the best keep the names they had. This applies to a new career; one already saved keeps its old table.
+- **The bell.** At the end of a round only the corner's title shows; END OF ROUND no longer sits under it.
 
 ## Club build
 

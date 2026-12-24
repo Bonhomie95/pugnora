@@ -42,6 +42,16 @@ public class CareerRuleTests
             StringAssert.IsMatch("(na|ya|ra|lia|ri|sha|mi|la|nka|elle|ssa|di|via|ne|ta) ", b.Name);
     }
 
+    [Test] public void NoFamilyFillsADivision()
+    {
+        foreach (int seed in new[] { 2026, 1, 77, 4242 })   // the exhibition cast, and worlds a career might draw
+        foreach (var d in new World(seed).Divisions)
+        {
+            Assert.AreEqual(d.Roster.Count, d.Roster.Select(b => b.Name).Distinct().Count(), "two boxers share a name");
+            Assert.LessOrEqual(d.Roster.GroupBy(b => b.Name.Substring(b.Name.IndexOf(' ') + 1)).Max(f => f.Count()), 2, "a family fills the table");
+        }
+    }
+
     [Test] public void ShopIsGatedByLevelAndGearIsCapped()
     {
         var g = New(); g.P.Money = 100_000_000;
