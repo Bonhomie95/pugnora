@@ -216,7 +216,6 @@ namespace Pugnora.Game
 
         void Enter(int way)
         {
-            PlayerPrefs.SetInt("home", way);   // the table is found as it was left
             switch (way)
             {
                 case 0: state = game == null ? State.Create : State.Career; break;
@@ -261,7 +260,7 @@ namespace Pugnora.Game
             lastSpin = spin;
             // Under the hand the headline follows the table; let go, sent round by a tap or an arrow, it names where the table is going.
             int now = Turntable.Front(turning ? spin : spinRest, Places);
-            if (now != chosen) { chosen = now; chosenAt = Time.unscaledTime; }
+            if (now != chosen) { chosen = now; chosenAt = Time.unscaledTime; PlayerPrefs.SetInt("home", chosen); }   // the table is found as it was left
             now = Turntable.Front(spin, Places);
             if (now == passing) return;
             passing = now; Sfx.Play("tick", .3f, 1.3f); if (FightPresenter.Haptics) Haptic.Tap(0);   // a click as each place passes the front
