@@ -11,3 +11,4 @@ Builds/
 .utmp/
 *.blend1
 __pycache__/
+.claude/

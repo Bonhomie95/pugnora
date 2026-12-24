@@ -12,8 +12,8 @@ namespace Pugnora.Game
         bool quitConfirm, towelConfirm; Look hudMe, hudFoe;
         public static bool Warnings = true;
 
-        static readonly string[] PadNames = { "GUARD", "DODGE", "DODGE", "DUCK", "JAB", "CROSS", "L HOOK", "R HOOK", "UPPER", "CLINCH" };
-        static readonly Icon[] PadIcons = { Icon.Shield, Icon.Left, Icon.Right, Icon.Down, Icon.Glove, Icon.Glove, Icon.Glove, Icon.Glove, Icon.Glove, Icon.Clinch };
+        static readonly string[] PadNames = { "GUARD", "DODGE", "DODGE", "DUCK", "JAB", "CROSS", "L HOOK", "R HOOK", "UPPER", "CLINCH", "TAUNT" };
+        static readonly Icon[] PadIcons = { Icon.Shield, Icon.Left, Icon.Right, Icon.Down, Icon.Glove, Icon.Glove, Icon.Glove, Icon.Glove, Icon.Glove, Icon.Clinch, Icon.Burst };
 
         void TrackBars()
         {
@@ -279,10 +279,10 @@ namespace Pugnora.Game
             bool close = e.CanClinch(0);   // the clinch button only shows when it can be used
             for (int i = 0; i < pads.Length; i++)
             {
-                if (i >= n && !(i == 9 && close)) continue;
+                if (i >= n && !(i == 9 && close) && i != 10) continue;
                 var g = ToGui(pads[i]); var c = g.center; float r = g.width / 2;
                 bool held = i == 0 && input.GuardHeld, hot = Time.unscaledTime - input.PadHit[i] < 0.16f;
-                bool ready = i < 1 || i > 3 || e.CanDodge(0);
+                bool ready = i == 10 ? e.Time >= e.F[0].TauntReadyAt && e.CanAct(0) : i < 1 || i > 3 || e.CanDodge(0);
                 Ui.Disc(c, r, held ? new Color(0.18f, 0.52f, 1f, 0.65f) : hot ? new Color(1f, 0.74f, 0.22f, 0.65f) : new Color(0.05f, 0.07f, 0.15f, 0.55f));
                 Ui.Ring(c, r, held || hot ? 0.09f : 0.05f, held || hot ? Color.white : new Color(0.75f, 0.85f, 1f, ready ? 0.65f : 0.25f));
                 float s = r * 0.86f; var ink = new Color(1, 1, 1, ready ? 0.95f : 0.35f);

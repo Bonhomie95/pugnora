@@ -140,7 +140,7 @@ namespace Pugnora.Game
             float ahead = r.ReadSingle(), across = r.ReadSingle();
             bool guard = r.ReadBoolean(); var move = (Intent)r.ReadByte(); float power = r.ReadSingle();
             bool body = r.ReadBoolean(), mash = r.ReadBoolean(); int care = r.ReadSByte(); bool towel = r.ReadBoolean();
-            if (!(ahead * ahead + across * across <= 1.01f && power >= 0 && power <= 1) || (int)move > (int)Intent.Duck)
+            if (!(ahead * ahead + across * across <= 1.01f && power >= 0 && power <= 1) || (int)move > (int)Intent.StepRight)
                 throw new InvalidDataException();
             if (Bout == null || Bout.Phase == Phase.Over) return;
             if (towel) Bout.ThrowTowel(1);

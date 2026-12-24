@@ -23,7 +23,7 @@ namespace Pugnora.Game
         public bool GuardHeld;
         public Vector2 AimOffset;                               // -1..1 from the middle of the targeted zone
         public Vector2 TapAt; public float TapTime = -9f; public bool TapBody;
-        public readonly float[] PadHit = new float[10];         // last press time per pad, for the flash
+        public readonly float[] PadHit = new float[11];         // last press time per pad, for the flash
 
         enum Role { Stick, Guard, Pad, Strike }
         struct Track { public Role role; public Vector2 start; public float t0; public int pad; public bool fired; }
@@ -37,7 +37,7 @@ namespace Pugnora.Game
         public static float StickRadius => Screen.height * 0.13f;
         public static Vector2 StickHome { get { var a = Screen.safeArea; float h = Screen.height; return new Vector2(a.x + h * 0.22f, a.y + h * 0.23f); } }
 
-        /// 0 guard, 1 dodge left, 2 dodge right, 3 duck; then (Buttons scheme) 4 jab, 5 cross, 6 left hook, 7 right hook, 8 uppercut; 9 clinch, offered in close.
+        /// 0 guard, 1 dodge left, 2 dodge right, 3 duck; then (Buttons scheme) 4 jab, 5 cross, 6 left hook, 7 right hook, 8 uppercut; 9 clinch, offered in close; 10 taunt, up the left side.
         public static Rect[] Pads()
         {
             var a = Screen.safeArea; float h = Screen.height, m = h * 0.035f, R = h * 0.11f, r = h * 0.078f, p = h * 0.072f;
@@ -49,7 +49,7 @@ namespace Pugnora.Game
             return new[] { Circle(guard, R), Circle(slipL, r), Circle(slipR, r), Circle(duck, r),
                 Circle(new Vector2(colA, a.y + h * 0.30f), p), Circle(new Vector2(colA, a.y + h * 0.465f), p),
                 Circle(new Vector2(colB, a.y + h * 0.545f), p), Circle(new Vector2(colA, a.y + h * 0.63f), p), Circle(new Vector2(colB, a.y + h * 0.71f), p),
-                Circle(new Vector2(slipL.x, duck.y), r) };
+                Circle(new Vector2(slipL.x, duck.y), r), Circle(new Vector2(a.x + h * 0.115f, a.y + h * 0.6f), r * 0.82f) };
         }
         static bool Near(Rect pad, Vector2 pos) => (pos - pad.center).sqrMagnitude <= pad.width * pad.width * 0.3f;   // a slightly generous circle
         static Rect Circle(Vector2 c, float radius) => new Rect(c.x - radius, c.y - radius, radius * 2, radius * 2);
@@ -61,7 +61,8 @@ namespace Pugnora.Game
         {
             if (Remote == null) return e.Act(0, action, power, body);
             bool evade = action == Intent.Duck || action == Intent.SlipLeft || action == Intent.SlipRight;
-            if (evade ? !e.CanDodge(0) : !e.CanAct(0)) return false;
+            bool step = action == Intent.StepIn || action == Intent.StepOut || action == Intent.StepLeft || action == Intent.StepRight;   // the host decides whether the feet are free
+            if (step ? e.Phase != Phase.Fighting || e.Time < e.F[0].StepReadyAt : evade ? !e.CanDodge(0) : !e.CanAct(0)) return false;
             Remote.Control(action, power, body);
             return true;
         }
@@ -91,6 +92,8 @@ namespace Pugnora.Game
                 {
                     case Role.Stick:
                         stickOn = true; var v = (pos - tr.start) / StickRadius; stick = v.magnitude > 1f ? v.normalized : v.magnitude < 0.18f ? Vector2.zero : v;
+                        // a flick, thumb down and off again in a blink, is a quick step that way: in, out, or dancing round them
+                        if (ph == 2 && Time.unscaledTime - tr.t0 < 0.24f && v.magnitude > 0.45f) { Step(e, v.normalized); stickOn = false; stick = Vector2.zero; }
                         break;
                     case Role.Guard: guard = ph != 2; break;
                     case Role.Pad:   // punch buttons fire on release; drag down first to go to the body
@@ -121,6 +124,7 @@ namespace Pugnora.Game
             foreach (var r in HudRects) if (r.Contains(pos)) return;
             var tr = new Track { start = pos, t0 = Time.unscaledTime, pad = -1, role = Role.Strike };
             if (e.CanClinch(0) && Near(pads[9], pos)) { PadHit[9] = Time.unscaledTime; Act(e, Intent.Clinch); return; }
+            if (Near(pads[10], pos)) { PadHit[10] = Time.unscaledTime; Act(e, Intent.Taunt); return; }
             int count = Scheme == Scheme.Buttons ? 9 : 4;
             for (int i = 0; i < count; i++)
             {
@@ -137,6 +141,12 @@ namespace Pugnora.Game
                 if (pos.x < a.x + a.width * 0.42f) { if (pos.y > Screen.height * 0.8f) return; foreach (var t in tracks.Values) if (t.role == Role.Stick) return; tr.role = Role.Stick; StickOrigin = pos; }
             }
             tracks[id] = tr;
+        }
+
+        void Step(FightEngine e, Vector2 dir)
+        {
+            var m = RightAxis * dir.x + UpAxis * dir.y;   // the same turn of the stick that walking uses
+            Do(e, Mathf.Abs(m.y) >= Mathf.Abs(m.x) ? (m.y > 0 ? Intent.StepIn : Intent.StepOut) : m.x > 0 ? Intent.StepRight : Intent.StepLeft);
         }
 
         /// Above the line between the opponent's head and chest is a head shot; below it goes to the body.
@@ -201,6 +211,9 @@ namespace Pugnora.Game
                 if (Input.GetKeyDown(KeyCode.E)) Do(e, Intent.SlipRight);
                 if (Input.GetKeyDown(KeyCode.C)) Do(e, Intent.Duck);
                 if (Input.GetKeyDown(KeyCode.F)) Act(e, Intent.Clinch);
+                if (Input.GetKeyDown(KeyCode.T)) Act(e, Intent.Taunt);
+                if (Input.GetKeyDown(KeyCode.UpArrow)) Do(e, Intent.StepIn); if (Input.GetKeyDown(KeyCode.DownArrow)) Do(e, Intent.StepOut);
+                if (Input.GetKeyDown(KeyCode.LeftArrow)) Do(e, Intent.StepLeft); if (Input.GetKeyDown(KeyCode.RightArrow)) Do(e, Intent.StepRight);
                 move = new Vector2((Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0), (Input.GetKey(KeyCode.W) ? 1 : 0) - (Input.GetKey(KeyCode.S) ? 1 : 0));
             }
             catch (System.InvalidOperationException) { guard = false; } // new Input System only: keyboard unavailable

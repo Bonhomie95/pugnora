@@ -15,6 +15,7 @@ namespace Pugnora.Game
         readonly Dictionary<string, Transform> joints = new Dictionary<string, Transform>();
         public readonly GameObject Go, Holder; readonly Quaternion[] rest;
         public readonly float HeadUp = 0.17f, ChestUp = 0.24f, HipHeight = 0.95f, AnkleHeight = 0.045f;   // where things are on this body
+        public readonly float Scale = 1f;   // this body against the model as built: stances and guards are measured in it
         static readonly Vector3 ClipHips = new Vector3(0, 0, 0.95f);   // the hip height the clips were made on
         Clip cur; string curName; float t, dur = 1f; float fade, fadeT; Quaternion[] snapRot; Vector3[] snapLoc;
         public string Current => curName; public bool Finished => cur != null && !cur.loop && t >= dur;
@@ -123,7 +124,7 @@ namespace Pugnora.Game
             Holder = new GameObject(name); Go.transform.SetParent(Holder.transform, false);
             foreach (var tr in Go.GetComponentsInChildren<Transform>()) joints[tr.name] = tr;
             if (!joints.ContainsKey("Root")) joints["Root"] = Go.transform;   // importer merged the single top node into the model root
-            Go.transform.localScale = Vector3.one * tall;
+            Go.transform.localScale = Vector3.one * tall; Scale = tall;
             rest = new Quaternion[jointNames.Length];
             for (int i = 0; i < jointNames.Length; i++) rest[i] = joints[jointNames[i]].localRotation;
 
