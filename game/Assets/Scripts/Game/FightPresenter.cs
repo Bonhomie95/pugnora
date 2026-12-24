@@ -200,7 +200,7 @@ namespace Pugnora.Game
             if (UnityEngine.Input.GetKeyDown(KeyCode.V)) Cam = Cam == CamMode.ThirdPerson ? CamMode.FirstPerson : CamMode.ThirdPerson;
             if (Replaying)
             {   // the fight stands still while its best moments run again; sweat and the hall slow with the picture
-                reeling = true; views[0].SetFirstPerson(false); Popups.Clear();
+                reeling = true; views[0].SetFirstPerson(false); Popups.Clear(); Venue.Open(default, default, default, false);
                 if (Reel.Step(Time.unscaledDeltaTime, cam, spray)) { Time.timeScale = Reel.Speed; if (lens != null) lens.Focus = Reel.Focus; return; }
             }
             if (reeling)
@@ -475,6 +475,7 @@ namespace Pugnora.Game
             camLook = floored ? camPos + Vector3.Slerp(gaze, look - camPos, Time.unscaledDeltaTime * 10f)   // the gaze rides with your head, or it lags behind and loses him
                 : Vector3.Lerp(camLook, look, Time.unscaledDeltaTime * (Engine.F[0].Down ? Mathf.Min(k, 6f) : k));
             cam.transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(camLook - camPos, Vector3.up));   // aimed from where the lens is, so a swing keeps its subject
+            Venue.Open(camPos, h0, h1, !intro);
             referee.Tick(Engine, views[0], views[1], camPos, Time.deltaTime, PodiumFrom);   // after the lens has moved: he must know which side not to stand on
             corners.Tick(Engine, views, camPos, Time.deltaTime);
             if (lens != null) lens.Focus = camBlend > .85f ? 1f : Vector3.Distance(camPos, camLook) + (intro && named < 0 ? 1 : .48f);
@@ -514,7 +515,7 @@ namespace Pugnora.Game
             if (referee != null) referee.Root.gameObject.SetActive(false);
             corners?.Hide();
             spray?.Clear();
-            Venue.UseGym(false);
+            Venue.UseGym(false); Venue.Open(default, default, default, false);
         }
     }
 }

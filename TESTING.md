@@ -26,6 +26,7 @@
 - **Career gym.** Between drills your boxer turns from the bag to face you, so the face you chose is in view; press TRAIN and they square up to the bag again.
 - **Names.** A division no longer fills up with one family: no surname appears more than twice among its boxers, and the best keep the names they had. This applies to a new career; one already saved keeps its old table.
 - **The bell.** At the end of a round only the corner's title shows; END OF ROUND no longer sits under it.
+- **On the ropes.** With the boxers near the ropes the camera backs out of the ring. The ropes on its side now step aside, so nothing crosses the boxers or the controls, and they come back when the fight returns to mid-ring. A corner post goes only while it stands between the camera and a boxer.
 
 ## Club build
 

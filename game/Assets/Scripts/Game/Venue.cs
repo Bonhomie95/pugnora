@@ -14,6 +14,7 @@ namespace Pugnora.Game
         readonly Dictionary<Color, Material> surfaces = new();
         readonly List<Mesh> combined = new();
         readonly List<Material> special = new();
+        readonly GameObject[] sides = new GameObject[4], posts = new GameObject[4];   // the ropes of each side, and the post where it meets the next
         public static bool Training { get; private set; }
 
         Material Paint(Color color)
@@ -83,6 +84,31 @@ namespace Pugnora.Game
             UseGym(false);
         }
 
+        /// With the boxers on the ropes the fight lens backs out through them, and the side it has left would only be bars across the picture.
+        /// That side steps aside; a post at its end goes too, but only while it stands between the lens and a boxer.
+        /// Every other lens stays inside the ropes and sees the whole ring.
+        public static void Open(Vector3 lens, Vector3 a, Vector3 b, bool fight)
+        {
+            if (current == null) return;
+            var v = current; lens.y = a.y = b.y = 0;
+            void Show(GameObject part, bool on) { if (part.activeSelf != on) part.SetActive(on); }
+            bool Across(Vector3 post, Vector3 who, float width)
+            {
+                var sight = who - lens; float far = sight.magnitude; if (far < .01f) return false;
+                sight /= far; float along = Vector3.Dot(post - lens, sight);
+                return along > 0 && along < far && (post - lens - sight * along).magnitude < width;
+            }
+            // what is gone stays gone a little longer than it took to go: a lens resting on the line must not make it blink
+            for (int side = 0; side < 4; side++)
+                Show(v.sides[side], !(fight && Vector3.Dot(lens, Quaternion.Euler(0, 90 * side, 0) * Vector3.back) > (v.sides[side].activeSelf ? 3.3f : 3.1f)));
+            for (int side = 0; side < 4; side++)
+            {
+                var post = Quaternion.Euler(0, 90 * side, 0) * new Vector3(-3.4f, 0, -3.4f); float width = v.posts[side].activeSelf ? .6f : .75f;
+                bool outside = !v.sides[side].activeSelf || !v.sides[(side + 1) % 4].activeSelf;
+                Show(v.posts[side], !(outside && (Across(post, a, width) || Across(post, b, width))));
+            }
+        }
+
         public static void UseGym(bool active)
         {
             if (current == null) return;
@@ -118,9 +144,12 @@ namespace Pugnora.Game
             for (int side = 0; side < 4; side++)
             {
                 var q = Quaternion.Euler(0,90*side,0);
+                sides[side] = new GameObject("Side"); posts[side] = new GameObject("Post");
+                sides[side].transform.SetParent(ropes.transform, false); posts[side].transform.SetParent(ropes.transform, false);
+                var into = sides[side].transform;
                 Vector3 At(float x, float y) => q * new Vector3(x,y,-3.4f);
                 void Trim(Vector3 at, Vector3 size, Material m, Quaternion r, PrimitiveType t = PrimitiveType.Cube) =>
-                    Part(ropes.transform,"Trim",at,size,r,m,t);
+                    Part(into,"Trim",at,size,r,m,t);
                 for (int k = 0; k < 4; k++)
                 {
                     float y = .39f + .285f*k;
@@ -134,6 +163,7 @@ namespace Pugnora.Game
                 }
                 foreach (float x in new[] {-1.14f,1.14f})
                     Trim(At(x,.816f),new Vector3(.042f,.906f,.052f),charcoal,q);
+                into = posts[side].transform;
                 var pad = side == 0 ? blue : side == 2 ? red : charcoal;
                 Trim(At(-3.4f,.71f),new Vector3(.12f,.76f,.12f),iron,q,PrimitiveType.Cylinder);
                 var corner = q * Quaternion.Euler(0,45,0);
@@ -143,8 +173,8 @@ namespace Pugnora.Game
                     Trim(centre + corner*Vector3.right*x,new Vector3(.131f,.53f,.132f),pad,corner,PrimitiveType.Cylinder);
                 foreach (float h in new[] {-.455f,.455f})
                     Trim(centre+Vector3.up*h,new Vector3(.338f,.015f,.144f),ivory,corner);
+                Batch(sides[side], "Rope assembly"); Batch(posts[side], "Rope assembly");
             }
-            Batch(ropes, "Rope assembly");
             // The bag rail and far bags are outside the ropes in the smaller room.
             var rack = new GameObject("Bag rail");
             for (int side = 0; side < 4; side++)
