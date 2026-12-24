@@ -147,6 +147,14 @@ public class AdaptiveTests
 
 public class LossNeverRaisesRatingTests
 {
+    [Test] public void ANewcomersFirstTwoOpponentsAreSlowerStill()
+    {
+        var a = new AdaptiveDifficulty();
+        Assert.Less(a.OpponentSkill(), 0.2f);
+        a.Fights = 1; Assert.Less(a.OpponentSkill(), a.Rating);
+        a.Fights = 2; Assert.AreEqual(a.Rating, a.OpponentSkill(), 1e-6f);
+    }
+
     [Test] public void LosingToAStrongerFighterDoesNotRaiseIt()
     {
         var a = new AdaptiveDifficulty { Rating = 0.35f };

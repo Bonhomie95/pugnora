@@ -43,7 +43,11 @@ namespace Pugnora.Game
         void DrawFight(float W)
         {
             var e = fp.Engine; if (e == null) return;
-            if (e.Phase == Phase.Over && fp.ResultAt > 0 && Time.unscaledTime >= fp.ResultAt && state != State.Result) { PayResult(e.Result); state = State.Result; resultAt = Time.unscaledTime; }
+            if (e.Phase == Phase.Over && fp.ResultAt > 0 && Time.unscaledTime >= fp.ResultAt && state != State.Result && !fp.Filming)
+            {   // paid once, here; then the punch that ended it once more, and the cards after that
+                PayResult(e.Result); state = State.Result; resultAt = Time.unscaledTime; coinShown = 0; resultSeen = false; fp.Reel.Settle();
+                if (fp.ReplayFinish()) return;
+            }
             var a = e.F[0]; var input = fp.Input; input.HudRects.Clear();
 
             if (e.Phase != Phase.Over && a.Daze > 60)
@@ -217,10 +221,10 @@ namespace Pugnora.Game
                 brk ? 28 : 36, !brk && left < 10f ? Ui.Red : Color.white, bold: true);
         }
 
-        void DrawCaption(float W, float y)
+        void DrawCaption(float W, float y, float x = -1, float width = 0)
         {
             if ((!Broadcast.Captions && fp.Speaker != "YOU" && fp.Speaker != "COACH") || Time.unscaledTime >= fp.CaptionUntil || fp.Caption.Length == 0) return;
-            float w = Mathf.Min(860, W - 320); var box = new Rect((W - w) / 2, y, w, 30);
+            float w = width > 0 ? width : Mathf.Min(860, W - 320); var box = new Rect(x >= 0 ? x : (W - w) / 2, y, w, 30);
             Ui.Card(box, new Color(0.02f, 0.03f, 0.07f, 0.8f));
             Ui.Text(new Rect(box.x + 16, box.y, 130, box.height), fp.Speaker, 13, Ui.Gold, TextAnchor.MiddleLeft, true);
             Ui.Text(new Rect(box.x + 132, box.y, box.width - 148, box.height), fp.Caption, fp.Caption.Length > 70 ? 15 : 19, Color.white, bold: true);
@@ -279,7 +283,7 @@ namespace Pugnora.Game
             bool close = e.CanClinch(0);   // the clinch button only shows when it can be used
             for (int i = 0; i < pads.Length; i++)
             {
-                if (i >= n && !(i == 9 && close) && i != 10) continue;
+                if ((i >= n && !(i == 9 && close) && i != 10) || (i == 10 && fp.CountShown > 0)) continue;   // the count is shown where the taunt button sits
                 var g = ToGui(pads[i]); var c = g.center; float r = g.width / 2;
                 bool held = i == 0 && input.GuardHeld, hot = Time.unscaledTime - input.PadHit[i] < 0.16f;
                 bool ready = i == 10 ? e.Time >= e.F[0].TauntReadyAt && e.CanAct(0) : i < 1 || i > 3 || e.CanDodge(0);
@@ -355,66 +359,207 @@ namespace Pugnora.Game
             if (fp.Link == null && Ui.Button(new Rect(x + (hurt ? 754 : 656),609,hurt ? 74 : 170,78),"SKIP",16)) e.SkipBreak();
         }
 
-        float resultAt;
+        float resultAt, guardUntil, nextTick; bool reeled, resultSeen; int coinShown;
+        static string Clock(float seconds) => (int)(seconds / 60f) + ":" + ((int)seconds % 60).ToString("00");
+        static string Brief(string name) => name.Length <= 15 ? name : name.Substring(name.LastIndexOf(' ') + 1);
 
-        void DrawResult(float W)
+        /// A moment of the fight again: bars top and bottom as on television, what it was, who did it and when. A tap moves on.
+        void DrawReel(float W)
         {
-            var e = fp.Engine; var r = e.Result; var a = e.F[0]; var b = e.F[1];
-            Ui.Backdrop(new Color(0.015f, 0.02f, 0.045f, 0.88f));
-            InterfaceMotion.Lights(W,false);
-            using (new InterfaceMotion.Layer(InterfaceMotion.Progress(0,.39f),0,-14,1.24f,W*.5f,75))
-                Ui.Text(new Rect(0, 26, W, 96), r.Winner < 0 ? "DRAW" : r.Winner == 0 ? "YOU WIN" : "YOU LOSE", 76, r.Winner == 0 ? Ui.Gold : Color.white, bold: true, shadow: true);
-            Ui.Text(new Rect(0, 122, W, 32), MethodNames[(int)r.Method] + (r.Towel ? "  •  TOWEL" : "") + (r.OnCuts ? "  •  CUTS" : "") + (r.Method <= Method.TKO ? "  •  ROUND " + r.Round : ""), 24, Ui.Dim, bold: true);
-
-            float side = Mathf.Min(420, W / 2 - 120);
-            for (int i = 0; i < 2; i++)
+            var reel = fp.Reel; var m = reel.Now; if (m == null) return;
+            float left = Mathf.Max(24, W * .028f);
+            Ui.Fill(new Rect(-200, -100, W + 400, 148), Color.black); Ui.Fill(new Rect(-200, 626, W + 400, 200), Color.black);
+            Ui.Fill(new Rect(-200, 626, (W + 400) * reel.Through, 3), Ui.Gold);   // how much of it is left
+            Ui.Disc(new Vector2(left + 9, 25), 7, new Color(1f, .2f, .18f, .55f + .45f * Mathf.Sin(Time.unscaledTime * 5f)));
+            Ui.Text(new Rect(left + 26, 5, 220, 40), "REPLAY", 22, Color.white, TextAnchor.MiddleLeft, true);
+            if (reel.Speed < .9f) Ui.Text(new Rect(W - left - 300, 5, 300, 40), "SLOW MOTION", 15, Ui.Dim, TextAnchor.MiddleRight, true);
+            using (InterfaceMotion.Reveal(.05f, -30, 0))
             {
-                using var boxer = InterfaceMotion.Reveal(.05f,i == 0 ? -51 : 51,0);
-                var face = new Rect(i == 0 ? W / 2 - side - 30 : W / 2 + side - 160, 172, 190, 190);
-                if (r.Winner == i) Ui.Highlight(new Rect(face.x - 5, face.y - 5, face.width + 10, face.height + 10));
-                DrawFace(face, i == 0 ? hudMe : hudFoe, i == 0 ? Ui.Blue : Ui.Red);
-                Ui.Text(new Rect(face.x - 40, face.yMax + 6, face.width + 80, 30), e.F[i].Name, 20, bold: true);
+                Ui.Text(new Rect(left, 634, W * .62f, 48), m.Title, 34, Ui.Gold, TextAnchor.MiddleLeft, true);
+                Ui.Text(new Rect(left, 680, W * .62f, 26), m.By.ToUpperInvariant() + "  •  " + m.When, 14, Ui.Dim, TextAnchor.MiddleLeft, true);
             }
-            var table = new Rect(W / 2 - 170, 172, 340, 190); Ui.Card(table);
-            Row(table, 0, a.Landed.ToString(), "LANDED", b.Landed.ToString());
-            Row(table, 1, Percent(a), "ACCURACY", Percent(b));
-            Row(table, 2, b.KnockdownsFight.ToString(), "KNOCKDOWNS", a.KnockdownsFight.ToString());
-            Row(table, 3, Mathf.RoundToInt(a.Health).ToString(), "HEALTH LEFT", Mathf.RoundToInt(b.Health).ToString());
-            for (int j = 0; j < r.Cards.Count; j++)
-                using (InterfaceMotion.Reveal(.31f + j*.08f,0,12)) Ui.Text(new Rect(0, 410 + j * 28, W, 28), "Judge " + (j + 1) + "     " + r.Cards[j][0] + " - " + r.Cards[j][1], 18, Ui.Dim);
-            // thumbs are still on the controls when a fight ends, and two at once read as one tap in the middle
-            DrawCaption(W, 688);
-            MissionNews(W);
-            if (earned > 0)
-            {
-                string score = match == EventMode.Versus && room.Series ? "    /    SERIES  "+room.Wins+" – "+room.Losses : "";
-                Ui.Text(new Rect(0,499,W,34),(champion ? "CUP CHAMPION    /    " : "")+"+"+earned+" COINS"+score,20,Ui.Gold,bold:true);
-            }
-            // an advert the player asks for doubles what the fight itself paid; never offered unless one is loaded
-            if (earned > 0 && !doubled && ads.IsReady && club.Rewards.CanDouble && Time.unscaledTime - resultAt > 1f
-                && Ui.Button(new Rect(W / 2 + 300, 496, 214, 40), "DOUBLE IT   •   WATCH AD", 13))
-                ads.Show("double", ok => { if (!ok || doubled) return; doubled = true; int more = ClubRecord.Base(r); club.Coins += more; earned += more; Prizes.Doubled(); SaveClub(); });
-            if (Time.unscaledTime - resultAt < 1f || EventResult(W,r)) return;
-            if (bout != null)
-            {
-                if (Ui.Button(new Rect(W / 2 - 170, 540, 340, 80), "CONTINUE", 30, true)) { fp.End(); FinishCareerFight(r.Winner, r.Method); }
-                return;
-            }
-            if (exBout.Body != null && r.Winner == 0) Ui.Text(new Rect(0, 156, W, 28), "You take the " + World.Short(exBout.Body) + " title!", 16, Ui.Gold, bold: true);
-            if (Ui.Button(new Rect(W / 2 - 320, 540, 300, 80), "REMATCH", 28, true)) { fp.End(); exBout.Config.Seed += 101; BeginBout(exBout, exMeLook, exFoeLook, FightPresenter.AutoLevel); }
-            if (Ui.Button(new Rect(W / 2 + 20, 540, 300, 80), "FIGHTERS", 28)) { fp.End(); state = State.Exhibition; }
-            if (Ui.Button(new Rect(W / 2 - 90, 636, 180, 50), "MENU", 18)) { fp.End(); state = State.Menu; }
+            for (int i = 0; i < reel.Showing; i++) Ui.Disc(new Vector2(W - left - 8 - (reel.Showing - 1 - i) * 18, 652), 4.5f, i == reel.Place ? Ui.Gold : new Color(1, 1, 1, .28f));
+            Ui.Text(new Rect(W - left - 320, 672, 320, 30), reel.Showing > 1 && reel.Place < reel.Showing - 1 ? "TAP FOR THE NEXT" : "TAP TO SKIP", 14, Ui.Dim, TextAnchor.MiddleRight, true);
+            if (Event.current.type == EventType.MouseDown && InterfaceMotion.Age > .35f) { Event.current.Use(); Sfx.Play("tick", .5f); reel.Skip(); }
         }
 
-        static string Percent(Fighter f) => f.Thrown == 0 ? "0%" : Mathf.RoundToInt(100f * f.Landed / f.Thrown) + "%";
-
-        static void Row(Rect table, int row, string left, string name, string right)
+        /// Paper in the air over the winner. Every piece's place comes from the clock alone, so each frame agrees with the last.
+        static void Confetti(float width, float age, int pieces)
         {
-            using var entry = InterfaceMotion.Reveal(.1f + row*.06f,0,12);
-            float y = table.y + 14 + row * 42;
-            Ui.Text(new Rect(table.x + 14, y, 96, 36), left, 24, anchor: TextAnchor.MiddleLeft, bold: true);   // wide enough for "100%"
-            Ui.Text(new Rect(table.x + 96, y, table.width - 192, 36), name, 14, Ui.Dim, bold: true);
-            Ui.Text(new Rect(table.xMax - 110, y, 96, 36), right, 24, anchor: TextAnchor.MiddleRight, bold: true);
+            if (Event.current.type != EventType.Repaint || InterfaceMotion.Reduced || age > 10f) return;
+            var saved = GUI.matrix; float thin = Mathf.Clamp01((10f - age) / 2f);
+            for (int i = 0; i < pieces; i++)
+            {
+                float u = Mathf.Repeat(i * .6180339f, 1f), v = Mathf.Repeat(i * .7548777f, 1f);
+                float y = -40f - v * 560f + age * (120f + 150f * u); if (y > 760f) continue;
+                float x = width * Mathf.Repeat(u + v * .37f, 1f) + 38f * Mathf.Sin(age * (1.3f + v) + i);
+                var c = (i & 3) == 0 ? Ui.Gold : (i & 3) == 1 ? Color.white : (i & 3) == 2 ? Ui.Blue : new Color(1f, .45f, .35f);
+                GUI.matrix = saved * Matrix4x4.TRS(new Vector3(x, y, 0), Quaternion.Euler(0, 0, age * (140f + 220f * u) + i * 47f),
+                    new Vector3(Mathf.Max(.16f, Mathf.Abs(Mathf.Cos(age * (3f + 4f * v) + i))), 1, 1));   // tumbling shows as a strip that narrows and widens
+                Ui.Fill(new Rect(-3.5f, -6.5f, 7, 13), new Color(c.r, c.g, c.b, .9f * thin));
+            }
+            GUI.matrix = saved;
+        }
+
+        /// What the corner would say after a loss: the one thing the numbers point at.
+        static string Advice(Fighter me, Fighter them)
+        {
+            if (me.Thrown < 12) return "You threw " + me.Thrown + ". Let your hands go.";
+            if (me.Landed * 10 < me.Thrown * 3) return "You landed " + me.Landed + " of " + me.Thrown + ". Step in before you throw.";
+            if (them.Landed * 2 > me.Landed * 3) return "They landed " + them.Landed + ". Hold the shield and make them miss.";
+            if (me.KnockdownsFight > 0) return "Hurt? Clinch, or get on your toes until your head clears.";
+            return "Work the body early: it slows them down late.";
+        }
+        static string Praise(FightResult r, Fighter me, Fighter them)
+        {
+            if ((r.Method == Method.KO || r.Method == Method.TKO) && r.Round == 1) return "Over inside a round.";
+            if (them.KnockdownsFight >= 2) return "Down " + them.KnockdownsFight + " times. No way back from that.";
+            if (them.Landed <= 3) return "They barely laid a glove on you.";
+            if (me.Thrown >= 10 && me.Landed * 2 >= me.Thrown) return "Every other punch found its mark.";
+            return null;
+        }
+
+        /// One line of the tale of the fight: both numbers, and a bar each growing out from the middle. The better number is the bright one.
+        static void Versus(Rect row, int n, string label, float mine, float theirs, string unit = "")
+        {
+            float grow = InterfaceMotion.Progress(.3f + n * .07f, .55f), top = Mathf.Max(mine, theirs, .0001f), half = row.width / 2 - 4, mid = row.center.x, y = row.y + 24;
+            Ui.Text(new Rect(row.x, row.y, 96, 22), Mathf.RoundToInt(mine * grow) + unit, 19, mine >= theirs ? Color.white : Ui.Dim, TextAnchor.MiddleLeft, true);
+            Ui.Text(new Rect(row.x + 90, row.y, row.width - 180, 22), label, 12, Ui.Dim, bold: true);
+            Ui.Text(new Rect(row.xMax - 96, row.y, 96, 22), Mathf.RoundToInt(theirs * grow) + unit, 19, theirs >= mine ? Color.white : Ui.Dim, TextAnchor.MiddleRight, true);
+            Ui.Fill(new Rect(row.x, y, row.width, 5), new Color(1, 1, 1, .07f));
+            float wa = half * mine / top * grow, wb = half * theirs / top * grow;
+            Ui.Fill(new Rect(mid - 4 - wa, y, wa, 5), Ui.Blue); Ui.Fill(new Rect(mid + 4, y, wb, 5), Ui.Red);
+        }
+
+        /// The fight is over. The ring keeps the left of the screen, where the lens holds whoever won, with the verdict under them;
+        /// the right is the account of it: who, the numbers, the judges, the moments worth seeing again, what it paid, and what next.
+        void DrawResult(float W)
+        {
+            var e = fp.Engine; var r = e.Result; var a = e.F[0]; var b = e.F[1]; var reel = fp.Reel;
+            bool won = r.Winner == 0, lost = r.Winner == 1, stopped = r.Method == Method.KO || r.Method == Method.TKO;
+            float age = Time.unscaledTime - resultAt;
+            float P = Mathf.Clamp(W * .42f, 470, 600), px = W - P - 18, left = Mathf.Max(24, W * .028f), free = px - left - 24;
+            fp.Podium = resultSeen = true; fp.PodiumShift = Mathf.Clamp(1f - px / W, .3f, .56f);
+            bool belt = won && match == EventMode.Regular && bout == null && exBout != null && exBout.Body != null;   // an exhibition for a title
+            bool settled = age > 1f && Time.unscaledTime >= guardUntil;   // thumbs are still on the controls when a fight ends, or on the replay they just skipped
+
+            var night = new Color(.008f, .011f, .034f);
+            Ui.Fade(new Rect(-200, -80, W + 400, 240), new Color(night.r, night.g, night.b, .72f));
+            Ui.Fade(new Rect(-200, 300, px + 260, 520), new Color(night.r, night.g, night.b, .97f), true);
+            Ui.Fill(new Rect(px + 30, -100, P + 400, 920), new Color(night.r, night.g, night.b, .9f));
+            if (won) { Ui.Glow(new Rect(left - 300, 330, 980, 420), new Color(1f, .66f, .16f, .3f)); Confetti(px, age, champion || belt ? 90 : 44); }
+            DrawCaption(W, 20, left, Mathf.Min(free + 24, 780));
+
+            // ---- the verdict, under whoever won
+            float vy = 408;
+            using (new InterfaceMotion.Layer(InterfaceMotion.Progress(0, .42f), -46, 0, 1.16f, left, vy + 62))
+                Ui.Text(new Rect(left - 4, vy, free + 80, 124), r.Winner < 0 ? "DRAW" : won ? "VICTORY" : "DEFEAT", free < 560 ? 90 : 112, won ? Ui.Gold : lost ? new Color(.84f, .89f, 1f) : Color.white, TextAnchor.MiddleLeft, true, true);
+            string how = r.Method == Method.Draw ? "AFTER " + e.Config.Rounds + " ROUNDS" : MethodNames[(int)r.Method] + (r.Towel ? "  •  TOWEL" : "") + (r.OnCuts ? "  •  CUTS" : "")
+                + (stopped ? "  •  ROUND " + r.Round + "  •  " + Clock(r.RoundTime) : "  •  " + e.Config.Rounds + " ROUNDS");
+            using (InterfaceMotion.Reveal(.16f, -26, 0)) Ui.Text(new Rect(left, vy + 122, free + 60, 30), how, free < 560 ? 17 : 21, Color.white, TextAnchor.MiddleLeft, true, true);
+            string note = belt ? "You take the " + World.Short(exBout.Body) + " title!" : won ? Praise(r, a, b) : lost ? "CORNER:  " + Advice(a, b) : null;
+            if (note != null) using (InterfaceMotion.Reveal(.3f, -26, 0)) Ui.Text(new Rect(left, vy + 154, free + 60, 26), note, 16, won ? Ui.Gold : new Color(1, 1, 1, .8f), TextAnchor.MiddleLeft, won, true);
+            if (reel != null && reel.Kept.Count > 0)
+                using (InterfaceMotion.Reveal(.55f, 0, 14))
+                {
+                    var watch = new Rect(left, 616, 316, 66);
+                    if (Ui.Button(watch, "       WATCH HIGHLIGHTS", 20) && settled) reel.Play();
+                    Ui.Draw(new Rect(watch.x + 22, watch.y + 17, 32, 32), Icon.Eye, Ui.Gold);
+                    if (free > 600) Ui.Text(new Rect(watch.xMax + 16, watch.y, 250, 66), reel.Kept.Count == 1 ? "The moment of the fight,\nin slow motion" : "The " + reel.Kept.Count + " moments of the fight,\nin slow motion", 14, Ui.Dim, TextAnchor.MiddleLeft);
+                }
+
+            // ---- the account of it
+            using var slide = new InterfaceMotion.Layer(InterfaceMotion.Progress(.1f, .45f), 70, 0);
+            Ui.Card(new Rect(px, 16, P, 688));
+            float x0 = px + 22, iw = P - 44, y = 34;
+            for (int i = 0; i < 2; i++)
+            {   // the winner's picture is framed in gold, the beaten one's dims
+                var face = new Rect(i == 0 ? x0 : x0 + iw - 84, y, 84, 84);
+                if (r.Winner == i) Ui.Highlight(new Rect(face.x - 4, face.y - 4, 92, 92));
+                DrawFace(face, i == 0 ? hudMe : hudFoe, i == 0 ? Ui.Blue : Ui.Red);
+                if (r.Winner == 1 - i) Ui.Fill(face, new Color(night.r, night.g, night.b, .5f));
+                var words = new Rect(i == 0 ? face.xMax + 12 : x0 + iw / 2 + 4, y + 12, iw / 2 - 100, 28); var side = i == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
+                Ui.Text(words, Brief(e.F[i].Name), 17, r.Winner == 1 - i ? Ui.Dim : Color.white, side, true);
+                Ui.Text(new Rect(words.x, y + 42, words.width, 22), r.Winner == i ? "WINNER" : r.Winner < 0 ? "DRAW" : i == 0 ? "YOU" : "", 13, r.Winner == i ? Ui.Gold : Ui.Dim, side, true);
+            }
+            y += 98;
+            int thrownA = Mathf.Max(1, a.Thrown), thrownB = Mathf.Max(1, b.Thrown);
+            Versus(new Rect(x0, y, iw, 34), 0, "PUNCHES LANDED", a.Landed, b.Landed);
+            Versus(new Rect(x0, y + 34, iw, 34), 1, "ACCURACY", 100f * a.Landed / thrownA, 100f * b.Landed / thrownB, "%");
+            Versus(new Rect(x0, y + 68, iw, 34), 2, "HARDEST PUNCH", Mathf.Ceil(fp.Best[0]), Mathf.Ceil(fp.Best[1]));
+            Versus(new Rect(x0, y + 102, iw, 34), 3, "KNOCKDOWNS", b.KnockdownsFight, a.KnockdownsFight);
+            Versus(new Rect(x0, y + 136, iw, 34), 4, "HEALTH LEFT", Mathf.Max(0, a.Health), Mathf.Max(0, b.Health));
+            y += 176;
+            if (r.Cards.Count > 0)
+            {
+                Ui.Text(new Rect(x0, y, iw, 18), "JUDGES' CARDS", 12, Ui.Dim, TextAnchor.MiddleLeft, true); y += 20;
+                int cards = Mathf.Min(3, r.Cards.Count); float cw = (iw - 16) / 3f;
+                for (int j = 0; j < cards; j++)
+                    using (InterfaceMotion.Reveal(.5f + j * .12f, 0, 10))
+                    {
+                        var c = new Rect(x0 + j * (cw + 8), y, cw, 40); int mine = r.Cards[j][0], theirs = r.Cards[j][1];
+                        Ui.Card(c, new Color(.1f, .13f, .21f, .9f));
+                        Ui.Text(c, mine + "  –  " + theirs, 20, mine > theirs ? Ui.Gold : mine < theirs ? new Color(1f, .56f, .5f) : Color.white, bold: true);
+                    }
+                y += 48;
+            }
+            if (reel != null && reel.Kept.Count > 0)
+            {
+                Ui.Text(new Rect(x0, y, iw, 18), "KEY MOMENTS", 12, Ui.Dim, TextAnchor.MiddleLeft, true); y += 20;
+                for (int j = 0; j < reel.Kept.Count; j++)
+                    using (InterfaceMotion.Reveal(.6f + j * .1f, 14, 0))
+                    {
+                        var m = reel.Kept[j]; var line = new Rect(x0, y, iw, 22);
+                        Ui.Draw(new Rect(x0, y + 5, 12, 12), Icon.Right, m.Mine ? Ui.Blue : Ui.Red);   // whose it was, in their corner's colour
+                        Ui.Text(new Rect(x0 + 20, y, 110, 22), m.When.Replace("ROUND ", "R"), 13, Ui.Dim, TextAnchor.MiddleLeft, true);
+                        Ui.Text(new Rect(x0 + 124, y, iw - 124, 22), m.Title, 14, m.Score >= Highlights.Knockdown ? Ui.Gold : Color.white, TextAnchor.MiddleLeft, true);
+                        if (settled && GUI.Button(line, GUIContent.none, GUIStyle.none)) { Sfx.Play("tick", .5f); reel.Play(j); }   // that one alone
+                        y += 22;
+                    }
+            }
+
+            // ---- what it paid, from the bottom up: missions over the buttons, the purse over them
+            float by = 626, my = by - 8 - (missionNews.Length > 0 ? 20 + missionNews.Length * 24 : 0);
+            if (earned > 0)
+            {
+                var purse = new Rect(x0, my - 58, iw, 50); Ui.Card(purse, new Color(.2f, .15f, .05f, .92f));
+                int shown = Mathf.RoundToInt(earned * InterfaceMotion.Ease(age - .7f, .8f));
+                if (shown != coinShown) { coinShown = shown; if (Time.unscaledTime >= nextTick) { nextTick = Time.unscaledTime + .06f; Sfx.Play("tick", .2f, 1.2f + .6f * shown / earned); } }
+                string more = champion ? "CUP CHAMPION" : match == EventMode.Versus && room.Series ? "SERIES  " + room.Wins + " – " + room.Losses : doubled ? "DOUBLED" : "PURSE";
+                Ui.Text(new Rect(purse.x + 16, purse.y + 3, 220, 18), more, 11, more == "PURSE" ? Ui.Dim : Ui.Gold, TextAnchor.MiddleLeft, true);
+                Ui.Text(new Rect(purse.x + 16, purse.y + 17, 260, 32), "+" + shown + " COINS", 24, Ui.Gold, TextAnchor.MiddleLeft, true);
+                // an advert the player asks for doubles what the fight itself paid; never offered unless one is loaded
+                if (!doubled && ads.IsReady && club.Rewards.CanDouble && settled && Ui.Button(new Rect(purse.xMax - 220, purse.y + 6, 214, 38), "DOUBLE IT   •   WATCH AD", 13))
+                    ads.Show("double", ok => { if (!ok || doubled) return; doubled = true; int extra = ClubRecord.Base(r); club.Coins += extra; earned += extra; Prizes.Doubled(); SaveClub(); });
+            }
+            if (missionNews.Length > 0)
+            {
+                bool ready = false; foreach (var m in missionNews) ready |= m.Done;
+                Ui.Text(new Rect(x0, my, iw, 18), "TODAY'S MISSIONS", 12, Ui.Dim, TextAnchor.MiddleLeft, true);
+                if (ready) Ui.Text(new Rect(x0, my, iw, 18), "COLLECT IN REWARDS", 12, Ui.Gold, TextAnchor.MiddleRight, true);
+                float grow = InterfaceMotion.Progress(.8f, .6f), ry = my + 20;
+                foreach (var m in missionNews)
+                {
+                    Ui.Text(new Rect(x0, ry, iw - 90, 18), m.Text, 13, m.Done ? Ui.Gold : Color.white, TextAnchor.MiddleLeft, m.Done);
+                    Ui.Text(new Rect(x0 + iw - 90, ry, 90, 18), m.Done ? m.New ? "DONE!" : "DONE" : m.Have + " / " + m.Need, 13, m.Done ? Ui.Gold : Ui.Dim, TextAnchor.MiddleRight, true);
+                    Ui.Fill(new Rect(x0, ry + 19, iw, 2), new Color(1, 1, 1, .08f));
+                    Ui.Fill(new Rect(x0, ry + 19, iw * grow * m.Have / Mathf.Max(1, m.Need), 2), m.Done ? Ui.Gold : Ui.Blue);
+                    ry += 24;
+                }
+            }
+
+            if (!settled) return;
+            var next = new Rect(x0, by, iw, 62);
+            if (EventResult(next, r)) return;
+            if (bout != null)
+            {
+                if (Ui.Button(next, "CONTINUE", 28, true)) { fp.End(); FinishCareerFight(r.Winner, r.Method); }
+                return;
+            }
+            float bw = (iw - 16) * .44f, sw = (iw - 16 - bw) / 2f;
+            if (Ui.Button(new Rect(x0, by, bw, 62), "REMATCH", 24, true)) { fp.End(); exBout.Config.Seed += 101; BeginBout(exBout, exMeLook, exFoeLook, FightPresenter.AutoLevel); }
+            if (Ui.Button(new Rect(x0 + bw + 8, by, sw, 62), "FIGHTERS", 16)) { fp.End(); state = State.Exhibition; }
+            if (Ui.Button(new Rect(x0 + bw + sw + 16, by, sw, 62), "MENU", 16)) { fp.End(); state = State.Menu; }
         }
 
         void QuitFight()

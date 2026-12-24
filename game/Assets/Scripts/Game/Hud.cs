@@ -59,7 +59,7 @@ namespace Pugnora.Game
         {
             Ui.Begin();
             float W = Ui.W;
-            int section = state == State.Career ? (pending != null ? 10 : tab) : state == State.Fight && fp.Paused ? 1 : 0;
+            int section = state == State.Career ? (pending != null ? 10 : tab) : state == State.Fight && fp.Paused ? 1 : fp.Replaying ? 2 : 0;
             InterfaceMotion.Begin((int)state * 16 + section);
             switch (state)
             {
@@ -76,7 +76,10 @@ namespace Pugnora.Game
                 case State.Create: DrawCreate(W); break;
                 case State.Career: DrawCareer(W); break;
                 case State.Drill: DrawDrill(W); break;
-                default: DrawFight(W); if (state == State.Result) DrawResult(W); break;
+                default:
+                    if (fp.Replaying) { DrawReel(W); reeled = true; break; }
+                    if (reeled) { reeled = false; guardUntil = Time.unscaledTime + .7f; if (!resultSeen) resultAt = Time.unscaledTime; }   // the page opens after the finish; a replay asked for from it comes back to it as it was
+                    DrawFight(W); if (state == State.Result) DrawResult(W); break;
             }
             if (state != State.Fight || fp.Paused) InterfaceMotion.Feedback();
             fp.UiBlocks = state != State.Fight;
@@ -117,19 +120,30 @@ namespace Pugnora.Game
         /// The first thing a player sees after the engine's own logo: the game's picture, its name, and an invitation.
         void DrawWelcome(float W)
         {
-            if (welcome == null) welcome = Resources.Load<Texture2D>("Welcome");
+            if (welcome == null && Ui.Looked)
+            {   // decoded here rather than imported: a menu picture has to be made for the way this device paints the menus
+                var file = Resources.Load<TextAsset>("Welcome"); var raw = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (file != null && raw.LoadImage(file.bytes)) { welcome = Ui.Picture(raw.width, raw.height, raw.GetPixels32()); welcome.Apply(false, true); }
+                Destroy(raw);
+            }
             if (welcomed < 0) welcomed = Time.unscaledTime;
             float age = Time.unscaledTime - welcomed, zoom = 1f + (InterfaceMotion.Reduced ? 0f : 0.05f * Mathf.Min(1f, age / 9f)), s = Ui.Scale;
             var a = Screen.safeArea; var glass = new Rect(-a.x / s, -(Screen.height - a.yMax) / s, Screen.width / s, Screen.height / s);   // the whole screen, notch and all
             if (welcome == null) Ui.Backdrop(Ui.Back);
             else GUI.DrawTexture(new Rect(glass.center.x - glass.width * zoom / 2, glass.center.y - glass.height * zoom / 2, glass.width * zoom, glass.height * zoom), welcome, ScaleMode.ScaleAndCrop);
-            Ui.Fade(new Rect(glass.x, glass.y, glass.width, 320), new Color(.008f, .011f, .034f, .9f));
-            Ui.Fade(new Rect(glass.x, glass.yMax - 250, glass.width, 250), new Color(.008f, .011f, .034f, .93f), true);
-            Ui.Text(new Rect(0, 30, W, 130), "PUGNORA", 108, Ui.Gold, bold: true, shadow: true);
-            Ui.Text(new Rect(0, 158, W, 30), "TRAIN.  FIGHT.  BECOME CHAMPION.", 17, Color.white, bold: true, shadow: true);
-            Ui.Text(new Rect(0, 612, W, 44), "TAP TO START", 30, new Color(1, 1, 1, .55f + .45f * Mathf.Sin(Time.unscaledTime * 3.2f)), bold: true, shadow: true);
+            // the name sits under the boxers, on the dark of the canvas, and leaves their faces alone
+            Ui.Fade(new Rect(glass.x, glass.y, glass.width, 170), new Color(.008f, .011f, .034f, .6f));
+            Ui.Fade(new Rect(glass.x, glass.yMax - 400, glass.width, 400), new Color(.008f, .011f, .034f, .97f), true);
+            Ui.Text(new Rect(0, 438, W, 126), "PUGNORA", 104, Ui.Gold, bold: true, shadow: true);
+            Ui.Text(new Rect(0, 560, W, 30), "TRAIN.  FIGHT.  BECOME CHAMPION.", 17, Color.white, bold: true, shadow: true);
+            Ui.Text(new Rect(0, 622, W, 44), "TAP TO START", 28, new Color(1, 1, 1, .55f + .45f * Mathf.Sin(Time.unscaledTime * 3.2f)), bold: true, shadow: true);
             Ui.Text(new Rect(W - 224, 684, 208, 24), "v" + Application.version, 13, Ui.Dim, TextAnchor.MiddleRight);
-            if (age > 0.4f && Event.current.type == EventType.MouseDown) { Event.current.Use(); Sfx.Play("bell", .45f); state = State.Menu; }
+            // a press or a lift, by either road: the first touch after the launch screen does not always arrive as both
+            if (age > 0.4f && (Event.current.type == EventType.MouseDown || Event.current.type == EventType.MouseUp || Input.GetMouseButtonDown(0)))
+            {
+                if (Event.current.isMouse) Event.current.Use();
+                Sfx.Play("bell", .45f); state = State.Menu; if (welcome != null) Destroy(welcome); welcome = null;
+            }
         }
 
         void DrawMenu(float W)
@@ -284,10 +298,11 @@ namespace Pugnora.Game
             MenuCamera();
             UpdatePreview();
             TrackBars();
-            if (state == State.Result && Time.timeScale != 1f) Time.timeScale = 1f;
+            if (state == State.Result && Time.timeScale != 1f && !fp.Replaying) Time.timeScale = 1f;
             if (Input.GetKeyDown(KeyCode.Escape))   // Android back button
             {
-                if (state == State.Room) LeaveRoom();
+                if (fp.Replaying) fp.Reel.Stop();
+                else if (state == State.Room) LeaveRoom();
                 else if (state == State.Club || state == State.Cups || state == State.Daily) state=State.Menu;
                 else if (state == State.Drill) { gym.Finish(); state = State.Career; }
                 else if (state == State.Fight && fp.Engine.Phase != Phase.Over) { fp.Paused = !fp.Paused; quitConfirm = false; }

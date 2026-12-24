@@ -8,8 +8,8 @@ namespace Pugnora.Sim
         public float Rating = 0.35f;     // player's estimated skill
         public int Fights;
 
-        /// Opponent AI skill to use for a fight in "auto" mode.
-        public float OpponentSkill(float bias = 0f) => Clamp(Rating + bias, 0.1f, 0.95f);
+        /// Opponent AI skill to use for a fight in "auto" mode. A newcomer's first two are slower still: they are finding the buttons.
+        public float OpponentSkill(float bias = 0f) => Clamp(Rating + bias - (Fights == 0 ? 0.17f : Fights == 1 ? 0.08f : 0f), 0.1f, 0.95f);
 
         /// Opponent stat level (same 0..1 scale as player skill: 40 + 45 * skill).
         public static float StatsFor(float skill) => 40f + 45f * skill;

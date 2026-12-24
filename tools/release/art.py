@@ -11,7 +11,9 @@ head = str(root / "game/Assets/Resources/Fonts/Head.ttf")
 GOLD = (255, 196, 64)
 
 # the welcome screen and launch background: the picture itself
-key.save(root / "game/Assets/Resources/Welcome.jpg", quality=88)
+key.save(root / "game/Assets/Icons/welcome.jpg", quality=88)   # the launch screen's background, imported as a sprite
+# The game's own welcome screen decodes its copy itself (menus' pictures are made for the way each device paints them): smaller, and plain bytes.
+key.resize((1600, round(1600 * key.height / key.width)), Image.LANCZOS).save(root / "game/Assets/Resources/Welcome.bytes", format="JPEG", quality=86)
 
 # the name, for the launch screen after the engine's own logo
 font = ImageFont.truetype(head, 300)

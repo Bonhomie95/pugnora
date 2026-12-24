@@ -10,7 +10,7 @@ namespace Pugnora.Game
     {
         public sealed class Moment
         {
-            public float At, Score, From, To; public string Title, When, By; public bool Roar, Slow;
+            public float At, Score, From, To; public string Title, When, By; public bool Mine, Slow;   // Mine: the player's own work, which the hall cheers again
             public float[] Frames; public int Count; public readonly List<Hit> Hits = new List<Hit>();
         }
         /// A punch landing inside a moment: its sweat and its sound come back with it.
@@ -96,7 +96,7 @@ namespace Pugnora.Game
         }
 
         /// Something worth seeing again has just happened. Things close together are one moment, named for the biggest of them.
-        public void Mark(float score, string title, string when, string by, bool roar = false, bool slow = true)
+        public void Mark(float score, string title, string when, string by, bool mine = false, bool slow = true)
         {
             Moment near = null;
             foreach (var m in waiting) if (clock - m.At < 3.2f) near = m;
@@ -105,9 +105,8 @@ namespace Pugnora.Game
                 if (score <= Kept[Kept.Count - 1].Score) return;
                 Drop(Kept.Count - 1);
             }
-            if (near == null) { waiting.Add(new Moment { At = clock, Score = score, Title = title, When = when, By = by, Roar = roar, Slow = slow }); return; }
-            if (score > near.Score) { near.Score = score; near.Title = title; near.When = when; near.By = by; near.At = clock; near.Slow = slow; }
-            near.Roar |= roar;
+            if (near == null) { waiting.Add(new Moment { At = clock, Score = score, Title = title, When = when, By = by, Mine = mine, Slow = slow }); return; }
+            if (score > near.Score) { near.Score = score; near.Title = title; near.When = when; near.By = by; near.At = clock; near.Slow = slow; near.Mine = mine; }
         }
 
         /// The fight ended on the last thing marked: the one highlight nobody would leave out.
@@ -149,7 +148,9 @@ namespace Pugnora.Game
         // ------------------------------------------------------------------ showing them again
         int playing = -1, cursor, beat; float t, hold; bool roared, placed, one; Vector3 lensAt, lookAt; float sign = 1f;
         public bool Playing => playing >= 0;
-        public int Index => playing;
+        /// How many moments this showing runs to, and which of them is on.
+        public int Showing => one ? 1 : Kept.Count;
+        public int Place => one ? 0 : playing;
         public Moment Now => playing >= 0 ? Kept[playing] : null;
         /// How fast the picture is running against the fight: the hall and the sweat should run at the same rate.
         public float Speed { get; private set; } = 1f;
@@ -158,7 +159,7 @@ namespace Pugnora.Game
         public float Through => playing < 0 ? 0f : Mathf.InverseLerp(Kept[playing].From, Kept[playing].To, t);
 
         /// Whatever was still being filmed is kept as it stands.
-        void Settle() { foreach (var m in waiting) Lift(m); waiting.Clear(); }
+        public void Settle() { foreach (var m in waiting) Lift(m); waiting.Clear(); }
         /// Start the reel: all of it in the order things happened, or only the one moment asked for.
         public void Play(int only = -1)
         {
@@ -198,7 +199,7 @@ namespace Pugnora.Game
                 if (h.Drops > 0 && spray != null) spray.Burst(h.At, h.Along, h.Drops, h.Cut);
                 Sfx.Play(h.Body ? "body" : h.Force > 10f ? "heavy" : "head", Mathf.Clamp01(0.5f + h.Force / 22f), Speed < 0.9f ? 0.72f : 1f);   // slowed, a punch sounds deeper
             }
-            if (!roared && t >= m.At) { roared = true; Crowd.React(m.Roar ? 1f : 0.5f); if (m.Roar) Sfx.Shout("cheer", 0.6f); }
+            if (!roared && t >= m.At) { roared = true; Crowd.React(m.Mine ? 1f : 0.5f); if (m.Mine) Sfx.Shout("cheer", 0.6f); }
             if (cam != null) Aim(cam, dt);
             return true;
         }

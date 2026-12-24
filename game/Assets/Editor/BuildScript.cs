@@ -104,7 +104,7 @@ public static class BuildScript
     [MenuItem("Pugnora/Apply Launch Screen")]
     public static void ApplySplash()
     {
-        var art = SpriteAt("Assets/Resources/Welcome.jpg"); var mark = SpriteAt("Assets/Icons/wordmark.png");
+        var art = SpriteAt("Assets/Icons/welcome.jpg"); var mark = SpriteAt("Assets/Icons/wordmark.png");
         if (art == null || mark == null) { Console.WriteLine("SPLASH missing: run tools/release/art.py"); return; }
         PlayerSettings.SplashScreen.show = true; PlayerSettings.SplashScreen.showUnityLogo = true;
         PlayerSettings.SplashScreen.unityLogoStyle = PlayerSettings.SplashScreen.UnityLogoStyle.LightOnDark;

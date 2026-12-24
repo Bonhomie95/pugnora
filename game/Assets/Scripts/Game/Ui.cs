@@ -28,6 +28,8 @@ namespace Pugnora.Game
         // and portraits wash out. Not guessed from the platform: the first menu frame paints a mid-grey square and reads it back,
         // and only if it comes out pale are menu textures stored pre-darkened to cancel the second encode (half floats, exact).
         static bool looked, pale;
+        /// True once the first frame has shown how this device paints the menus: pictures made before that may come out pale.
+        public static bool Looked => looked;
 
         static void Probe()
         {

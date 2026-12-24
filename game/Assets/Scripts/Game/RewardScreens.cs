@@ -12,7 +12,8 @@ namespace Pugnora.Game
     {
         readonly List<Pull> pulls = new List<Pull>();
         float pulledAt; int pullCoins, pullsHeard, albumPick; bool pullBig, oddsOpen;
-        string[] missionNews = new string[0];
+        struct MissionRow { public string Text; public int Have, Need; public bool Done, New; }
+        MissionRow[] missionNews = new MissionRow[0];   // today's missions still unpaid, as the last fight left them
         static readonly Color[] RarityColors = { new Color(.62f, .68f, .8f), new Color(.25f, .6f, 1f), new Color(.74f, .45f, 1f), new Color(1f, .77f, .24f) };
         static readonly string[] RarityNames = { "COMMON", "RARE", "EPIC", "LEGENDARY" };
 
@@ -34,21 +35,10 @@ namespace Pugnora.Game
                 Won = r.Winner == 0, Stoppage = r.Method <= Method.TKO, Daily = match == EventMode.Daily, Sparring = fp.Billing.Sparring,
                 Landed = e.F[0].Landed, Knockdowns = e.F[1].KnockdownsFight, TimesDown = e.F[0].KnockdownsFight, Bows = fp.Bows
             });
-            missionNews = new string[3];
+            var rows = new List<MissionRow>();
             for (int i = 0; i < 3; i++)
-                missionNews[i] = prizes.Paid[i] ? null : today[i].Text + (prizes.Done(i) ? before[i] ? "   DONE" : "   DONE!" : "   " + prizes.Progress[i] + " / " + today[i].Count);
-        }
-
-        /// Under the result table: where today's three missions stand after this fight.
-        void MissionNews(float W)
-        {
-            int n = missionNews.Count(s => s != null); if (n == 0) return;
-            float span = Mathf.Min(360, (W - 40) / n), x = W / 2 - span * n / 2; int k = 0;
-            foreach (var s in missionNews)
-            {
-                if (s == null) continue;
-                Ui.Text(new Rect(x + span * k++, 368, span, 34), s, 14, s.EndsWith("!") ? Ui.Gold : s.EndsWith("DONE") ? Ui.Green : Ui.Dim, bold: true);
-            }
+                if (!prizes.Paid[i]) rows.Add(new MissionRow { Text = today[i].Text, Have = Math.Min(prizes.Progress[i], today[i].Count), Need = today[i].Count, Done = prizes.Done(i), New = prizes.Done(i) && !before[i] });
+            missionNews = rows.ToArray();
         }
 
         /// The corner of the home screen that says something is waiting.
@@ -65,7 +55,7 @@ namespace Pugnora.Game
 
         void DrawRewards(float W)
         {
-            Title(W, "REWARDS");
+            Title(W, pulls.Count > 0 ? "" : oddsOpen ? "WHAT IS IN A PACK" : "REWARDS");
             var prizes = Prizes;
             if (pulls.Count > 0) { DrawPulls(W, prizes); return; }
             if (oddsOpen) { DrawOdds(W); return; }

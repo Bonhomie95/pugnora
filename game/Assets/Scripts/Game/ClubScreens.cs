@@ -268,14 +268,14 @@ namespace Pugnora.Game
             SaveClub();
         }
 
-        bool EventResult(float w,FightResult r)
+        bool EventResult(Rect at,FightResult r)
         {
             if (match==EventMode.Regular) return false;
             bool next=match==EventMode.Cup && !secondLeg && r.Winner==0;
             bool replay=match==EventMode.Cup && r.Winner<0;
             bool more=match==EventMode.Versus && !room.Finished && room.Connected;
             string label=next ? "FINAL  /  "+Rival(finalist) : replay ? "REPLAY DRAW" : more ? "NEXT BOUT" : "MENU";
-            if (Ui.Button(new Rect(w*.5f-210,544,420,76),label,24,true))
+            if (Ui.Button(at,label,24,true))
             {
                 fp.End(); match=EventMode.Regular;
                 if (more) state=State.Room;
